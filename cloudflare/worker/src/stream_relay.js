@@ -118,7 +118,7 @@ export class TelegramStreamRelay {
     const id = requestId.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
     const result = new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.pending.delete(id);
+        this.pending.delete(requestId);
         reject(new Error("owner_read_timeout"));
       }, READ_TIMEOUT_MS);
       this.pending.set(requestId, { resolve, reject, timer });
@@ -133,10 +133,10 @@ export class TelegramStreamRelay {
         length
       }));
     } catch {
-      const pending = this.pending.get(id);
+      const pending = this.pending.get(requestId);
       if (pending) {
         clearTimeout(pending.timer);
-        this.pending.delete(id);
+        this.pending.delete(requestId);
       }
       throw new Error("owner_disconnected");
     }
