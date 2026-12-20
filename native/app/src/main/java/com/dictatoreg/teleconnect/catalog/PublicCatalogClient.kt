@@ -15,6 +15,50 @@ class PublicCatalogClient {
         val message: String?
     )
 
+    fun fetchApprovedEpisodes(baseUrl: String): List<ConanCatalogItem> {
+        require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
+        val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog/episodes").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(status in 200..299) { "Catalog API returned HTTP $status" }
+            val rows = JSONObject(body).optJSONArray("items") ?: return emptyList()
+            return buildList {
+                for (index in 0 until rows.length()) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    val parentSlug = row.optString("parent_slug").takeIf { it.isNotBlank() } ?: continue
+                    val number = row.optInt("entry_number", 0).takeIf { it > 0 }
+                    val season = row.optInt("season_number", 0).takeIf { it > 0 }
+                    val title = row.optString("title").takeIf { it.isNotBlank() }
+                        ?: number?.let { "الحلقة $it" } ?: "حلقة"
+                    val media = row.optJSONArray("media")
+                    if (media == null || media.length() == 0) continue
+                    add(
+                        ConanCatalogItem(
+                            id = id,
+                            title = title,
+                            description = row.optString("synopsis").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+                            subtitle = listOfNotNull(number?.let { "الحلقة $it" }, season?.let { "الموسم $it" }).joinToString(" • "),
+                            status = "published",
+                            kind = "episode",
+                            remoteSlug = parentSlug,
+                            entryNumber = number
+                        )
+                    )
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun fetchNews(baseUrl: String): List<ConanCatalogItem> {
         require(baseUrl.startsWith("https://")) { "News API must use HTTPS" }
         val connection = (URL(baseUrl.trimEnd('/') + "/v1/news").openConnection() as HttpURLConnection).apply {
