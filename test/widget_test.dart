@@ -63,9 +63,12 @@ void main() {
       (tester) async {
     await openSection(tester, 'الحلقات');
 
-    final episode = find.text('جريمة في قطار الموت');
-    await scrollTo(tester, episode);
-    await tester.tap(episode.first);
+    expect(find.text('بيانات مرجعية محدودة'), findsOneWidget);
+    // The first catalog ListTile is the first published episode. Using the
+    // row avoids coupling this route test to a localized title string.
+    final episodeRow = find.byType(ListTile).first;
+    await scrollTo(tester, episodeRow);
+    await tester.tap(episodeRow);
     await settlePage(tester);
 
     expect(find.text('360p'), findsOneWidget);
