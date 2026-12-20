@@ -1,5 +1,7 @@
 import { handleCatalogRoute } from "./catalog_routes.js";
 import { handleTelegramRoute } from "./telegram_routes.js";
+import { TelegramStreamRelay } from "./stream_relay.js";
+export { TelegramStreamRelay };
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const ROLES = new Set(["administrator", "editor", "moderator", "viewer"]);
 const PBKDF2_ITERATIONS = 210000;
@@ -135,6 +137,61 @@ async function handle(request, env) {
   const method = request.method.toUpperCase();
 
   if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+  if (method === "OPTIONS" && path.startsWith("/v1/media/")) {
+    return new Response(null, { status: 204, headers: {
+      ...corsHeaders(request, env),
+      "access-control-allow-origin": request.headers.get("origin") || "*",
+      "access-control-allow-methods": "GET,HEAD,OPTIONS",
+      "access-control-allow-headers": "Range,Content-Type,Authorization",
+      "access-control-expose-headers": "Accept-Ranges,Content-Length,Content-Range"
+    }});
+  }
+
+  if (method === "GET" && path === "/v1/owner/stream-relay") {
+    const owner = await authenticate(request, env);
+    if (!owner || owner.role !== "owner") {
+      return response(request, env, { error: "owner_only" }, 403);
+    }
+    if (!env.STREAM_RELAY) return response(request, env, { error: "stream_relay_not_configured" }, 503);
+    const id = env.STREAM_RELAY.idFromName("teleconnect-owner");
+    return env.STREAM_RELAY.get(id).fetch(new Request("https://relay/owner", request));
+  }
+
+  const publicStreamMatch = path.match(/^\\/v1\\/media\\/([a-f0-9-]{36})\\/stream$/i);
+  if ((method === "GET" || method === "HEAD") && publicStreamMatch) {
+    if (!env.STREAM_RELAY) return response(request, env, { error: "stream_relay_not_configured" }, 503);
+    const assetId = publicStreamMatch[1];
+    const asset = await env.DB.prepare(
+      "SELECT telegram_chat_id, telegram_message_id, file_name, mime_type, " +
+      "COALESCE(ingested_file_size_bytes, file_size_bytes) AS size_bytes, status, ingestion_status " +
+      "FROM media_assets WHERE id = ? LIMIT 1"
+    ).bind(assetId).first();
+    if (!asset || asset.status !== "ready" || asset.ingestion_status !== "imported" ||
+        !asset.telegram_chat_id || !asset.telegram_message_id ||
+        !Number.isSafeInteger(Number(asset.size_bytes)) || Number(asset.size_bytes) <= 0) {
+      return response(request, env, { error: "media_not_publicly_ready" }, 404);
+    }
+    const headers = new Headers({
+      "x-media-chat-id": String(asset.telegram_chat_id),
+      "x-media-message-id": String(asset.telegram_message_id),
+      "x-media-size": String(asset.size_bytes),
+      "x-media-mime": asset.mime_type || "application/octet-stream",
+      "x-media-name": asset.file_name || "video"
+    });
+    const range = request.headers.get("range");
+    if (range) headers.set("range", range);
+    const id = env.STREAM_RELAY.idFromName("teleconnect-owner");
+    const relayResponse = await env.STREAM_RELAY.get(id).fetch(new Request("https://relay/stream", {
+      method,
+      headers
+    }));
+    const outputHeaders = new Headers(relayResponse.headers);
+    Object.assign(Object.fromEntries(outputHeaders.entries()), corsHeaders(request, env));
+    outputHeaders.set("access-control-allow-origin", request.headers.get("origin") || "*");
+    outputHeaders.set("access-control-expose-headers", "Accept-Ranges,Content-Length,Content-Range");
+    return new Response(relayResponse.body, { status: relayResponse.status, headers: outputHeaders });
+  }
+
   if (method === "POST" && path === "/v1/telegram/webhook") return handleTelegramRoute(request, env, null);
   if (method === "GET" && path === "/health") return response(request, env, { ok: true, service: "teleconnect-api" });
 
