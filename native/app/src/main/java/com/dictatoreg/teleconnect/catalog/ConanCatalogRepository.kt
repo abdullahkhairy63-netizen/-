@@ -29,7 +29,7 @@ object ConanCatalogRepository {
         val raw = context.assets.open("conan_reference_seed.json")
             .bufferedReader(Charsets.UTF_8).use { it.readText() }
         val root = JSONObject(raw)
-        val allEpisodes = readItems(root.optJSONArray("episodes")) { item ->
+        val allEpisodes = readItems(root.optJSONArray("episodes"), defaultKind = "episode") { item ->
             val number = item.optInt("episodeNumber", 0)
             val season = item.optInt("seasonNumber", 0)
             val arc = item.optString("arc").clean()
@@ -45,7 +45,7 @@ object ConanCatalogRepository {
 
         return ConanCatalogData(
             episodes = episodes,
-            movies = readItems(root.optJSONArray("movies")) { item ->
+            movies = readItems(root.optJSONArray("movies"), defaultKind = "movie") { item ->
                 val number = item.optInt("episodeNumber", 0)
                 if (number > 0) "الفيلم رقم $number" else "فيلم من السلسلة"
             }.filter { it.status == "published" },
@@ -72,6 +72,7 @@ object ConanCatalogRepository {
 
     private fun readItems(
         array: JSONArray?,
+        defaultKind: String = "",
         subtitle: (JSONObject) -> String
     ): List<ConanCatalogItem> {
         if (array == null) return emptyList()
@@ -105,7 +106,7 @@ object ConanCatalogRepository {
                         imageUrl = image,
                         subtitle = subtitle(item),
                         status = status,
-                        kind = item.optString("type").clean()
+                        kind = item.optString("type").clean().ifBlank { defaultKind }
                     )
                 )
             }
