@@ -192,7 +192,8 @@ async function processPrivateCommand(update, env) {
   const message = update.message;
   const chat = message?.chat;
   const text = String(message?.text || "").trim();
-  const command = text.match(/^\\/(start|help)(?:@[a-z0-9_]+)?(?:\\s|$)/i)?.[1]?.toLowerCase();
+  const firstToken = text.split(" ", 1)[0];
+  const command = firstToken.startsWith("/") ? firstToken.slice(1).split("@", 1)[0].toLowerCase() : "";
   if (chat?.type !== "private" || !command) return false;
   const reply = [
     "🕵️‍♂️ أهلًا بك في بوت TeleConnect — المتحري الصغير.", "",
