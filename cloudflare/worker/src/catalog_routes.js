@@ -135,7 +135,7 @@ async function publicCatalog(request, env, path, url) {
       "ORDER BY sort_order ASC, season_number ASC, entry_number ASC LIMIT 500"
     ).bind(item.id).all(),
     env.DB.prepare(
-      "SELECT id, catalog_entry_id, quality_label, container, duration_ms, file_size_bytes " +
+      "SELECT id, catalog_entry_id, quality_label, container, source_kind, mime_type, duration_ms, file_size_bytes " +
       "FROM media_assets WHERE catalog_item_id = ? AND status = 'ready' " +
       "ORDER BY catalog_entry_id, quality_label"
     ).bind(item.id).all()
@@ -377,7 +377,7 @@ async function adminUploads(request, env, user, path, method) {
     ).bind(id).first();
     if (!row) return reply(request, env, { error: "upload_request_not_found" }, 404);
     const assets = await env.DB.prepare(
-      "SELECT id, quality_label, container, duration_ms, file_size_bytes, status, telegram_message_id, created_at " +
+      "SELECT id, quality_label, container, source_kind, mime_type, file_name, duration_ms, file_size_bytes, status, telegram_message_id, created_at " +
       "FROM media_assets WHERE upload_request_id = ? ORDER BY created_at ASC LIMIT 30"
     ).bind(id).all();
     return reply(request, env, { request: row, media: assets.results || [] });
