@@ -15,9 +15,18 @@ class PublicCatalogClient {
         val message: String?
     )
 
-    fun fetchApprovedEpisodes(baseUrl: String): List<ConanCatalogItem> {
+    data class CatalogPage(
+        val items: List<ConanCatalogItem>,
+        val nextCursor: String?
+    )
+
+    fun fetchApprovedEpisodes(baseUrl: String): List<ConanCatalogItem> =
+        fetchApprovedEpisodesPage(baseUrl).items
+
+    fun fetchApprovedEpisodesPage(baseUrl: String, cursor: String? = null): CatalogPage {
         require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
-        val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog/episodes").openConnection() as HttpURLConnection).apply {
+        val cursorQuery = cursor?.let { "?cursor=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+        val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog/episodes" + cursorQuery).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
             readTimeout = 20_000
@@ -28,8 +37,9 @@ class PublicCatalogClient {
             val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
             check(status in 200..299) { "Catalog API returned HTTP $status" }
-            val rows = JSONObject(body).optJSONArray("items") ?: return emptyList()
-            return buildList {
+            val root = JSONObject(body)
+            val rows = root.optJSONArray("items") ?: org.json.JSONArray()
+            val items = buildList {
                 for (index in 0 until rows.length()) {
                     val row = rows.optJSONObject(index) ?: continue
                     val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
@@ -54,17 +64,22 @@ class PublicCatalogClient {
                     )
                 }
             }
+            return CatalogPage(items, root.optString("next_cursor").takeIf { it.isNotBlank() && it != "null" })
         } finally {
             connection.disconnect()
         }
     }
 
-    fun fetchPublishedItems(baseUrl: String, contentType: String): List<ConanCatalogItem> {
+    fun fetchPublishedItems(baseUrl: String, contentType: String): List<ConanCatalogItem> =
+        fetchPublishedItemsPage(baseUrl, contentType).items
+
+    fun fetchPublishedItemsPage(baseUrl: String, contentType: String, cursor: String? = null): CatalogPage {
         require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
         require(contentType in setOf("movie", "special", "ova", "ona", "manga", "news", "post")) {
             "Unsupported public catalog type"
         }
-        val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog?type=" + contentType).openConnection() as HttpURLConnection).apply {
+        val cursorQuery = cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+        val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog?type=" + contentType + cursorQuery).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
             readTimeout = 20_000
@@ -75,8 +90,9 @@ class PublicCatalogClient {
             val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
             check(status in 200..299) { "Catalog API returned HTTP $status" }
-            val rows = JSONObject(body).optJSONArray("items") ?: return emptyList()
-            return buildList {
+            val root = JSONObject(body)
+            val rows = root.optJSONArray("items") ?: org.json.JSONArray()
+            val items = buildList {
                 for (index in 0 until rows.length()) {
                     val row = rows.optJSONObject(index) ?: continue
                     val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
@@ -97,6 +113,7 @@ class PublicCatalogClient {
                     )
                 }
             }
+            return CatalogPage(items, root.optString("next_cursor").takeIf { it.isNotBlank() && it != "null" })
         } finally {
             connection.disconnect()
         }
