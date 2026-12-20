@@ -50,14 +50,15 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 
 ## Verification status
 - GitHub Actions is enabled and has started Android CI runs.
-- Latest checked run: Android scaffold generation, dependency installation, analysis, and all 21 tests passed. APK build then failed because `flutter_local_notifications` requires Android core library desugaring.
-- CI generates the missing Android scaffold and now patches the generated Gradle app file to enable core library desugaring and add `desugar_jdk_libs`; this second build fix requires fresh CI verification.
+- Latest checked run: Android scaffold generation, dependency installation, analysis, and all 21 tests passed. The APK build step remained in progress without a terminal result at last check; no artifact was available.
+- CI generates the missing Android scaffold and patches the generated Gradle app file to enable core library desugaring and add `desugar_jdk_libs`. The dependency-presence check now specifically tests `desugar_jdk_libs`, avoiding a false positive from the enablement flag.
+- CI job now has a 30-minute timeout to prevent a stalled Gradle build from blocking the queue indefinitely.
 - No verified APK artifact yet.
 - No Firebase project config has been connected yet; do not fabricate `google-services.json`, API keys, project IDs, or security rules.
 - Supplied icon image is not yet committed as an asset.
 
 ## Current next steps
-1. Verify Android core library desugaring configuration and complete debug APK build.
+1. Verify the corrected Android core library desugaring configuration and complete debug APK build.
 2. Add a reproducible Firebase initialization path once the app's actual Firebase project configuration is available.
 3. Implement remote admin settings (cutoff/fallback) and secure staff access.
 4. Complete native sections, player, admin CMS, and reference parity.
