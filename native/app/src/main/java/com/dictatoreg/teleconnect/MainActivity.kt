@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dictatoreg.teleconnect.player.PlayerActivity
+import com.dictatoreg.teleconnect.telegram.TelegramOwnerSetupActivity
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    TeleConnectShell(onOpenPlayer = ::openPlayer)
+                    TeleConnectShell(onOpenPlayer = ::openPlayer, onTelegramSetup = { startActivity(Intent(this, TelegramOwnerSetupActivity::class.java)) })
                 }
             }
         }
@@ -68,7 +69,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @androidx.compose.runtime.Composable
-private fun TeleConnectShell(onOpenPlayer: (String) -> Unit) {
+private fun TeleConnectShell(onOpenPlayer: (String) -> Unit, onTelegramSetup: () -> Unit) {
     var mediaUri by remember { mutableStateOf("") }
 
     Column(
@@ -130,6 +131,7 @@ private fun TeleConnectShell(onOpenPlayer: (String) -> Unit) {
                 Text("فتح المشغل")
             }
         }
+        Button(onClick = onTelegramSetup, modifier = Modifier.fillMaxWidth()) { Text("إعداد تخزين تيليجرام") }
         Spacer(Modifier.height(20.dp))
         Text(
             text = "هذه نسخة تطوير أولية. دعم الصيغ والجودات والترجمة سيُقاس باختبارات فعلية قبل إعلان التوافق.",
