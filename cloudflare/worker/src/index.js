@@ -157,7 +157,8 @@ async function handle(request, env) {
     return response(request, env, {
       chat_id: storage.storage_chat_id,
       invite_link: storage.storage_invite_link,
-      requires_approval: false,\n      auto_approve: true
+      requires_approval: false,
+      auto_approve: true
     });
   }
 
