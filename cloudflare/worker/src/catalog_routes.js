@@ -68,7 +68,7 @@ function cursorDecode(value) {
     const timestamp = decoded.slice(0, splitAt);
     const id = decoded.slice(splitAt + 1);
     if (!Number.isFinite(Date.parse(timestamp)) || !id || id.length > 128 ||
-        /[\\u0000-\\u001f\\u007f]/.test(id)) return null;
+        /[\u0000-\u001f\u007f]/.test(id)) return null;
     return { timestamp, id };
   } catch {
     return null;
