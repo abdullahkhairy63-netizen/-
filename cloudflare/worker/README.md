@@ -33,7 +33,7 @@ Migrations are forward-only. Never rewrite migrations that may already have been
 - `POST /v1/admin/catalog/items/:id/entries` — create a season, episode, chapter or part.
 - `PATCH /v1/admin/catalog/entries/:id` — edit season/episode/chapter metadata.
 - `POST /v1/admin/upload-requests` — create a pending media collection request.
-- `GET /v1/admin/upload-requests` — list pending/collecting requests.
+- `GET /v1/admin/upload-requests?cursor=...` — list pending/collecting requests, 20 per page.
 - `GET /v1/admin/upload-requests/:id` — inspect files received for a request.
 - `POST /v1/admin/upload-requests/:id/notify` — retry a channel notification when a bot is configured.
 - `POST /v1/admin/media/:id/quality` — correct an automatically detected quality label.
