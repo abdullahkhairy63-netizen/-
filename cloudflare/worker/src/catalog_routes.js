@@ -139,7 +139,7 @@ async function publicCatalog(request, env, path, url) {
       "ORDER BY sort_order ASC, season_number ASC, entry_number ASC LIMIT 500"
     ).bind(item.id).all(),
     env.DB.prepare(
-      "SELECT id, catalog_entry_id, quality_label, container, source_kind, mime_type, duration_ms, file_size_bytes, status, ingestion_status " +
+      "SELECT id, catalog_entry_id, quality_label, container, source_kind, mime_type, duration_ms, " +\n      "COALESCE(ingested_file_size_bytes, file_size_bytes) AS file_size_bytes, status, ingestion_status " +
       "FROM media_assets WHERE catalog_item_id = ? AND (status = 'ready' OR (status = 'pending' AND ingestion_status = 'imported')) " +
       "ORDER BY catalog_entry_id, quality_label"
     ).bind(item.id).all()
