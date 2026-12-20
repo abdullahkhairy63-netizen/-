@@ -1,0 +1,98 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function staffPath(uid) {
+      return /databases/$(database)/documents/staff/$(uid);
+    }
+
+    function activeStaff() {
+      return signedIn()
+        && exists(staffPath(request.auth.uid))
+        && get(staffPath(request.auth.uid)).data.active == true;
+    }
+
+    function hasRole(roles) {
+      return activeStaff()
+        && get(staffPath(request.auth.uid)).data.role in roles;
+    }
+
+    function owner() {
+      return hasRole(['owner']);
+    }
+
+    function canManageCatalog() {
+      return hasRole(['owner', 'administrator', 'editor']);
+    }
+
+    function canModerate() {
+      return hasRole(['owner', 'administrator', 'moderator']);
+    }
+
+    // Public app users are anonymous visitors. Only active staff can read
+    // unpublished records or write catalog content.
+    match /catalogShows/{showId} {
+      allow read: if resource.data.isPublished == true || activeStaff();
+      allow create, update, delete: if canManageCatalog();
+
+      match /episodes/{episodeId} {
+        allow read: if resource.data.isPublished == true || activeStaff();
+        allow create, update, delete: if canManageCatalog();
+      }
+    }
+
+    match /movies/{movieId} {
+      allow read: if resource.data.isPublished == true || activeStaff();
+      allow create, update, delete: if canManageCatalog();
+    }
+
+    match /mangaChapters/{chapterId} {
+      allow read: if resource.data.isPublished == true || activeStaff();
+      allow create, update, delete: if canManageCatalog();
+    }
+
+    match /characters/{characterId} {
+      allow read: if resource.data.isPublished == true || activeStaff();
+      allow create, update, delete: if canManageCatalog();
+    }
+
+    match /trivia/{triviaId} {
+      allow read: if resource.data.isPublished == true || activeStaff();
+      allow create, update, delete: if canManageCatalog();
+    }
+
+    match /news/{newsId} {
+      allow read: if resource.data.isPublished == true || activeStaff();
+      allow create, update, delete: if canManageCatalog();
+    }
+
+    // Staff can inspect their own role record. Only the owner manages staff.
+    // The document ID must be the authenticated UID, preventing role claims
+    // based on an email address or a client-supplied UID field.
+    match /staff/{staffId} {
+      allow read: if signedIn()
+        && (request.auth.uid == staffId || owner());
+      allow create, update, delete: if owner();
+    }
+
+    // Public, non-secret playback routing configuration. Only owner/admin
+    // may change it; public users can read the published configuration.
+    match /platformConfig/{configId} {
+      allow read: if configId == 'public' || activeStaff();
+      allow create, update, delete: if hasRole(['owner', 'administrator']);
+    }
+
+    // Community content is readable by visitors; moderation is staff-only.
+    match /comments/{commentId} {
+      allow read: if resource.data.isVisible == true || canModerate();
+      allow create: if false;
+      allow update, delete: if canModerate();
+    }
+
+    // No blanket permissions: unknown collections and documents stay denied.
+  }
+}
