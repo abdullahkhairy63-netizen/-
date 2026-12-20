@@ -158,10 +158,22 @@ async function handle(request, env) {
   if (method === "GET" && path === "/v1/setup/status") {
     const owner = await env.DB.prepare("SELECT staff_id FROM platform_owner WHERE singleton = 1 LIMIT 1").first();
     const legacyOwner = owner ? null : await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
+    let telegramBotUsername = env.TELEGRAM_BOT_USERNAME || null;
+    if (!telegramBotUsername && env.TELEGRAM_BOT_TOKEN) {
+      try {
+        const botResponse = await fetch(
+          "https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe"
+        );
+        const botData = await botResponse.json();
+        if (botData.ok && botData.result?.is_bot && typeof botData.result.username === "string") {
+          telegramBotUsername = botData.result.username;
+        }
+      } catch { /* Setup remains available; the owner can retry after checking the bot token. */ }
+    }
     return response(request, env, {
       owner_initialized: Boolean(owner || legacyOwner),
       owner_setup_available: !owner && !legacyOwner && Boolean(env.BOOTSTRAP_TOKEN && env.TELEGRAM_BOT_TOKEN),
-      telegram_bot_username: env.TELEGRAM_BOT_USERNAME || null
+      telegram_bot_username: telegramBotUsername
     });
   }
 
