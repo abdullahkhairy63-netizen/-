@@ -176,8 +176,12 @@ async function handle(request, env) {
     const invalidFields = [];
     if (!validUsername(body.username)) invalidFields.push("username");
     if (!validPassword(body.password)) invalidFields.push("password");
-    if (!/^\\d{5,16}$/.test(String(body.telegram_user_id || ""))) invalidFields.push("telegram_user_id");
-    if (!/^-100\\d{5,16}$/.test(String(body.storage_chat_id || ""))) invalidFields.push("storage_chat_id");
+    const telegramUserId = String(body.telegram_user_id || "");
+    const storageChatId = String(body.storage_chat_id || "");
+    const isDigits = value => value.length >= 5 && value.length <= 16 &&
+      [...value].every(character => character >= "0" && character <= "9");
+    if (!isDigits(telegramUserId)) invalidFields.push("telegram_user_id");
+    if (!storageChatId.startsWith("-100") || !isDigits(storageChatId.slice(4))) invalidFields.push("storage_chat_id");
     const inviteLink = body.storage_invite_link;
     if (typeof inviteLink !== "string" ||
         !(inviteLink.startsWith("https://t.me/+") ||
