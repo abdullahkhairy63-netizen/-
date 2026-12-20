@@ -136,7 +136,7 @@ async function handle(request, env) {
 
   if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   if (method === "POST" && path === "/v1/telegram/webhook") return handleTelegramRoute(request, env, null);
-  if (method === "GET" && path === "/health") return response(request, env, { ok: true, service: "little-detective-api" });
+  if (method === "GET" && path === "/health") return response(request, env, { ok: true, service: "teleconnect-api" });
 
   if (method === "GET" && (path === "/v1/catalog" || path.startsWith("/v1/catalog/"))) {
     return handleCatalogRoute(request, env, null);
