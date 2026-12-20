@@ -112,3 +112,16 @@ No production deployment, remote D1 migration, R2 bucket, VPS, bot token or owne
 - [ ] Confirm Android background/battery behavior on the owner's Android 13 device and monitor Cloudflare Free quota use.
 
 The owner phone remains the only media origin and must stay online. If it is offline, anonymous playback is temporarily unavailable. No R2, VPS, paid Cloudflare upgrade, public Tunnel or duplicate media store has been introduced. See [docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md](docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md).
+
+
+## Telegram-only indexing and live news feed — 2026-12-20
+
+- [x] Replaced the owner-side full-file download/import action with metadata indexing and a 64 KiB Telegram byte-range probe; no complete media copy is written to app storage.
+- [x] Added owner-only `/indexed` transition to mark a Telegram message ready only after its message metadata, file size and probe range are verified.
+- [x] Replacement activation is transactional: the old ready quality is retired only when the replacement passes indexing.
+- [x] The relay service reuses up to four bounded TDLib byte sources, serializes reads, refreshes stale sources once and evicts idle sources.
+- [x] Added boot restoration for the encrypted owner relay configuration.
+- [x] Added public `GET /v1/news` pagination (20 items) with a 72-hour `is_new` flag; the app refreshes news on launch and when the news section is opened, showing "خبر جديد".
+- [ ] Confirm final Android CI after the latest indexing, source-cache, boot-receiver and news-feed changes.
+- [ ] Confirm final Worker CI after the latest news route and indexing tests.
+- [ ] Runtime verification still requires a real Telegram owner session and two viewer devices; no production deployment or real Telegram streaming test has been performed.
