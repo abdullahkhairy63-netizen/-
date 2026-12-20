@@ -118,3 +118,7 @@ Cloudflare Workers alone cannot maintain a persistent TDLib session or serve as 
 - News text, images and videos follow the same approval and publication discipline.
 - Anonymous viewer can browse and play via the shared library without Telegram login; test streaming, seeking, interrupted playback, concurrency and large files before release.
 - Unauthorized role changes, cross-request attachments, duplicate approvals and unapproved pulls are rejected.
+
+
+## Existing app feature parity
+The native app must restore the existing Conan product scope rather than invent new top-level sections. The preserved section and feature inventory, seed counts, design rules and artwork-provider policy are documented in [CONAN_CONTENT_PARITY_AND_DESIGN.md](CONAN_CONTENT_PARITY_AND_DESIGN.md). The imported seed is limited reference metadata, not a complete archive, and legacy playback URLs are not valid sources for the new player.
