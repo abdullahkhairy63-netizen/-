@@ -12,3 +12,5 @@ migrations_dir = "migrations"
 [vars]
 # Add the TeleConnect app/site origins here as a comma-separated list.
 ALLOWED_ORIGINS = ""
+TELEGRAM_STORAGE_CHAT_ID = ""
+TELEGRAM_WEBHOOK_URL = ""
