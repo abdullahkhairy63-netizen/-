@@ -271,3 +271,7 @@ class TelegramUserSession(context: Context) {
         onStatusChanged?.invoke(status)
     }
 }
+
+
+/** Compatibility name for the still owner-only staff indexing flow. */
+typealias TelegramOwnerSession = TelegramUserSession
