@@ -293,11 +293,11 @@ private fun SectionScreen(
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = onBack) { Text("رجوع") }
+            OutlinedButton(onClick = onBack, colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("رجوع") }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(section.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                Text("المحتوى المرجعي", color = Muted, fontSize = 10.sp)
+                Text(section.title, color = InkText, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                Text("تصفح المحتوى المتاح", color = Muted, fontSize = 11.sp)
             }
         }
         when {
@@ -320,28 +320,29 @@ private fun SectionScreen(
 private fun CatalogRow(item: ConanCatalogItem, favorite: Boolean, onFavorite: () -> Unit, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(15.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel)
+        shape = RoundedCornerShape(4.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)
     ) {
-        Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
             if (item.imageUrl.isNotBlank()) {
                 AsyncImage(
                     model = item.imageUrl, contentDescription = item.title,
-                    modifier = Modifier.size(width = 72.dp, height = 86.dp),
+                    modifier = Modifier.size(width = 88.dp, height = 108.dp).clip(RoundedCornerShape(3.dp)),
                     contentScale = ContentScale.Crop
                 )
             } else {
-                Surface(Modifier.size(width = 72.dp, height = 86.dp), color = Raised, shape = RoundedCornerShape(10.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Text("DC", color = Blue, fontWeight = FontWeight.Black) }
+                Surface(Modifier.size(width = 88.dp, height = 108.dp), color = Raised, shape = RoundedCornerShape(3.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Text("DC", color = Blue, fontWeight = FontWeight.Black, fontSize = 22.sp) }
                 }
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Blue, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (item.description.isNotBlank()) Text(item.description, color = Muted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(item.title, color = InkText, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Red, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (item.description.isNotBlank()) Text(item.description, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            TextButton(onClick = onFavorite) { Text(if (favorite) "♥" else "♡", color = if (favorite) Red else Muted) }
+            TextButton(onClick = onFavorite) { Text(if (favorite) "♥" else "♡", color = if (favorite) Red else Muted, fontSize = 21.sp) }
         }
     }
 }
@@ -400,7 +401,7 @@ private fun SettingsScreen() {
 @Composable
 private fun EmptyMessage(message: String) {
     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(message, color = Muted, fontSize = 13.sp)
+        Text(message, color = Muted, fontSize = 13.sp, lineHeight = 21.sp)
     }
 }
 
