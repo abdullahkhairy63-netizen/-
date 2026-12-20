@@ -124,8 +124,7 @@ private fun OwnerSetupScreen(
                         .put("username", username.trim())
                         .put("password", password)
                         .put("telegram_user_id", created.telegramUserId.toString())
-                        .put("storage_chat_id", created.chatId.toString())
-                        .put("storage_invite_link", created.inviteLink),
+                        .put("storage_chat_id", created.chatId.toString()),
                     bootstrapToken
                 )
                 password = ""
