@@ -65,3 +65,13 @@ No production deployment, remote D1 migration, R2 bucket, VPS, bot token or owne
 - [ ] Connect the byte source to the existing TDLib owner session using actual offset/limit file reads and update-driven readiness.
 - [ ] Wire Media3 transport to the existing episode/quality selection flow.
 - [ ] Run Android CI and device tests before claiming progressive playback.
+
+## Conan detail and pre-player quality flow — 2026-12-20
+
+- [x] Replaced the generic item alert with a full-screen Conan detail view.
+- [x] Added video-kind classification for episode and movie catalog records; specials retain their source kind.
+- [x] Restricted the quality UI to video items. Manga, characters, trivia, news and other non-video items do not render a quality selector.
+- [x] The detail view only forwards an explicitly playable quality URI to the player; the player receives one URI and has no quality-switching UI.
+- [ ] Connect the detail view to the real central-library API so it receives only actual approved, indexed and streamable qualities. The current UI is deliberately passed an empty list; no fake quality choices or playback URLs are shown.
+- [ ] Verify back navigation from player to the still-open detail page and test with real shared-library playback URLs.
+- [ ] Confirm the latest Android CI run after the latest source commits; earlier CI attempts for this UI were cancelled, not successful.
