@@ -70,6 +70,25 @@ class TelegramUserSession(context: Context) {
         send(TdApi.CheckAuthenticationPassword(password))
     }
 
+    /** Join the private storage channel on this viewer's own Telegram account. */
+    suspend fun joinPrivateStorageChannel(inviteLink: String): Long = withContext(Dispatchers.IO) {
+        check(status.state == AuthState.READY) { "Telegram account is not authorized" }
+        val link = inviteLink.trim()
+        require(link.startsWith("https://t.me/") || link.startsWith("https://telegram.me/")) {
+            "A valid Telegram invite link is required"
+        }
+        sendAwait<TdApi.Chat>(TdApi.JoinChatByInviteLink(link)).id
+    }
+
+    /** Join a public storage channel by its @username when membership is required. */
+    suspend fun joinPublicStorageChannel(username: String): Long = withContext(Dispatchers.IO) {
+        check(status.state == AuthState.READY) { "Telegram account is not authorized" }
+        val normalized = username.trim().removePrefix("@")
+        require(normalized.matches(Regex("[A-Za-z0-9_]{5,32}"))) { "Invalid public channel username" }
+        val found = sendAwait<TdApi.Chat>(TdApi.SearchPublicChat(normalized))
+        sendAwait<TdApi.Chat>(TdApi.JoinChat(found.id)).id
+    }
+
     /** Resolve a Telegram message using this device's own signed-in account. The account must have access to the private storage channel. */
     suspend fun resolveApprovedMessage(chatId: Long, messageId: Long): RemoteMedia = withContext(Dispatchers.IO) {
         check(status.state == AuthState.READY) { "Telegram account is not authorized" }
