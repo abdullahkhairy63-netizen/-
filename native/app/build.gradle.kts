@@ -1,3 +1,5 @@
+val teleconnectApiBaseUrl = providers.gradleProperty("TELECONNECT_API_BASE_URL").orNull ?: ""
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -15,6 +17,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "TELECONNECT_API_BASE_URL", "\"$teleconnectApiBaseUrl\"")
     }
 
     compileOptions {
@@ -24,6 +27,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
