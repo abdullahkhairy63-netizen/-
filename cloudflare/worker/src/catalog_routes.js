@@ -632,11 +632,47 @@ async function adminUploads(request, env, user, path, method) {
   return null;
 }
 
+async function publicNews(request, env, url) {
+  const cursorValue = url.searchParams.get("cursor");
+  const cursor = cursorValue ? cursorDecode(cursorValue) : null;
+  if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
+  const rows = await env.DB.prepare(
+    "SELECT id, slug, title, synopsis, poster_url, published_at FROM catalog_items " +
+    "WHERE status = 'published' AND content_type = 'news' " +
+    "AND (? IS NULL OR published_at < ? OR (published_at = ? AND id < ?)) " +
+    "ORDER BY published_at DESC, id DESC LIMIT ?"
+  ).bind(
+    cursor?.timestamp || null, cursor?.timestamp || null, cursor?.timestamp || null, cursor?.id || null,
+    PAGE_SIZE + 1
+  ).all();
+  const items = rows.results || [];
+  const hasMore = items.length > PAGE_SIZE;
+  if (hasMore) items.pop();
+  const now = Date.now();
+  const publicItems = items.map(item => {
+    const publishedAt = Date.parse(item.published_at || "");
+    return {
+      ...item,
+      is_new: Number.isFinite(publishedAt) && publishedAt <= now + 5 * 60_000 &&
+        now - publishedAt <= 72 * 60 * 60_000
+    };
+  });
+  const last = items[items.length - 1];
+  return reply(request, env, {
+    items: publicItems,
+    next_cursor: hasMore && last ? cursorEncode(last.published_at, last.id) : null,
+    page_size: PAGE_SIZE
+  });
+}
+
 export async function handleCatalogRoute(request, env, user = null) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
 
+  if (method === "GET" && path === "/v1/news") {
+    return publicNews(request, env, url);
+  }
   if (method === "GET" && (path === "/v1/catalog" || path.startsWith("/v1/catalog/"))) {
     return publicCatalog(request, env, path, url);
   }
