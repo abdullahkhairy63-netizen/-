@@ -51,7 +51,7 @@ The Worker endpoints are owner-only:
 - `GET /v1/admin/telegram/status`
 - `POST /v1/admin/telegram/webhook/register`
 
-Webhook registration requires the bot token, webhook secret and webhook URL to exist as Cloudflare configuration. It subscribes to `channel_post`, `edited_channel_post` and `callback_query` updates.
+Webhook registration requires the bot token, webhook secret and webhook URL to exist as Cloudflare configuration. It subscribes to `message`, `channel_post`, `edited_channel_post` and `callback_query` updates. The bot answers private-chat `/start` and `/help` commands; group messages and unrelated private messages are ignored. Media must still be uploaded as replies to request messages in the private storage channel.
 
 ## Security and release gates
 
