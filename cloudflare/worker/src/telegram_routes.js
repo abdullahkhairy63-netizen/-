@@ -107,13 +107,18 @@ async function processApprovalCallback(update, env) {
   } else if (match && chatId === String(env.TELEGRAM_STORAGE_CHAT_ID || "")) {
     const requestId = match[1];
     const requestRow = await env.DB.prepare(
-      "SELECT id, status FROM upload_requests WHERE id = ? AND telegram_chat_id = ? AND telegram_request_message_id = ? LIMIT 1"
+      "SELECT id, status, expected_qualities_json FROM upload_requests WHERE id = ? AND telegram_chat_id = ? AND telegram_request_message_id = ? LIMIT 1"
     ).bind(requestId, chatId, messageId).first();
     if (requestRow && ["pending", "collecting"].includes(requestRow.status)) {
       const assets = await env.DB.prepare(
-        "SELECT COUNT(*) AS count FROM media_assets WHERE upload_request_id = ? AND status = 'pending'"
-      ).bind(requestId).first();
-      if ((assets?.count || 0) > 0) {
+        "SELECT quality_label FROM media_assets WHERE upload_request_id = ? AND status = 'pending'"
+      ).bind(requestId).all();
+      const receivedQualities = new Set((assets.results || []).map(asset => asset.quality_label));
+      let expectedQualities = [];
+      try { expectedQualities = JSON.parse(requestRow.expected_qualities_json || "[]"); } catch { expectedQualities = []; }
+      if (!Array.isArray(expectedQualities)) expectedQualities = [];
+      const missingQualities = expectedQualities.filter(quality => !receivedQualities.has(quality));
+      if ((assets.results?.length || 0) > 0 && missingQualities.length === 0) {
         const now = new Date().toISOString();
         const inserted = await env.DB.prepare(
           "INSERT OR IGNORE INTO telegram_upload_approvals (upload_request_id, telegram_user_id, telegram_username, telegram_message_id, approved_at, telegram_update_id) VALUES (?, ?, ?, ?, ?, ?)"
@@ -136,7 +141,9 @@ async function processApprovalCallback(update, env) {
           }).catch(() => null);
         }
       } else {
-        answer = "ارفع ملفًا واحدًا على الأقل كرد على الطلب قبل الاعتماد.";
+        answer = (assets.results?.length || 0) === 0
+          ? "ارفع ملفًا واحدًا على الأقل كرد على الطلب قبل الاعتماد."
+          : "لسه في جودات ناقصة: " + missingQualities.join("، ");
       }
     } else {
       const prior = await env.DB.prepare(
