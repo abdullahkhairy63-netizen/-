@@ -93,3 +93,22 @@ No production deployment, remote D1 migration, R2 bucket, VPS, bot token or owne
 - [x] Worker CI passed JavaScript syntax, Telegram route security tests, and D1 migration validation for the worker change set (run 50617045748).
 - [ ] Latest Android CI is queued/running after the owner import panel change; inspect its final Gradle result before claiming native build success.
 - [ ] Public byte-range delivery remains blocked under current no-R2/no-paid-video-delivery/no-VPS constraints. Cloudflare public Tunnel is not a permitted video workaround; see `docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md`.
+
+
+## Shared Telegram public-range relay milestone — 2026-12-20
+
+- [x] Added a Cloudflare SQLite Durable Object as the single owner-origin WebSocket relay; no media file is stored in Cloudflare.
+- [x] Added owner-only 30-day scoped relay tickets, separated from normal owner login tokens and invalidated by owner session-version changes.
+- [x] Added anonymous HTTP GET/HEAD byte-range endpoint gated on published + imported media.
+- [x] Added public catalog playback URLs only for media that is actually ready and imported.
+- [x] Added Android foreground relay service using the owner's existing TDLib session; requests resolve by Telegram chat/message and read bounded byte windows.
+- [x] Encrypted the relay ticket on-device using the existing Android Keystore AES-GCM store.
+- [x] Added Worker unit tests for byte-range behavior, concurrent request correlation, ticket scope, publication gating and owner-offline behavior.
+- [ ] Confirm the latest Cloudflare Worker CI and Android CI results after the final relay changes.
+- [ ] Run Cloudflare local Durable Object integration tests with a real WebSocket runtime; current Node tests simulate the owner socket.
+- [ ] Deploy only after owner approval and configure the Worker/D1 Durable Object migration in the dashboard.
+- [ ] Configure owner Worker login and start the relay service from the protected owner settings screen.
+- [ ] Verify real Telegram streaming of >20 MB files, seek at multiple offsets, two simultaneous viewers, reconnect and low-end Android behavior.
+- [ ] Confirm Android background/battery behavior on the owner's Android 13 device and monitor Cloudflare Free quota use.
+
+The owner phone remains the only media origin and must stay online. If it is offline, anonymous playback is temporarily unavailable. No R2, VPS, paid Cloudflare upgrade, public Tunnel or duplicate media store has been introduced. See [docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md](docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md).
