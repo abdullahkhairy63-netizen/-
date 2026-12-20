@@ -253,7 +253,7 @@ async function adminCatalog(request, env, user, path, method) {
     if (action === "publish") {
       if (!["news", "post"].includes(item.content_type)) {
         const media = await env.DB.prepare(
-          "SELECT id FROM media_assets WHERE catalog_item_id = ? AND (status = 'ready' OR (status = 'pending' AND ingestion_status = 'imported')) LIMIT 1"
+          "SELECT id FROM media_assets WHERE catalog_item_id = ? AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
         ).bind(id).first();
         if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
       }
@@ -307,7 +307,7 @@ async function adminCatalog(request, env, user, path, method) {
     ).bind(id).first();
     if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
     const media = await env.DB.prepare(
-      "SELECT id FROM media_assets WHERE catalog_entry_id = ? AND (status = 'ready' OR (status = 'pending' AND ingestion_status = 'imported')) LIMIT 1"
+      "SELECT id FROM media_assets WHERE catalog_entry_id = ? AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
     ).bind(id).first();
     if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
     const now = new Date().toISOString();
