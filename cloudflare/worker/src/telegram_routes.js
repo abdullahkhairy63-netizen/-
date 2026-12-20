@@ -476,7 +476,28 @@ export async function handleTelegramRoute(request, env, user = null) {
     if (method === "GET" && path.endsWith("/status")) {
       try {
         const info = await telegramApi(env, "getWebhookInfo");
+        const owner = env.DB ? await env.DB.prepare(
+          "SELECT telegram_user_id, storage_chat_id, created_at FROM platform_owner WHERE singleton = 1 LIMIT 1"
+        ).first() : null;
+        let botIsChannelAdmin = null;
+        if (owner?.storage_chat_id) {
+          try {
+            const botInfo = await telegramApi(env, "getMe");
+            const member = await telegramApi(env, "getChatMember", {
+              chat_id: owner.storage_chat_id,
+              user_id: botInfo.id
+            });
+            botIsChannelAdmin = ["administrator", "creator"].includes(member?.status);
+          } catch {
+            botIsChannelAdmin = false;
+          }
+        }
         return corsJson(request, env, {
+          owner_channel_configured: Boolean(owner?.storage_chat_id),
+          owner_telegram_id: owner?.telegram_user_id || null,
+          storage_chat_id: owner?.storage_chat_id || null,
+          owner_created_at: owner?.created_at || null,
+          bot_is_channel_admin: botIsChannelAdmin,
           url_configured: Boolean(info.url),
           webhook_matches_expected_url: Boolean(
             info.url && env.TELEGRAM_WEBHOOK_URL && info.url === env.TELEGRAM_WEBHOOK_URL
