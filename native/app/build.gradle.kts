@@ -55,6 +55,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     // VideoLAN's official Android VLC engine. Keep this isolated behind our player controller.
     implementation("org.videolan.android:libvlc-all:3.7.8")
