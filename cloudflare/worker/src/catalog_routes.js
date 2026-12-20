@@ -13,7 +13,7 @@ function cors(request, env) {
   const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean);
   const headers = {
     vary: "Origin",
-    "access-control-allow-methods": "GET,POST,OPTIONS",
+    "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
     "access-control-allow-headers": "Authorization,Content-Type"
   };
   if (origin && allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
