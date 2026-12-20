@@ -194,7 +194,7 @@ async function processPrivateCommand(update, env) {
   const text = String(message?.text || "").trim();
   const firstToken = text.split(" ", 1)[0];
   const command = firstToken.startsWith("/") ? firstToken.slice(1).split("@", 1)[0].toLowerCase() : "";
-  if (chat?.type !== "private" || !command) return false;
+  if (chat?.type !== "private" || !["start", "help"].includes(command)) return false;
   const reply = [
     "🕵️‍♂️ أهلًا بك في بوت TeleConnect — المتحري الصغير.", "",
     "البوت مخصص لاستقبال ملفات المحتوى في قناة التخزين الخاصة بالمالك وربطها بطلبات الرفع داخل التطبيق.", "",
@@ -205,7 +205,7 @@ async function processPrivateCommand(update, env) {
     "4) يعتمد المالك أو أحد المعتمدين الملفات من زر الاعتماد.", "",
     "الأوامر المتاحة:", "/start — بدء الاستخدام", "/help — عرض المساعدة", "",
     "ملاحظة: لا ترسل ملفاتك إلى محادثة البوت الخاصة؛ ارفعها كرد على رسالة الطلب داخل قناة التخزين."
-  ].join("\\n");
+  ].join(String.fromCharCode(10));
   await telegramApi(env, "sendMessage", { chat_id: chat.id, text: reply, disable_web_page_preview: true });
   await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?")
     .bind(new Date().toISOString(), update.update_id).run();
