@@ -3,7 +3,6 @@ package com.dictatoreg.teleconnect.telegram
 import android.content.Context
 import android.os.Build
 import java.io.File
-import java.io.RandomAccessFile
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +88,8 @@ class TelegramUserSession(context: Context) {
         val normalized = username.trim().removePrefix("@")
         require(normalized.matches(Regex("[A-Za-z0-9_]{5,32}"))) { "Invalid public channel username" }
         val found = sendAwait<TdApi.Chat>(TdApi.SearchPublicChat(normalized))
-        sendAwait<TdApi.Chat>(TdApi.JoinChat(found.id)).id
+        sendAwait<TdApi.Ok>(TdApi.JoinChat(found.id))
+        found.id
     }
 
     /** Resolve a Telegram message using this device's own signed-in account. The account must have access to the private storage channel. */
@@ -181,9 +181,7 @@ class TelegramUserSession(context: Context) {
                     }
                 }
                 check(!closed) { "Telegram media source was closed during read" }
-                val part = sendAwait<TdApi.FilePart>(
-                    TdApi.ReadFilePart(media.fileId, position, wanted)
-                )
+                val part = sendAwait(TdApi.ReadFilePart(media.fileId, position, wanted))
                 check(part.data.isNotEmpty()) { "TDLib returned an empty media range" }
                 return part.data
             }
@@ -295,7 +293,3 @@ class TelegramUserSession(context: Context) {
         onStatusChanged?.invoke(status)
     }
 }
-
-
-/** Compatibility name for the still owner-only staff indexing flow. */
-typealias TelegramOwnerSession = TelegramUserSession
