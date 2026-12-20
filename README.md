@@ -1,12 +1,12 @@
-# كونان المتحري الصغير
+# المتحري الصغير | Detective Conan
 
 An Android-first Conan media app with a private, shared TeleDrive-derived library.
 
-**User experience:** viewers see a normal Conan app: episodes, manga, news, movies and specials. They browse and watch without signing in. The TeleDrive-derived shared library is an implementation detail behind the app, not a generic cloud-drive screen.
+**User experience:** viewers see the Conan app only: episodes, movies, specials, OVA/ONA, manga, characters, news, posts and competitions. Browsing the public catalog does not require an account; playback uses each viewer’s own Telegram account and requires membership in the private storage channel. The storage engine is an implementation detail, never a generic cloud-drive screen.
 
 **Central ownership:** only the owner can sign in to initialize the shared Telegram/TeleDrive account and connect the private storage channel. The owner appoints one administrator (manager). The administrator can approve/invite staff within delegated permissions; staff can submit episodes, manga and news through the app's bot-mediated publishing workflow. The owner remains the highest authority and sole controller of the central account.
 
-The Android implementation is internally named TeleConnect while the product identity and launcher experience are **كونان المتحري الصغير**.
+The Android implementation is internally named TeleConnect while the product identity and launcher label are **المتحري الصغير | Detective Conan**.
 
 ## Project documents
 - [Product specification](docs/TELECONNECT_SPEC.md)
