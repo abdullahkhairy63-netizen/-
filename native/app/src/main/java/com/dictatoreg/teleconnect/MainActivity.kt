@@ -81,8 +81,17 @@ private fun ConanApp() {
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) { runCatching { ConanCatalogRepository.load(context) } }
-        catalog = result.getOrNull()
+        val localCatalog = result.getOrNull()
         loadError = result.isFailure
+        if (localCatalog != null) {
+            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+            val remoteNews = if (baseUrl.startsWith("https://")) {
+                withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchNews(baseUrl) }.getOrDefault(emptyList()) }
+            } else emptyList()
+            catalog = localCatalog.copy(news = remoteNews.ifEmpty { localCatalog.news })
+        } else {
+            catalog = null
+        }
     }
 
     LaunchedEffect(selected?.id) {
