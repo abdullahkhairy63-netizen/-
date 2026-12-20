@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * A quality is selectable only after the backend reports a ready, approved media asset.
+ * A quality is selectable only after bot approval and publication. Telegram message coordinates are resolved by the viewer's own TDLib session.
  * [playbackUri] must be a Worker-issued public byte-range URL or app-local content URI,
  * never a Telegram bot token, session credential or raw Telegram file path.
  */
@@ -30,10 +30,15 @@ data class EpisodeQuality(
     val fileSizeBytes: Long?,
     val playbackUri: String?,
     val isApproved: Boolean,
-    val isReady: Boolean
+    val isReady: Boolean,
+    val telegramChatId: Long? = null,
+    val telegramMessageId: Long? = null
 ) {
     val isPlayable: Boolean
-        get() = isApproved && isReady && !playbackUri.isNullOrBlank()
+        get() = isApproved && isReady && (
+            (telegramChatId != null && telegramChatId != 0L && telegramMessageId != null && telegramMessageId > 0L) ||
+                !playbackUri.isNullOrBlank()
+        )
 }
 
 @Composable
