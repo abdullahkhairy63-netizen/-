@@ -89,7 +89,65 @@ async function audit(env, actorId, action, entityType, entityId, metadata = {}) 
   ).run();
 }
 
+async function publicApprovedEpisodes(request, env, url) {
+  const cursorValue = url.searchParams.get("cursor");
+  const cursor = cursorValue ? cursorDecode(cursorValue) : null;
+  if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
+  const entries = await env.DB.prepare(
+    "SELECT e.id, e.catalog_item_id, e.entry_number, e.season_number, e.title, e.synopsis, e.created_at, " +
+    "i.slug AS parent_slug, i.title AS parent_title " +
+    "FROM catalog_entries e JOIN catalog_items i ON i.id = e.catalog_item_id " +
+    "WHERE i.status = 'published' AND i.content_type = 'series' AND e.status = 'published' " +
+    "AND e.entry_type = 'episode' " +
+    "AND EXISTS (SELECT 1 FROM media_assets m WHERE m.catalog_entry_id = e.id " +
+    "AND m.status IN ('pending', 'ready') AND ((m.status = 'ready' AND m.ingestion_status = 'imported') OR EXISTS (" +
+    "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
+    "WHERE ur.id = m.upload_request_id))) " +
+    "AND (? IS NULL OR e.created_at < ? OR (e.created_at = ? AND e.id < ?)) " +
+    "ORDER BY e.created_at DESC, e.id DESC LIMIT ?"
+  ).bind(
+    cursor?.timestamp || null, cursor?.timestamp || null, cursor?.timestamp || null,
+    cursor?.id || null, PAGE_SIZE + 1
+  ).all();
+  const rows = entries.results || [];
+  const hasMore = rows.length > PAGE_SIZE;
+  if (hasMore) rows.pop();
+  const ids = rows.map(row => row.id);
+  let mediaByEntry = new Map();
+  if (ids.length) {
+    const placeholders = ids.map(() => "?").join(", ");
+    const media = await env.DB.prepare(
+      "SELECT id, catalog_entry_id, quality_label, container, mime_type, duration_ms, " +
+      "COALESCE(ingested_file_size_bytes, file_size_bytes) AS file_size_bytes, " +
+      "telegram_chat_id, telegram_message_id, status " +
+      "FROM media_assets WHERE catalog_entry_id IN (" + placeholders + ") " +
+      "AND status IN ('pending', 'ready') AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (" +
+      "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
+      "WHERE ur.id = media_assets.upload_request_id)) ORDER BY quality_label"
+    ).bind(...ids).all();
+    mediaByEntry = new Map();
+    for (const asset of media.results || []) {
+      const list = mediaByEntry.get(asset.catalog_entry_id) || [];
+      list.push({ ...asset, playback_url: null });
+      mediaByEntry.set(asset.catalog_entry_id, list);
+    }
+  }
+  const items = rows.map(entry => ({
+    ...entry,
+    media: mediaByEntry.get(entry.id) || []
+  }));
+  const last = rows[rows.length - 1];
+  return reply(request, env, {
+    items,
+    next_cursor: hasMore && last ? cursorEncode(last.created_at, last.id) : null,
+    page_size: PAGE_SIZE
+  });
+}
+
 async function publicCatalog(request, env, path, url) {
+  if (path === "/v1/catalog/episodes") {
+    return publicApprovedEpisodes(request, env, url);
+  }
   if (path === "/v1/catalog") {
     const type = url.searchParams.get("type");
     const query = url.searchParams.get("q")?.trim() || null;
