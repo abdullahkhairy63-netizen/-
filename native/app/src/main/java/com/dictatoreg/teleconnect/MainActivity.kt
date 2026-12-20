@@ -281,11 +281,38 @@ private fun ConanApp(resumeCounter: Int) {
 }
 
 @Composable
+private fun AppTopBar(onProfile: () -> Unit, onSearch: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 17.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Blue, Color(0xFF1B3C78)))), contentAlignment = Alignment.Center) {
+            Text("م", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("المتحري الصغير", color = InkText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            Text("عالم كونان بين يديك", color = Muted, fontSize = 10.sp)
+        }
+        IconAction("⌕", "بحث", onSearch)
+        Spacer(Modifier.width(8.dp))
+        IconAction("☻", "حسابي", onProfile)
+    }
+}
+
+@Composable
+private fun IconAction(glyph: String, description: String, onClick: () -> Unit) {
+    Surface(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).clickable(onClick = onClick), color = Raised, shape = RoundedCornerShape(13.dp)) {
+        Box(contentAlignment = Alignment.Center) { Text(glyph, color = SoftText, fontSize = 21.sp) }
+    }
+}
+
+@Composable
 private fun FirstLaunchStatusScreen(message: String) {
     Box(Modifier.fillMaxSize().background(Ink).padding(28.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            CircularProgressIndicator(color = Blue)
-            Text(message, color = InkText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(68.dp).clip(RoundedCornerShape(22.dp)).background(Raised), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Blue, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+            }
+            Text("المتحري الصغير", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text(message, color = Muted, fontSize = 13.sp)
         }
     }
 }
@@ -293,34 +320,38 @@ private fun FirstLaunchStatusScreen(message: String) {
 @Composable
 private fun FirstLaunchErrorScreen(message: String, onRetry: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Ink).padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("تعذر تجهيز المنصة", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(message, color = Muted, fontSize = 14.sp)
-            Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("إعادة المحاولة") }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(22.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("تعذر الاتصال", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text(message, color = Muted, fontSize = 13.sp, lineHeight = 21.sp)
+            Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(15.dp)) { Text("إعادة المحاولة", fontWeight = FontWeight.Bold) }
         }
     }
 }
 
 @Composable
 private fun FirstOwnerWelcomeScreen(onStartSetup: () -> Unit, onRetry: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Ink).padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("مرحبًا بك في المتحري الصغير", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text("دي أول مرة يتم فيها تشغيل المنصة. لازم المالك يؤسس الحساب ويربط قناة التخزين الخاصة والبوت مرة واحدة قبل فتح المشاهدة.", color = Muted, fontSize = 14.sp)
-            Button(onClick = onStartSetup, modifier = Modifier.fillMaxWidth()) { Text("بدء تأسيس المالك") }
-            TextButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("تحديث حالة التأسيس") }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101D32), Ink))).padding(22.dp), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(26.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(Blue.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+                Text("م", color = Blue, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            }
+            Text("أهلًا بك في المتحري الصغير", color = InkText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            Text("دي أول مرة يتم فيها تشغيل المنصة. هنبدأ بتأسيس حساب المالك وربط قناة التخزين الخاصة والبوت، وبعدها تفتح تجربة المشاهدة.", color = Muted, fontSize = 13.sp, lineHeight = 22.sp)
+            Button(onClick = onStartSetup, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(15.dp)) { Text("ابدأ تأسيس المنصة", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+            TextButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("تحديث الحالة", color = SoftText) }
         }
     }
 }
 
 @Composable
 private fun EntryChoiceScreen(onViewer: () -> Unit, onStaff: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Ink).padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("اختار طريقة الدخول", color = InkText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-            Text("تقدر تتصفح وتشاهد كمستخدم عادي، أو تدخل إلى لوحة الإدارة بحسابك المعتمد.", color = Muted, fontSize = 14.sp)
-            Button(onClick = onViewer, modifier = Modifier.fillMaxWidth()) { Text("المشاهدة كمستخدم عادي") }
-            OutlinedButton(onClick = onStaff, modifier = Modifier.fillMaxWidth()) { Text("دخول الإدارة / طلب انضمام") }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101D32), Ink))).padding(22.dp), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(26.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+            Text("أهلاً بعودتك", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("تدخل منين النهارده؟", color = InkText, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+            Text("اختار وضع الاستخدام المناسب ليك.", color = Muted, fontSize = 13.sp)
+            Button(onClick = onViewer, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(16.dp)) { Text("ابدأ المشاهدة", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            OutlinedButton(onClick = onStaff, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftText)) { Text("دخول الإدارة", fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -328,47 +359,35 @@ private fun EntryChoiceScreen(onViewer: () -> Unit, onStaff: () -> Unit) {
 @Composable
 private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (ConanSection) -> Unit) {
     val heroImage = catalog?.episodes?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl.orEmpty()
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(Ink),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
+    LazyColumn(Modifier.fillMaxSize().background(Ink), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(21.dp)) {
         item {
-            Box(
-                Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(5.dp)).background(Blue)
-            ) {
-                if (heroImage.isNotBlank()) {
-                    AsyncImage(model = heroImage, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxWidth().height(286.dp).clip(RoundedCornerShape(22.dp)).background(Raised)) {
+                if (heroImage.isNotBlank()) AsyncImage(model = heroImage, contentDescription = "المتحري الصغير", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x11050A13), Color(0xE9080D18), Color(0xFF080D18)))))
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Surface(color = Blue.copy(alpha = .2f), shape = RoundedCornerShape(50.dp)) {
+                        Text("عالم المحقق كونان", Modifier.padding(horizontal = 11.dp, vertical = 6.dp), color = Color(0xFF9CC0FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("كل لغز وراه
+حكاية.", color = Color.White, fontSize = 29.sp, lineHeight = 37.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("حلقات • أفلام • مانجا • شخصيات", color = Color(0xFFD1D9E7), fontSize = 12.sp)
+                    Button(onClick = { onOpen(sections[0]) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
+                        Text("تصفح الحلقات  ←", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22000000), Color(0xEE101A2B)))))
-                Column(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(23.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("THE CASE FILES  /  001", color = Color(0xFFE4C99B), fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                    Text("كل قضية تبدأ\nبسؤال.", color = Color.White, fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("عالم المحقق كونان — الحلقات، الأفلام، والشخصيات في مكان واحد.", color = Color(0xFFE5E8EF), fontSize = 12.sp, lineHeight = 20.sp)
-                    Button(
-                        onClick = { onOpen(sections[0]) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFA17C43), contentColor = Color.White),
-                        shape = RoundedCornerShape(3.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
-                    ) { Text("اكتشف الحلقات", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                }
-                Text("DICTATOR ORIGINAL", Modifier.align(Alignment.TopStart).padding(17.dp), color = Color.White, fontSize = 9.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("استكشف الأرشيف", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("اختر القسم اللي عايز تبدأ منه", color = Muted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("اكتشف عالم كونان", color = InkText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("اختار القسم وابدأ رحلتك", color = Muted, fontSize = 11.sp)
                 }
-                Text("COLLECTION  /  07", color = Red, fontSize = 9.sp, letterSpacing = 1.sp)
+                Text("07 أقسام", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
         items(sections.chunked(2)) { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 pair.forEach { item ->
                     val image = when (item.key) {
                         "episodes" -> catalog?.episodes?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
@@ -384,17 +403,17 @@ private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (
             }
         }
         item {
-            Column(Modifier.fillMaxWidth().background(Panel).border(1.dp, Hairline).padding(17.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("من داخل الأرشيف", color = InkText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Text("داخل المكتبة", color = InkText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricTile("الشخصيات", catalog?.characters?.size, Modifier.weight(1f))
                     MetricTile("المسابقات", catalog?.trivia?.size, Modifier.weight(1f))
                     MetricTile("المانجا", catalog?.manga?.size, Modifier.weight(1f))
                 }
                 when {
-                    loadError -> Text("تعذر تحميل الفهرس المحلي.", color = Muted, fontSize = 11.sp)
+                    loadError -> Text("تعذر تحميل الفهرس. اسحب للتحديث لاحقًا.", color = Muted, fontSize = 11.sp)
                     catalog == null -> CircularProgressIndicator(color = Blue, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                    else -> Text("المعروض حاليًا بيانات مرجعية محدودة، وسيظهر المحتوى المعتمد عند إضافته.", color = Muted, fontSize = 10.sp, lineHeight = 17.sp)
+                    else -> Text("المحتوى الجديد يظهر هنا بعد اعتماده من الإدارة.", color = Muted, fontSize = 10.sp)
                 }
             }
         }
@@ -403,26 +422,22 @@ private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (
 
 @Composable
 private fun SectionTile(section: ConanSection, imageUrl: String, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier = modifier.clip(RoundedCornerShape(4.dp)).background(Panel)
-            .border(1.dp, Hairline, RoundedCornerShape(4.dp)).clickable(onClick = onClick)
-    ) {
-        Box(Modifier.fillMaxWidth().height(118.dp).background(Raised)) {
+    Column(modifier.clip(RoundedCornerShape(17.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(17.dp)).clickable(onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().height(112.dp).background(Raised)) {
             if (imageUrl.isNotBlank()) {
                 AsyncImage(model = imageUrl, contentDescription = section.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x88000000)))))
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(section.glyph, color = Blue.copy(alpha = .55f), fontSize = 44.sp, fontWeight = FontWeight.Light)
-                }
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99080D18)))))
+            } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(section.glyph, color = Blue.copy(alpha = .8f), fontSize = 39.sp, fontWeight = FontWeight.Light)
             }
-            Text(section.key.uppercase(), Modifier.align(Alignment.TopStart).padding(10.dp), color = if (imageUrl.isNotBlank()) Color.White else Red, fontSize = 8.sp, letterSpacing = 1.sp)
+            Surface(Modifier.align(Alignment.TopStart).padding(9.dp), color = Color(0xAA080D18), shape = RoundedCornerShape(7.dp)) {
+                Text(section.key.uppercase(), Modifier.padding(horizontal = 7.dp, vertical = 4.dp), color = Color.White, fontSize = 8.sp, letterSpacing = .7.sp)
+            }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(section.title, color = InkText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(section.title, color = InkText, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(section.subtitle, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            Text("استكشف القسم  ↗", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("استكشف  ←", color = Color(0xFF79A9FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -437,9 +452,9 @@ private fun SectionHeading(title: String, subtitle: String) {
 
 @Composable
 private fun MetricTile(label: String, value: Int?, modifier: Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel)) {
-        Column(Modifier.fillMaxWidth().padding(11.dp)) {
-            Text(value?.toString() ?: "—", color = Blue, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+    Surface(modifier, color = Raised, shape = RoundedCornerShape(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(value?.toString() ?: "—", color = Color(0xFF8BB4FF), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(label, color = Muted, fontSize = 10.sp)
         }
     }
