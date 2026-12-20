@@ -258,18 +258,6 @@ private fun ConanApp(resumeCounter: Int) {
         }
     }
 
-    LaunchedEffect(section?.key, catalog != null) {
-        if (section?.key == "news" && catalog != null) {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
-            if (baseUrl.startsWith("https://")) {
-                val remoteNews = withContext(Dispatchers.IO) {
-                    runCatching { PublicCatalogClient().fetchPublishedItems(baseUrl, "news") }.getOrDefault(emptyList())
-                }
-                if (remoteNews.isNotEmpty()) catalog = catalog?.copy(news = remoteNews)
-            }
-        }
-    }
-
     LaunchedEffect(selected?.id) {
         val item = selected
         selectedQualities = emptyList()
