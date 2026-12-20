@@ -139,8 +139,8 @@ async function publicCatalog(request, env, path, url) {
       "ORDER BY sort_order ASC, season_number ASC, entry_number ASC LIMIT 500"
     ).bind(item.id).all(),
     env.DB.prepare(
-      "SELECT id, catalog_entry_id, quality_label, container, source_kind, mime_type, duration_ms, file_size_bytes " +
-      "FROM media_assets WHERE catalog_item_id = ? AND status = 'ready' " +
+      "SELECT id, catalog_entry_id, quality_label, container, source_kind, mime_type, duration_ms, file_size_bytes, status, ingestion_status " +
+      "FROM media_assets WHERE catalog_item_id = ? AND (status = 'ready' OR (status = 'pending' AND ingestion_status = 'imported')) " +
       "ORDER BY catalog_entry_id, quality_label"
     ).bind(item.id).all()
   ]);
@@ -236,8 +236,10 @@ async function adminCatalog(request, env, user, path, method) {
     if (!item) return reply(request, env, { error: "catalog_item_not_found" }, 404);
     if (action === "publish") {
       if (!["news", "post"].includes(item.content_type)) {
-        const media = await env.DB.prepare("SELECT id FROM media_assets WHERE catalog_item_id = ? AND status = 'ready' LIMIT 1").bind(id).first();
-        if (!media) return reply(request, env, { error: "ready_media_required" }, 409);
+        const media = await env.DB.prepare(
+          "SELECT id FROM media_assets WHERE catalog_item_id = ? AND (status = 'ready' OR (status = 'pending' AND ingestion_status = 'imported')) LIMIT 1"
+        ).bind(id).first();
+        if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
       }
     }
     const now = new Date().toISOString();
