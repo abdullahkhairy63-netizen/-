@@ -108,7 +108,7 @@ class TelegramUserSession(context: Context) {
             val botRights = TdApi.ChatAdministratorRights(
                 false, false, true, true, false,
                 false, false, false, false, false,
-                false, false, false, false, false
+                false, false, false, false, false, false
             )
             val botStatus = TdApi.ChatMemberStatusAdministrator("", false, botRights)
             sendAwait<TdApi.Ok>(
