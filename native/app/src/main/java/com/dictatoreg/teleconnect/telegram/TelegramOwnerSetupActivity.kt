@@ -17,6 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +45,11 @@ class TelegramOwnerSetupActivity : ComponentActivity() {
                 var code by remember { mutableStateOf("") }
                 var password by remember { mutableStateOf("") }
                 var status by remember { mutableStateOf(session.status) }
+                var workerUrl by remember { mutableStateOf("") }
+                var ownerToken by remember { mutableStateOf("") }
+                var importStatus by remember { mutableStateOf("") }
+                var importing by remember { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
 
                 session.onStatusChanged = { next -> runOnUiThread { status = next } }
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF090A0D)) {
@@ -80,6 +88,31 @@ class TelegramOwnerSetupActivity : ComponentActivity() {
                         if (status.state == TelegramOwnerSession.AuthState.READY) {
                             Text("تم الاتصال. جلسة المالك محفوظة محليًا على هذا الجهاز.", color = Color(0xFF79D9A4))
                             Button(onClick = { session.logout() }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج من تيليجرام") }
+                            Spacer(Modifier.height(8.dp))
+                            Text("مزامنة مكتبة TeleConnect", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(workerUrl, { workerUrl = it.trim() }, Modifier.fillMaxWidth(), label = { Text("رابط Cloudflare Worker") }, singleLine = true)
+                            OutlinedTextField(ownerToken, { ownerToken = it }, Modifier.fillMaxWidth(), label = { Text("جلسة دخول المالك للـ Worker") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                            Button(
+                                onClick = {
+                                    importing = true
+                                    importStatus = "جارٍ سحب الملفات المعتمدة…"
+                                    scope.launch {
+                                        val result = runCatching {
+                                            ApprovedMediaPullCoordinator(this@TelegramOwnerSetupActivity, session).pullApproved(workerUrl, ownerToken)
+                                        }
+                                        importStatus = result.fold(
+                                            onSuccess = { "تم استيراد " + it.size + " ملف محليًا. لم تصبح جاهزة للبث العام." },
+                                            onFailure = { "فشلت المزامنة: " + (it.message ?: "خطأ غير معروف") }
+                                        )
+                                        importing = false
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !importing && workerUrl.startsWith("https://") && ownerToken.isNotBlank()
+                            ) { Text(if (importing) "جارٍ الاستيراد…" else "سحب الملفات المعتمدة") }
+                            if (importStatus.isNotBlank()) Text(importStatus, color = Color(0xFFB5B8C2))
+                            Text("جلسة Worker بصلاحية المالك فقط، ولا تُحفظ في التطبيق.", color = Color(0xFF777D8B))
+
                         }
                         Spacer(Modifier.height(12.dp))
                         Text("ملاحظة: احصل على API ID و API Hash من my.telegram.org. لا ترسلهم في المحادثة ولا تضعهم في GitHub.", color = Color(0xFF777D8B))
