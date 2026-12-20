@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   debug-apk:
@@ -113,9 +113,20 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-      - name: Upload signed release APK
+      - name: Upload signed release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: detective-conan-signed-release-apk
           path: native/app/build/outputs/apk/release/*universal*.apk
           if-no-files-found: error
+      - name: Publish direct APK download on GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: detective-conan-build-${{ github.run_number }}
+          name: Detective Conan APK build ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          files: native/app/build/outputs/apk/release/*universal*.apk
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
