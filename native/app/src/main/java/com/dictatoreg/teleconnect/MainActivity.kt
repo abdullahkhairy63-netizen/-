@@ -1,6 +1,10 @@
 package com.dictatoreg.teleconnect
 
 import android.os.Bundle
+import android.content.Intent
+import com.dictatoreg.teleconnect.telegram.TelegramAccountLoginActivity
+import com.dictatoreg.teleconnect.telegram.TelegramUserSession
+import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -161,7 +165,7 @@ private fun ConanApp() {
                 tab == "home" -> HomeScreen(catalog, loadError, { section = it })
                 tab == "search" -> SearchScreen(catalog, query, { query = it }, { selected = it })
                 tab == "favorites" -> FavoritesScreen(catalog, favorites, { selected = it })
-                else -> SettingsScreen()
+                else -> SettingsScreen(onTelegramLogin = { context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java)) })
             }
         }
         BottomNavigation(tab) { tab = it; section = null }
@@ -400,13 +404,22 @@ private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onOpen
 }
 
 @Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(onTelegramLogin: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Ink).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("الإعدادات", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Text("إعدادات المستخدم", color = InkText, fontWeight = FontWeight.Bold)
-                Text("تفضيلات المظهر والإشعارات وسجل المشاهدة ستُستكمل ضمن إعدادات النسخة النهائية.", color = Muted, fontSize = 12.sp)
+                Text("حساب المشاهدة", color = InkText, fontWeight = FontWeight.Bold)
+                val telegramStatus = TelegramSessionProvider.get(LocalContext.current).status
+                Text(
+                    if (telegramStatus.state == TelegramUserSession.AuthState.READY) "حساب تيليجرام متصل على هذا الجهاز."
+                    else "سجّل الدخول بحسابك لتشغيل الحلقات مباشرة من قناة التخزين.",
+                    color = Muted,
+                    fontSize = 12.sp
+                )
+                Button(onClick = onTelegramLogin, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (telegramStatus.state == TelegramUserSession.AuthState.READY) "إدارة اتصال تيليجرام" else "تسجيل الدخول بتليجرام")
+                }
             }
         }
         Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
