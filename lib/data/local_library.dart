@@ -19,7 +19,7 @@ class WatchRecord {
 
   double get progress => durationMs <= 0
       ? 0
-      : (positionMs / durationMs).clamp(0.0, 1.0);
+      : (positionMs / durationMs).clamp(0.0, 1.0).toDouble();
 
   Map<String, Object> toMap() => {
         'contentId': contentId,
