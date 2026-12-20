@@ -49,3 +49,22 @@ test("Telegram webhook management is owner-only", async () => {
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: "forbidden" });
 });
+
+test("approved Telegram pull queue is owner-only", async () => {
+  const request = new Request("https://teleconnect.example.workers.dev/v1/admin/telegram/approved-requests");
+  const forbidden = await handleTelegramRoute(request, {}, { role: "administrator" });
+  assert.equal(forbidden.status, 403);
+  assert.deepEqual(await forbidden.json(), { error: "forbidden" });
+
+  const env = {
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /telegram_upload_approvals/);
+        return { all: async () => ({ results: [] }) };
+      }
+    }
+  };
+  const allowed = await handleTelegramRoute(request, env, { role: "owner" });
+  assert.equal(allowed.status, 200);
+  assert.deepEqual(await allowed.json(), { items: [] });
+});
