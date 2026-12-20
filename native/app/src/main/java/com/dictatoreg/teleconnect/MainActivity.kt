@@ -405,7 +405,7 @@ private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (
                     Text("اكتشف عالم كونان", color = InkText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                     Text("اختار القسم وابدأ رحلتك", color = Muted, fontSize = 11.sp)
                 }
-                Text("07 أقسام", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("${sections.size.toString().padStart(2, '0')} أقسام", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
         items(sections.chunked(2)) { pair ->
@@ -415,6 +415,8 @@ private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (
                         "episodes" -> catalog?.episodes?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
                         "movies" -> catalog?.movies?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
                         "specials" -> catalog?.specials?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
+                        "ova" -> catalog?.ova?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
+                        "posts" -> catalog?.posts?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
                         "characters" -> catalog?.characters?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
                         "manga" -> catalog?.manga?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
                         else -> null
@@ -491,11 +493,14 @@ private fun SectionScreen(
         "episodes" -> catalog?.episodes.orEmpty()
         "movies" -> catalog?.movies.orEmpty()
         "specials" -> catalog?.specials.orEmpty()
+        "ova" -> catalog?.ova.orEmpty()
+        "posts" -> catalog?.posts.orEmpty()
         "characters" -> catalog?.characters.orEmpty()
         "manga" -> catalog?.manga.orEmpty()
         "trivia" -> catalog?.trivia.orEmpty()
         "posts" -> catalog?.posts.orEmpty()
-        else -> catalog?.news.orEmpty()
+        "news" -> catalog?.news.orEmpty()
+        else -> emptyList()
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -589,7 +594,7 @@ private fun HistoryScreen(catalog: ConanCatalogData?, ids: Set<String>, onOpen: 
 
 @Composable
 private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onToggleFavorite: (String) -> Unit, onOpen: (ConanCatalogItem) -> Unit) {
-    val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news }.orEmpty()
+    val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.manga + it.trivia + it.news + it.posts }.orEmpty()
     val saved = all.filter { it.id in ids }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Text("قائمتك المفضلة", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp))
