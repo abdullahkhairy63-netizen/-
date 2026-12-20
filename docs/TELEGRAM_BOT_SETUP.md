@@ -44,3 +44,6 @@ Set webhook updates to include `channel_post`, `edited_channel_post`, and `callb
 
 ## Remaining integration gate
 The owner TDLib pull/import pipeline and public byte-range playback source still need implementation and real-device testing. The approval queue endpoint is present, but this does not by itself mean files can already be streamed to anonymous viewers.
+
+
+For the exact separation of Cloudflare Variables, Worker Secrets and D1 setup, use [CLOUDFLARE_CONFIGURATION_TEMPLATE.md](CLOUDFLARE_CONFIGURATION_TEMPLATE.md). It is a setup template only; do not deploy or apply remote migrations until the owner approves.
