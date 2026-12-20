@@ -42,3 +42,7 @@ Status: direct-viewer playback path implemented in source; Android CI, real Tele
 - A non-member receives Telegram's access error; after joining, the same approved episode plays.
 - Unapproved media never appears in the public catalog.
 - No Telegram phone, code, password, API hash or TDLib database/session is transmitted to the Worker.
+
+## One-time app configuration
+
+Telegram API ID and API hash are application-level credentials, not each viewer's personal credentials. The Android build reads TELEGRAM_API_ID and TELEGRAM_API_HASH from Gradle properties or environment variables; GitHub Actions passes the matching repository secrets into the build. Once configured, viewers enter only their own Telegram phone number, login code and optional 2FA password. The debug-only fallback fields exist for development builds. Do not ship a release build without the app-level API credentials configured.
