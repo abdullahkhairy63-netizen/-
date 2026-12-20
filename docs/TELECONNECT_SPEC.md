@@ -78,11 +78,15 @@ Settings contains a protected owner entry. It is not an open public sign-up scre
 - Administrator manages staff invitations/approvals, but cannot access owner-only account setup.
 - The owner can review audit history and revoke staff/manager access.
 
-## 6. Player and quality selection
+## 6. Player and quality selection — exact UX contract
 
-- The viewer chooses the episode first.
-- The episode page lists only quality variants that actually exist and are approved, pulled, verified and available for playback.
-- The viewer chooses quality before opening the player. Do not put the primary quality selector inside the player.
+- The viewer opens an episode first. The episode details page is shown before playback.
+- **Only video content** can show video-quality choices. Manga pages, text, images, news posts and other non-video items must not show a video-quality selector.
+- On the episode details page, show only the qualities that actually exist for that exact episode and are approved, pulled, verified and available for playback. If there is one quality, show that one; if there are two or three, show exactly those available options. Never invent missing qualities.
+- The viewer taps one available quality on the episode details page. That selection immediately opens the player with that chosen source.
+- **The player has no quality menu, no quality dropdown and no in-player quality switching.** Quality selection is completed before the player is launched.
+- Returning from the player returns to the episode details page, where the viewer can choose another available quality.
+
 - Playback should begin as soon as enough data is buffered and continue fetching progressively where the chosen delivery source supports it.
 - LibVLC is the broad-format playback engine spike. Compatibility must be tested on real devices; do not claim every format is supported without evidence.
 - Player controls include seek, audio/subtitle tracks, subtitle delay, playback speed, resume and screen-on behavior. Low-memory Android performance is a release gate.
