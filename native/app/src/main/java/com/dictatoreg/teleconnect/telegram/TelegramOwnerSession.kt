@@ -80,6 +80,8 @@ class TelegramOwnerSession(context: Context) {
             is TdApi.MessageAnimation -> content.animation.animation
             is TdApi.MessageAudio -> content.audio.audio
             is TdApi.MessageVoiceNote -> content.voiceNote.voice
+            is TdApi.MessagePhoto -> content.photo.sizes.maxByOrNull { it.width.toLong() * it.height }?.photo
+                ?: error("Approved Telegram photo has no downloadable size")
             else -> error("Approved Telegram message has no supported media file")
         }
         RemoteMedia(
@@ -96,6 +98,7 @@ class TelegramOwnerSession(context: Context) {
                 is TdApi.MessageDocument -> content.document.mimeType
                 is TdApi.MessageAnimation -> content.animation.mimeType
                 is TdApi.MessageAudio -> content.audio.mimeType
+                is TdApi.MessagePhoto -> "image/jpeg"
                 else -> null
             },
             file.size
