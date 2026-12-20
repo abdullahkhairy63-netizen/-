@@ -1,17 +1,17 @@
-# المتحري الصغير | The Little Detective
+# TeleConnect
 
-Android application for the Little Detective / Detective Conan archive.
+An Android-first media library and streaming app built around a Telegram-backed storage workflow.
 
-## Project principles
-- Native Flutter application; not a WebView wrapper.
-- Arabic RTL and English localization.
-- Dark cinematic interface, optimized for low-memory Android devices.
-- Dynamic catalog/content updates are separate from APK releases.
-- Admin-managed Telegram deep links for legacy episodes; never infer opaque start tokens.
-- Admin-managed external video sources for newer episodes with in-app playback when the source supports streaming and HTTP Range.
-- No paid storage dependency or R2 requirement.
+**Product direction:** integrate a TeleDrive-derived storage client, a Telegram bot and a private storage channel, a staff publishing console, and an in-app media player.
 
-## Delivery workflow
+The former Little Detective website-linked app direction is retired. This repository is being rebuilt on a separate feature branch; the existing `main` branch is preserved.
+
+## Project documents
+- [Product specification](docs/TELECONNECT_SPEC.md)
+- [Project state](PROJECT_STATE.md)
+- [Dictator engineering standards](docs/DICTATOR_ENGINEERING.md)
+
+## Development workflow
 SPEC → PLAN → BUILD → TEST → REVIEW → SHIP.
 
-See [PROJECT_STATE.md](PROJECT_STATE.md) for the current implementation status and accepted scope.
+No credentials are committed. No production backend, bot, or Telegram owner session is considered configured until explicitly deployed and tested.
