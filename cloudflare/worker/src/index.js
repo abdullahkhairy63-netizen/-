@@ -144,12 +144,24 @@ async function handle(request, env) {
     return handleCatalogRoute(request, env, null);
   }
 
+  if (method === "GET" && path === "/v1/telegram/storage") {
+    const storage = await env.DB.prepare(
+      "SELECT storage_chat_id, storage_invite_link FROM platform_owner WHERE singleton = 1 LIMIT 1"
+    ).first();
+    if (!storage) return response(request, env, { error: "storage_not_initialized" }, 404);
+    return response(request, env, {
+      chat_id: storage.storage_chat_id,
+      invite_link: storage.storage_invite_link
+    });
+  }
+
   if (method === "GET" && path === "/v1/setup/status") {
     const owner = await env.DB.prepare("SELECT staff_id FROM platform_owner WHERE singleton = 1 LIMIT 1").first();
     const legacyOwner = owner ? null : await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
     return response(request, env, {
       owner_initialized: Boolean(owner || legacyOwner),
-      owner_setup_available: !owner && !legacyOwner && Boolean(env.BOOTSTRAP_TOKEN && env.TELEGRAM_BOT_TOKEN)
+      owner_setup_available: !owner && !legacyOwner && Boolean(env.BOOTSTRAP_TOKEN && env.TELEGRAM_BOT_TOKEN),
+      telegram_bot_username: env.TELEGRAM_BOT_USERNAME || null
     });
   }
 
@@ -163,7 +175,9 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     if (!validUsername(body.username) || !validPassword(body.password) ||
         !/^\\d{5,16}$/.test(String(body.telegram_user_id || "")) ||
-        !/^-100\\d{5,16}$/.test(String(body.storage_chat_id || ""))) {
+        !/^-100\\d{5,16}$/.test(String(body.storage_chat_id || "")) ||
+        typeof body.storage_invite_link !== "string" ||
+        !/^https:\\/\\/(t\\.me|telegram\\.me)\\/(\\+|joinchat\\/)[A-Za-z0-9_-]+$/.test(body.storage_invite_link)) {
       return response(request, env, { error: "owner_setup_fields_invalid", password_min_length: 12 }, 400);
     }
     const existing = await env.DB.prepare("SELECT staff_id FROM platform_owner WHERE singleton = 1 LIMIT 1").first();
@@ -206,8 +220,8 @@ async function handle(request, env) {
           "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?)"
         ).bind(id, body.username, body.username.toLowerCase(), b64url(hash), b64url(salt), now),
         env.DB.prepare(
-          "INSERT INTO platform_owner (singleton, staff_id, telegram_user_id, storage_chat_id, created_at) VALUES (1, ?, ?, ?, ?)"
-        ).bind(id, String(body.telegram_user_id), String(body.storage_chat_id), now)
+          "INSERT INTO platform_owner (singleton, staff_id, telegram_user_id, storage_chat_id, storage_invite_link, created_at) VALUES (1, ?, ?, ?, ?, ?)"
+        ).bind(id, String(body.telegram_user_id), String(body.storage_chat_id), body.storage_invite_link, now)
       ]);
     } catch {
       return response(request, env, { error: "owner_already_initialized_or_username_unavailable" }, 409);
