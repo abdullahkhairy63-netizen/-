@@ -96,8 +96,16 @@ function containerFrom(fileName) {
 }
 
 
-function approvedTelegramUsers(env) {
-  return new Set(String(env.TELEGRAM_APPROVER_IDS || "").split(",").map(value => value.trim()).filter(Boolean));
+async function approvedTelegramUsers(env) {
+  const configured = String(env.TELEGRAM_APPROVER_IDS || "").split(",").map(value => value.trim()).filter(Boolean);
+  let owner = null;
+  try {
+    owner = await env.DB.prepare(
+      "SELECT telegram_user_id FROM platform_owner WHERE singleton = 1 LIMIT 1"
+    ).first();
+  } catch { /* Legacy test fixtures may not include platform_owner. */ }
+  if (owner?.telegram_user_id) configured.push(String(owner.telegram_user_id));
+  return new Set(configured);
 }
 
 async function processApprovalCallback(update, env) {
@@ -108,7 +116,7 @@ async function processApprovalCallback(update, env) {
   const message = query?.message;
   const chatId = String(message?.chat?.id || "");
   const messageId = String(message?.message_id || "");
-  const allowedUsers = approvedTelegramUsers(env);
+  const allowedUsers = await approvedTelegramUsers(env);
 
   let answer = "الطلب غير صالح أو انتهت صلاحيته.";
   let approved = false;
