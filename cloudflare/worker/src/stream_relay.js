@@ -1,6 +1,6 @@
 const CHUNK_BYTES = 256 * 1024;
 const MAX_IN_FLIGHT = 24;
-const READ_TIMEOUT_MS = 20_000;
+const READ_TIMEOUT_MS = 45_000;
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
 function json(data, status = 200) {
@@ -165,7 +165,7 @@ export class TelegramStreamRelay {
       "content-type": media.mime,
       "cache-control": "private, no-store",
       "content-length": String(range ? range.end - range.start + 1 : media.size),
-      "content-disposition": "inline; filename*=UTF-8''" + encodeURIComponent(media.name).replace(/['()]/g, escape),
+      "content-disposition": "inline; filename*=UTF-8''" + encodeURIComponent(media.name).replace(/['()*]/g, character => "%" + character.charCodeAt(0).toString(16).toUpperCase()),
       "x-content-type-options": "nosniff",
       "access-control-allow-origin": "*",
       "access-control-expose-headers": "Accept-Ranges, Content-Length, Content-Range"
@@ -173,7 +173,7 @@ export class TelegramStreamRelay {
     if (!range) {
       return new Response(null, {
         status: 416,
-        headers: { ...baseHeaders, "content-range": `bytes */${media.size}` }
+        headers: { ...baseHeaders, "content-length": "0", "content-range": `bytes */${media.size}` }
       });
     }
     if (range.partial) baseHeaders["content-range"] = `bytes ${range.start}-${range.end}/${media.size}`;
