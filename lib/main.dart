@@ -13,7 +13,6 @@ class LittleDetectiveApp extends StatelessWidget {
   Widget build(BuildContext context) {
     const background = Color(0xFF090D18);
     const surface = Color(0xFF121A2B);
-    const accent = Color(0xFF287BFF);
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'المتحري الصغير',
@@ -24,7 +23,7 @@ class LittleDetectiveApp extends StatelessWidget {
         brightness: Brightness.dark,
         scaffoldBackgroundColor: background,
         colorScheme: const ColorScheme.dark(
-          primary: accent,
+          primary: Color(0xFF287BFF),
           secondary: Color(0xFF8A5CFF),
           surface: surface,
         ),
@@ -45,6 +44,99 @@ class LittleDetectiveApp extends StatelessWidget {
   }
 }
 
+class _Section {
+  const _Section(this.title, this.icon, {this.description = 'سيظهر المحتوى هنا بعد ربط مصدر البيانات.'});
+  final String title;
+  final IconData icon;
+  final String description;
+}
+
+class _DetectiveHomePageState extends State<DetectiveHomePage> {
+  int _selectedIndex = 0;
+  _Section? _openedSection;
+
+  static const _navigation = [
+    _Section('الرئيسية', Icons.home_rounded),
+    _Section('الحلقات', Icons.play_circle_outline_rounded),
+    _Section('الأفلام', Icons.movie_outlined),
+    _Section('المفضلة', Icons.bookmark_border_rounded),
+    _Section('الإعدادات', Icons.settings_outlined),
+  ];
+
+  static const _discover = [
+    _Section('الحلقات', Icons.live_tv_rounded),
+    _Section('الأفلام', Icons.movie_rounded),
+    _Section('OVA و Specials', Icons.video_library_rounded),
+    _Section('الشخصيات', Icons.people_alt_outlined),
+    _Section('الأخبار', Icons.newspaper_rounded),
+    _Section('المانجا', Icons.menu_book_rounded),
+    _Section('المسابقات', Icons.quiz_outlined),
+    _Section('سجل المشاهدة', Icons.history_rounded),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _openedSection ?? _navigation[_selectedIndex];
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: _openedSection == null
+              ? null
+              : IconButton(
+                  tooltip: 'رجوع',
+                  onPressed: () => setState(() => _openedSection = null),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+          title: Text(
+            _openedSection?.title ?? 'المتحري الصغير',
+            style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'الإشعارات',
+              onPressed: () => _openSection(const _Section('الإشعارات', Icons.notifications_none_rounded)),
+              icon: const Icon(Icons.notifications_none_rounded),
+            ),
+          ],
+        ),
+        body: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: _openedSection != null
+              ? _CatalogSectionPage(key: ValueKey(_openedSection!.title), section: _openedSection!)
+              : _selectedIndex == 0
+                  ? _HomeContent(
+                      key: const ValueKey('home'),
+                      sections: _discover,
+                      onOpen: _openSection,
+                    )
+                  : _CatalogSectionPage(
+                      key: ValueKey(current.title),
+                      section: current,
+                    ),
+        ),
+        bottomNavigationBar: _openedSection == null
+            ? NavigationBar(
+                selectedIndex: _selectedIndex,
+                onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+                destinations: [
+                  for (final section in _navigation)
+                    NavigationDestination(
+                      icon: Icon(section.icon),
+                      label: section.title,
+                    ),
+                ],
+              )
+            : null,
+      ),
+    );
+  }
+
+  void _openSection(_Section section) {
+    setState(() => _openedSection = section);
+  }
+}
+
 class DetectiveHomePage extends StatefulWidget {
   const DetectiveHomePage({super.key});
 
@@ -52,70 +144,11 @@ class DetectiveHomePage extends StatefulWidget {
   State<DetectiveHomePage> createState() => _DetectiveHomePageState();
 }
 
-class _DetectiveHomePageState extends State<DetectiveHomePage> {
-  int _selectedIndex = 0;
-
-  static const _sections = [
-    ('الرئيسية', Icons.home_rounded),
-    ('الحلقات', Icons.play_circle_outline_rounded),
-    ('الأفلام', Icons.movie_outlined),
-    ('المفضلة', Icons.bookmark_border_rounded),
-    ('الإعدادات', Icons.settings_outlined),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final title = _sections[_selectedIndex].$1;
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text(
-            'المتحري الصغير',
-            style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'الإشعارات',
-              onPressed: () => _showComingSoon('الإشعارات'),
-              icon: const Icon(Icons.notifications_none_rounded),
-            ),
-          ],
-        ),
-        body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          child: _selectedIndex == 0
-              ? const _HomeContent(key: ValueKey('home'))
-              : _SectionPlaceholder(
-                  key: ValueKey(title),
-                  title: title,
-                  icon: _sections[_selectedIndex].$2,
-                ),
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-          destinations: [
-            for (final section in _sections)
-              NavigationDestination(
-                icon: Icon(section.$2),
-                label: section.$1,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showComingSoon(String section) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$section — قيد التجهيز')),
-    );
-  }
-}
-
 class _HomeContent extends StatelessWidget {
-  const _HomeContent({super.key});
+  const _HomeContent({super.key, required this.sections, required this.onOpen});
+
+  final List<_Section> sections;
+  final ValueChanged<_Section> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -150,17 +183,21 @@ class _HomeContent extends StatelessWidget {
         const SizedBox(height: 24),
         const Text('اكتشف المحتوى', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
-        const Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _QuickTile(label: 'الحلقات', icon: Icons.live_tv_rounded),
-            _QuickTile(label: 'الأفلام', icon: Icons.movie_rounded),
-            _QuickTile(label: 'OVA و Specials', icon: Icons.video_library_rounded),
-            _QuickTile(label: 'الشخصيات', icon: Icons.people_alt_outlined),
-            _QuickTile(label: 'المانجا', icon: Icons.menu_book_rounded),
-            _QuickTile(label: 'المسابقات', icon: Icons.quiz_outlined),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final tileWidth = (constraints.maxWidth - 10) / 2;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final section in sections)
+                  SizedBox(
+                    width: tileWidth,
+                    child: _QuickTile(section: section, onTap: () => onOpen(section)),
+                  ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 24),
         const Text('أكمل المشاهدة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
@@ -172,7 +209,7 @@ class _HomeContent extends StatelessWidget {
               children: [
                 Icon(Icons.history_rounded, color: Color(0xFF8CB9FF), size: 28),
                 SizedBox(width: 12),
-                Expanded(child: Text('سيظهر هنا آخر ما شاهدته')),
+                Expanded(child: Text('ستظهر هنا الحلقات التي بدأت مشاهدتها')),
                 Icon(Icons.chevron_left_rounded),
               ],
             ),
@@ -184,23 +221,30 @@ class _HomeContent extends StatelessWidget {
 }
 
 class _QuickTile extends StatelessWidget {
-  const _QuickTile({required this.label, required this.icon});
+  const _QuickTile({required this.section, required this.onTap});
 
-  final String label;
-  final IconData icon;
+  final _Section section;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: (MediaQuery.sizeOf(context).width - 42) / 2,
-      child: Card(
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
           child: Row(
             children: [
-              Icon(icon, color: const Color(0xFF8CB9FF)),
+              Icon(section.icon, color: const Color(0xFF8CB9FF)),
               const SizedBox(width: 9),
-              Flexible(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700))),
+              Expanded(
+                child: Text(
+                  section.title,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              const Icon(Icons.chevron_left_rounded, size: 18),
             ],
           ),
         ),
@@ -209,24 +253,48 @@ class _QuickTile extends StatelessWidget {
   }
 }
 
-class _SectionPlaceholder extends StatelessWidget {
-  const _SectionPlaceholder({super.key, required this.title, required this.icon});
+class _CatalogSectionPage extends StatelessWidget {
+  const _CatalogSectionPage({super.key, required this.section});
 
-  final String title;
-  final IconData icon;
+  final _Section section;
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 54, color: const Color(0xFF8CB9FF)),
-          const SizedBox(height: 12),
-          Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          const Text('القسم قيد التجهيز'),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xFF172642),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Icon(section.icon, size: 42, color: const Color(0xFF8CB9FF)),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              section.title,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              section.description,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'لم يتم ربط بيانات هذا القسم بعد. لن نعرض محتوى تجريبيًا على أنه حقيقي.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Colors.white54),
+            ),
+          ],
+        ),
       ),
     );
   }
