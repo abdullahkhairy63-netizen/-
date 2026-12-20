@@ -72,3 +72,16 @@ This section supersedes the old Little Detective product scope and legacy episod
 - [ ] Implement the TDLib/TeleDrive-derived owner pull client that consumes the approved queue and downloads the exact Telegram channel messages.
 - [ ] Add public delivery/streaming storage only after the no-login playback architecture is resolved and approved.
 - No bot token, webhook, Cloudflare deployment or remote D1 migration has been configured or deployed.
+
+
+### Native TDLib port milestone (2026-12-20)
+- [x] Added TDLibX `com.github.tdlibx:td:1.8.56` from JitPack, matching the reviewed TeleDrive Android dependency.
+- [x] Added Android Keystore AES-GCM encrypted storage for owner API credentials and the TDLib database key.
+- [x] Added owner-only TDLib auth state flow for phone, login code, and 2FA password.
+- [x] Added an in-app Telegram owner setup screen; no credentials are committed or sent to Cloudflare.
+- [x] Added Cloudflare owner-approved queue client and a coordinator that resolves only the approved channel/message pairs through the owner's TDLib session, checks the reported file size, downloads and imports to app-private storage.
+- [ ] Native CI run `50590331410` is in progress; inspect its result and fix all compile failures before claiming this port builds.
+- [ ] Add resumable range streaming bridge into LibVLC; current coordinator performs a full local import, not progressive streaming.
+- [ ] Add a secure owner Cloudflare session/login flow and connect the approval queue to the app UI.
+- [ ] Test Telegram login, channel membership, approved-message resolution and download on a real device.
+- [ ] Public playback for anonymous viewers remains blocked on a delivery-origin decision; no R2 or paid storage enabled.
