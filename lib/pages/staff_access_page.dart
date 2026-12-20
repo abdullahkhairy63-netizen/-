@@ -107,8 +107,8 @@ class _StaffAccessPageState extends State<StaffAccessPage> {
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _busy ? null : _submit(),
               decoration: InputDecoration(
-                labelText: 'كلمة المرور التي ستستخدمها بعد الموافقة',
-                helperText: '12 حرفًا على الأقل. لا تشاركها مع أي شخص.',
+                labelText: 'كلمة مرور الفريق المتفق عليها',
+                helperText: 'أدخل كلمة المرور المشتركة التي اتفق عليها فريق الإدارة.',
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.lock_outline_rounded),
                 suffixIcon: IconButton(
@@ -138,7 +138,7 @@ class _StaffAccessPageState extends State<StaffAccessPage> {
             ],
             const SizedBox(height: 16),
             const Text(
-              'كلمة المرور تُرسل عبر HTTPS إلى Cloudflare وتُخزّن كبصمة مشفّرة مع salt عشوائي. الطلب لا يمنح أي صلاحية قبل موافقة المالك.',
+              'كلمة مرور الفريق محفوظة كسر داخل Cloudflare وليست داخل التطبيق. الطلب لا يمنح أي صلاحية قبل موافقة المالك.',
               style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
             ),
           ],
