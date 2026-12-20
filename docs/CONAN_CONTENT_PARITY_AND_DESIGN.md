@@ -79,7 +79,7 @@ Official references:
 - https://developer.themoviedb.org/reference/movie-images
 
 ### Implementation policy
-- Use TMDB for poster/backdrop enrichment only after an API key is configured by the owner; keep the key out of the APK and place it in a backend secret.
+- Use TMDB for poster/backdrop enrichment only after an API key is configured by the owner; keep the key out of the APK and place it in the Cloudflare Worker Secret named `TMDB_API_KEY`. A safe placeholder has been added to `.dev.vars.example`; it is not a real key.
 - Use IMDb IDs/ratings only through an authorized IMDb data subscription or a user-provided licensed data source. Never invent an IMDb rating.
 - Existing curated artwork URLs in the old seed may be used as temporary fallbacks only after their source/license and availability are checked. Do not bulk-copy third-party site assets into this repository without permission.
 - Store provider, external ID, image path, language, attribution and last-verified timestamp with artwork metadata.
