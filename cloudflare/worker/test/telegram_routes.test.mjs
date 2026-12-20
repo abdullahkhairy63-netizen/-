@@ -284,7 +284,7 @@ test("private /start command replies with the bot welcome and upload instruction
   const inserted = [];
   const env = {
     TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_WEBHOOK_SECRET: "correct-secret", TELEGRAM_STORAGE_CHAT_ID: "-100123",
-    DB: { prepare(sql) { return { bind(...args) { return {
+    DB: { prepare(sql) { return { first: async () => null, bind(...args) { return {
       first: async () => null,
       run: async () => { if (sql.startsWith("INSERT OR IGNORE INTO telegram_updates")) inserted.push(args); return { meta: { changes: 1 } }; }
     }; } }; } }
@@ -309,7 +309,7 @@ test("private /help responds and group /start is ignored", async () => {
   globalThis.fetch = async () => { sendCount++; return new Response(JSON.stringify({ ok: true, result: { message_id: 78 } }), { status: 200 }); };
   const env = {
     TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_WEBHOOK_SECRET: "correct-secret", TELEGRAM_STORAGE_CHAT_ID: "-100123",
-    DB: { prepare() { return { bind: () => ({ first: async () => null, run: async () => ({ meta: { changes: 1 } }) }) }; } }
+    DB: { prepare() { return { first: async () => null, bind: () => ({ first: async () => null, run: async () => ({ meta: { changes: 1 } }) }) }; } }
   };
   const send = update => handleTelegramRoute(new Request(webhookUrl, {
     method: "POST", headers: { "x-telegram-bot-api-secret-token": "correct-secret" }, body: JSON.stringify(update)
