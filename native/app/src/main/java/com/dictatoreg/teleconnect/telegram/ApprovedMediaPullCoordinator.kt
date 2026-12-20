@@ -1,74 +1,78 @@
 package com.dictatoreg.teleconnect.telegram
 
 import android.content.Context
-import java.io.File
+import com.dictatoreg.teleconnect.player.stream.MediaByteSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Pulls only rows delivered by the owner-only approved queue. No bot token is used here:
- * the bot authorizes; the owner's local TDLib session performs the actual media transfer.
+ * Indexes only bot-approved Telegram channel messages.
+ * It verifies message metadata and a small byte range through TDLib; it never
+ * downloads a complete video or creates a second local media library.
  */
-class ApprovedMediaPullCoordinator(
+class ApprovedMediaIndexCoordinator(
     context: Context,
     private val session: TelegramOwnerSession,
     private val queueClient: ApprovedTelegramQueueClient = ApprovedTelegramQueueClient()
 ) {
-    private val outputRoot = File(context.applicationContext.filesDir, "teleconnect-library")
-
-    data class ImportedMedia(
+    data class IndexedMedia(
         val requestId: String,
         val mediaAssetId: String,
         val quality: String,
-        val file: File,
+        val fileSizeBytes: Long,
         val mimeType: String?
     )
 
-    suspend fun pullApproved(
+    suspend fun indexApproved(
         workerBaseUrl: String,
         ownerBearerToken: String,
-        onProgress: (String, Long, Long) -> Unit = { _, _, _ -> }
-    ): List<ImportedMedia> = withContext(Dispatchers.IO) {
+        onProgress: (String, Int, Int) -> Unit = { _, _, _ -> }
+    ): List<IndexedMedia> = withContext(Dispatchers.IO) {
         check(session.status.state == TelegramOwnerSession.AuthState.READY) {
-            "Connect the owner's Telegram account before pulling approved media"
+            "Connect the owner's Telegram account before indexing approved media"
         }
         val approved = queueClient.fetch(workerBaseUrl, ownerBearerToken)
-        val imported = mutableListOf<ImportedMedia>()
-        for (asset in approved) {
+        val indexed = mutableListOf<IndexedMedia>()
+        approved.forEachIndexed { index, asset ->
             val remote = session.resolveApprovedMessage(asset.chatId, asset.messageId)
-            if (asset.expectedSizeBytes > 0L && remote.sizeBytes > 0L &&
-                asset.expectedSizeBytes != remote.sizeBytes) {
-                error("File size mismatch for approved asset " + asset.mediaAssetId)
-            }
-            val downloaded = session.downloadApprovedMedia(remote) { current, total ->
-                onProgress(asset.mediaAssetId, current, total)
-            }
-            val safeName = (asset.fileName ?: remote.fileName ?: "media.bin")
-                .substringAfterLast('/').substringAfterLast('\\')
-                .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                .take(120)
-                .ifBlank { "media.bin" }
-            val targetDir = File(outputRoot, asset.requestId + "/" + asset.quality)
-            check(targetDir.mkdirs() || targetDir.isDirectory) { "Cannot create app media folder" }
-            val target = File(targetDir, asset.mediaAssetId + "_" + safeName)
-            if (downloaded.canonicalFile != target.canonicalFile) {
-                downloaded.inputStream().use { input ->
-                    target.outputStream().use { output -> input.copyTo(output) }
+            val source: MediaByteSource = session.openApprovedMediaByteSource(remote)
+            val actualSize = try {
+                source.size().also { size ->
+                    check(size > 0L) { "Telegram returned an empty media file" }
+                    if (asset.expectedSizeBytes > 0L) {
+                        check(asset.expectedSizeBytes == size) {
+                            "Telegram file size mismatch for approved asset " + asset.mediaAssetId
+                        }
+                    }
+                    val probeLength = minOf(64L * 1024L, size).toInt()
+                    val probe = source.read(0L, probeLength)
+                    check(probe.size == probeLength) {
+                        "Telegram byte-range verification failed for " + asset.mediaAssetId
+                    }
                 }
+            } finally {
+                source.close()
             }
-            check(target.exists() && target.length() > 0L) { "Imported file is empty" }
-            check(asset.expectedSizeBytes <= 0L || target.length() == asset.expectedSizeBytes) {
-                "Imported file size does not match the approved Telegram metadata"
-            }
-            queueClient.markImported(workerBaseUrl, ownerBearerToken, asset.mediaAssetId, target)
-            imported += ImportedMedia(
+
+            val fileName = remote.fileName ?: asset.fileName
+            val mimeType = remote.mimeType ?: asset.mimeType
+            queueClient.markIndexed(
+                workerBaseUrl,
+                ownerBearerToken,
+                asset.mediaAssetId,
+                actualSize,
+                fileName,
+                mimeType
+            )
+            indexed += IndexedMedia(
                 requestId = asset.requestId,
                 mediaAssetId = asset.mediaAssetId,
                 quality = asset.quality,
-                file = target,
-                mimeType = asset.mimeType ?: remote.mimeType
+                fileSizeBytes = actualSize,
+                mimeType = mimeType
             )
+            onProgress(asset.mediaAssetId, index + 1, approved.size)
         }
-        imported
+        indexed
     }
 }
