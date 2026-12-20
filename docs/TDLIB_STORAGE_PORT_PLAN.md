@@ -96,3 +96,8 @@ These files are adapted integration code, not a copy of TeleDrive's application 
 4. Only after those tests pass, decide whether LibVLC can be removed or remains as a fallback for formats Media3 does not handle.
 
 No anonymous public streaming capability is claimed by this code alone; this is the in-app player transport foundation.
+
+
+## Architecture correction — viewer-owned playback session (2026-12-20)
+
+The old owner-only session bridge is no longer the viewer playback architecture. The Conan app now has a per-install TelegramUserSession used by the viewer's own Telegram account. The viewer joins the private storage channel using an invite link and resolves the catalog's approved chat_id + message_id directly with TDLib. Playback reads byte ranges through TDLib ReadFilePart and a loopback-only HTTP bridge to LibVLC. The owner device is not required to be online. Bot API file IDs remain metadata only and are never used as TDLib file IDs. The old owner indexing/relay implementation is legacy and must not be required for playback.
