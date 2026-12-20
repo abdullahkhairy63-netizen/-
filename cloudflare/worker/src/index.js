@@ -114,6 +114,20 @@ async function rateLimit(request, env) {
   await env.DB.prepare("DELETE FROM login_attempts WHERE window_start < ?").bind(windowStart - 2 * 60 * 60 * 1000).run();
   return (row?.attempts || 0) <= 8;
 }
+async function writeAudit(env, actorId, action, entityType, entityId, metadata = {}) {
+  await env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_staff_id, action, entity_type, entity_id, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(
+    crypto.randomUUID(),
+    actorId || null,
+    action,
+    entityType,
+    entityId,
+    JSON.stringify(metadata),
+    new Date().toISOString()
+  ).run();
+}
+
 async function handle(request, env) {
   if (!env.DB || !env.SESSION_SECRET) return json({ error: "service_not_configured" }, 503);
   const url = new URL(request.url);
@@ -151,6 +165,7 @@ async function handle(request, env) {
     } catch {
       return response(request, env, { error: "username_unavailable" }, 409);
     }
+    await writeAudit(env, id, "staff.owner.initialized", "staff", id);
     return response(request, env, { ok: true, message: "owner_initialized" }, 201);
   }
 
@@ -201,6 +216,7 @@ async function handle(request, env) {
     await env.DB.prepare(
       "INSERT INTO staff_requests (id, username, username_lower, password_hash, password_salt, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)"
     ).bind(id, body.username, lower, b64url(hash), b64url(salt), new Date().toISOString()).run();
+    await writeAudit(env, null, "staff.request.created", "staff_request", id, { username: body.username });
     return response(request, env, { ok: true, status: "pending", message: "request_submitted" }, 201);
   }
 
@@ -245,9 +261,11 @@ async function handle(request, env) {
           .bind(user.id, new Date().toISOString(), id)
       ]);
       try { await batch; } catch { return response(request, env, { error: "approval_conflict" }, 409); }
+      await writeAudit(env, user.id, "staff.request.approved", "staff_request", id, { role });
     } else {
       await env.DB.prepare("UPDATE staff_requests SET status = 'rejected', decided_by = ?, decided_at = ?, password_hash = NULL, password_salt = NULL WHERE id = ? AND status = 'pending'")
         .bind(user.id, new Date().toISOString(), id).run();
+      await writeAudit(env, user.id, "staff.request.rejected", "staff_request", id);
     }
     return response(request, env, { ok: true, status: approve ? "approved" : "rejected" });
   }
@@ -270,6 +288,7 @@ async function handle(request, env) {
     await env.DB.prepare(
       "UPDATE staff SET role = COALESCE(?, role), active = COALESCE(?, active), session_version = session_version + 1 WHERE id = ?"
     ).bind(body.role ?? null, body.active === undefined ? null : (body.active ? 1 : 0), id).run();
+    await writeAudit(env, user.id, "staff.updated", "staff", id, { role: body.role, active: body.active });
     return response(request, env, { ok: true, message: "staff_updated_sessions_revoked" });
   }
   return response(request, env, { error: "not_found" }, 404);
