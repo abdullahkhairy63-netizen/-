@@ -59,19 +59,74 @@ private val sections = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private var resumeCounter by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Blue, secondary = Red, background = Ink, surface = Panel)) {
-                Surface(Modifier.fillMaxSize(), color = Ink) { ConanApp() }
+                Surface(Modifier.fillMaxSize(), color = Ink) { ConanApp(resumeCounter) }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeCounter++
     }
 }
 
 @Composable
-private fun ConanApp() {
+private fun ConanApp(resumeCounter: Int) {
     val context = LocalContext.current
+    var setupLoading by remember { mutableStateOf(true) }
+    var ownerInitialized by remember { mutableStateOf<Boolean?>(null) }
+    var ownerSetupAvailable by remember { mutableStateOf(false) }
+    var setupError by remember { mutableStateOf<String?>(null) }
+    var setupRetry by remember { mutableIntStateOf(0) }
+    var entryChoiceDismissed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(resumeCounter, setupRetry) {
+        setupLoading = true
+        setupError = null
+        try {
+            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
+            require(baseUrl.startsWith("https://")) { "عنوان خادم المنصة غير مضبوط في نسخة التطبيق." }
+            val status = withContext(Dispatchers.IO) {
+                val connection = (java.net.URL("$baseUrl/v1/setup/status").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12_000
+                    readTimeout = 20_000
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    val code = connection.responseCode
+                    val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    check(code in 200..299) { "تعذر فحص حالة المنصة (HTTP $code)." }
+                    org.json.JSONObject(body)
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            ownerInitialized = status.optBoolean("owner_initialized", false)
+            ownerSetupAvailable = status.optBoolean("owner_setup_available", false)
+            if (ownerInitialized == true) {
+                context.getSharedPreferences("conan_platform_state", android.content.Context.MODE_PRIVATE)
+                    .edit().putBoolean("owner_initialized", true).apply()
+            }
+        } catch (error: Exception) {
+            val cachedOwner = context.getSharedPreferences("conan_platform_state", android.content.Context.MODE_PRIVATE)
+                .getBoolean("owner_initialized", false)
+            if (cachedOwner) ownerInitialized = true
+            else {
+                ownerInitialized = null
+                setupError = error.message ?: "تعذر الاتصال بخادم المنصة."
+            }
+        } finally {
+            setupLoading = false
+        }
+    }
     var catalog by remember { mutableStateOf<ConanCatalogData?>(null) }
     var loadError by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf("home") }
@@ -152,6 +207,39 @@ private fun ConanApp() {
         }
     }
 
+    if (setupLoading) {
+        FirstLaunchStatusScreen("جارٍ التحقق من تأسيس المنصة…")
+        return
+    }
+    if (ownerInitialized == null) {
+        FirstLaunchErrorScreen(setupError ?: "تعذر فحص حالة المنصة.", onRetry = { setupRetry++ })
+        return
+    }
+    if (ownerInitialized == false) {
+        if (ownerSetupAvailable) {
+            FirstOwnerWelcomeScreen(
+                onStartSetup = { context.startActivity(Intent(context, OwnerSetupActivity::class.java)) },
+                onRetry = { setupRetry++ }
+            )
+        } else {
+            FirstLaunchErrorScreen(
+                "المنصة لسه مش جاهزة للتأسيس. لازم ربط Cloudflare وقاعدة البيانات وتوكن البوت ورمز التأسيس الأول.",
+                onRetry = { setupRetry++ }
+            )
+        }
+        return
+    }
+    if (!entryChoiceDismissed) {
+        EntryChoiceScreen(
+            onViewer = { entryChoiceDismissed = true },
+            onStaff = {
+                entryChoiceDismissed = true
+                context.startActivity(Intent(context, StaffManagementActivity::class.java))
+            }
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize().background(Ink)) {
         Row(
             Modifier.fillMaxWidth().background(Panel).padding(horizontal = 20.dp, vertical = 15.dp),
@@ -178,8 +266,7 @@ private fun ConanApp() {
                 tab == "favorites" -> FavoritesScreen(catalog, favorites, { id -> toggleFavorite(id) }, { selected = it })
                 else -> SettingsScreen(
                     onTelegramLogin = { context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java)) },
-                    onStaffAccess = { context.startActivity(Intent(context, StaffManagementActivity::class.java)) },
-                    onOwnerSetup = { context.startActivity(Intent(context, OwnerSetupActivity::class.java)) }
+                    onStaffAccess = { context.startActivity(Intent(context, StaffManagementActivity::class.java)) }
                 )
             }
         }
@@ -194,6 +281,51 @@ private fun ConanApp() {
             qualityMessage = if (loadingQualities) "جاري تحميل الجودات المتاحة…" else qualityMessage,
             onDismiss = { selected = null }
         )
+    }
+}
+
+@Composable
+private fun FirstLaunchStatusScreen(message: String) {
+    Box(Modifier.fillMaxSize().background(Ink).padding(28.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            CircularProgressIndicator(color = Blue)
+            Text(message, color = InkText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun FirstLaunchErrorScreen(message: String, onRetry: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Ink).padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("تعذر تجهيز المنصة", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(message, color = Muted, fontSize = 14.sp)
+            Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("إعادة المحاولة") }
+        }
+    }
+}
+
+@Composable
+private fun FirstOwnerWelcomeScreen(onStartSetup: () -> Unit, onRetry: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Ink).padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("مرحبًا بك في المتحري الصغير", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text("دي أول مرة يتم فيها تشغيل المنصة. لازم المالك يؤسس الحساب ويربط قناة التخزين الخاصة والبوت مرة واحدة قبل فتح المشاهدة.", color = Muted, fontSize = 14.sp)
+            Button(onClick = onStartSetup, modifier = Modifier.fillMaxWidth()) { Text("بدء تأسيس المالك") }
+            TextButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("تحديث حالة التأسيس") }
+        }
+    }
+}
+
+@Composable
+private fun EntryChoiceScreen(onViewer: () -> Unit, onStaff: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Ink).padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("اختار طريقة الدخول", color = InkText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            Text("تقدر تتصفح وتشاهد كمستخدم عادي، أو تدخل إلى لوحة الإدارة بحسابك المعتمد.", color = Muted, fontSize = 14.sp)
+            Button(onClick = onViewer, modifier = Modifier.fillMaxWidth()) { Text("المشاهدة كمستخدم عادي") }
+            OutlinedButton(onClick = onStaff, modifier = Modifier.fillMaxWidth()) { Text("دخول الإدارة / طلب انضمام") }
+        }
     }
 }
 
@@ -419,7 +551,7 @@ private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onTogg
 }
 
 @Composable
-private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Unit, onOwnerSetup: () -> Unit) {
+private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Ink).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("الإعدادات", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
@@ -442,13 +574,6 @@ private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Uni
                 Text("فريق الإدارة", color = InkText, fontWeight = FontWeight.Bold)
                 Text("دخول منفصل للمالك والمدير والمشرفين، مع طلب انضمام وموافقة وصلاحيات حسب الدور.", color = Muted, fontSize = 12.sp)
                 Button(onClick = onStaffAccess, modifier = Modifier.fillMaxWidth()) { Text("دخول الإدارة / طلب انضمام") }
-            }
-        }
-        Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("تأسيس المنصة لأول مرة", color = InkText, fontWeight = FontWeight.Bold)
-                Text("التأسيس متاح مرة واحدة فقط. الخادم يتحقق من ملكية قناة Telegram ويرفض أي مالك إضافي.", color = Muted, fontSize = 12.sp)
-                OutlinedButton(onClick = onOwnerSetup, modifier = Modifier.fillMaxWidth()) { Text("فحص / تأسيس المالك") }
             }
         }
     }
