@@ -150,7 +150,8 @@ private fun ConanApp(resumeCounter: Int) {
         favorites = updated
         userPreferences.edit().putStringSet("favorites", updated).apply()
     }
-    val historyIds = remember(resumeCounter) { com.dictatoreg.teleconnect.catalog.ViewerLocalState.history(context) }
+    var historyRefresh by remember { mutableIntStateOf(0) }
+    val historyIds = remember(resumeCounter, historyRefresh) { com.dictatoreg.teleconnect.catalog.ViewerLocalState.history(context) }
     var selected by remember { mutableStateOf<ConanCatalogItem?>(null) }
     var selectedQualities by remember { mutableStateOf(emptyList<com.dictatoreg.teleconnect.catalog.EpisodeQuality>()) }
     var qualityMessage by remember { mutableStateOf<String?>(null) }
@@ -282,7 +283,7 @@ private fun ConanApp(resumeCounter: Int) {
                 tab == "home" -> HomeScreen(catalog, loadError, { section = it })
                 tab == "search" -> SearchScreen(catalog, query, { query = it }, { selected = it })
                 tab == "favorites" -> FavoritesScreen(catalog, favorites, { id -> toggleFavorite(id) }, { selected = it })
-                tab == "history" -> HistoryScreen(catalog, historyIds, onClear = { com.dictatoreg.teleconnect.catalog.ViewerLocalState.clearHistory(context); tab = "history" }) { selected = it }
+                tab == "history" -> HistoryScreen(catalog, historyIds, onClear = { com.dictatoreg.teleconnect.catalog.ViewerLocalState.clearHistory(context); historyRefresh++ }) { selected = it }
                 else -> SettingsScreen(
                     onTelegramLogin = { context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java)) },
                     onStaffAccess = { context.startActivity(Intent(context, StaffManagementActivity::class.java)) }
