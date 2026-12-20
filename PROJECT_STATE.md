@@ -41,3 +41,16 @@ The following implementation was added on `feature/teleconnect-rebuild` in prior
 9. Run CI after coherent changes and inspect the logs; build/test on a real Android device before claiming compatibility.
 
 No production deployment, remote D1 migration, R2 bucket, VPS, bot token or owner Telegram session has been configured by this work.
+
+
+## Conan UI and content restoration milestone (2026-12-20)
+- [x] Inspected the previous Flutter app and its imported reference catalog before expanding the native UI.
+- [x] Recorded the existing viewer sections: episodes, movies, OVA/Specials, manga, characters, quizzes, news, search, favorites, watch history/progress, notifications, profile/statistics and settings.
+- [x] Added `docs/CONAN_CONTENT_PARITY_AND_DESIGN.md` to prevent invented sections and preserve existing product scope and design requirements.
+- [x] Imported a sanitized local reference seed into the native app (2 roots, 11 episodes, 6 movies, 14 characters, 12 quiz items, 5 manga index items, 0 news); removed legacy Telegram watch/download links.
+- [x] Added a native Conan home/catalog scaffold with existing sections, local reference listing, search and in-memory favorites.
+- [x] Added Coil image loading dependency for lazy artwork presentation.
+- [ ] Replace in-memory favorites with persistent local storage; implement watch history, progress, notes, notification preferences and profile statistics.
+- [ ] Connect catalog sections to the paginated Cloudflare API and approved media quality model.
+- [ ] Add TMDB artwork enrichment only after owner configures a key; keep provider credentials out of the APK and add attribution. IMDb API access is licensed through AWS Data Exchange and is not assumed free.
+- [ ] Verify latest native CI and fix any compile/runtime issues before sharing a new APK.
