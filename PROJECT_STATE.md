@@ -57,3 +57,18 @@ This section supersedes the old Little Detective product scope and legacy episod
 - [x] Recommended path if viewer login must remain absent: Telegram as private upload/archive + R2 as a public delivery mirror, with a strict 10 GB free-tier cap and hard stop before any billable overage.
 - [ ] User approval is required before adding R2 bindings, credentials, storage migrations or any paid-overage-capable configuration.
 - [ ] Until the delivery path is approved, do not ask the user to create the Telegram bot or claim large-file anonymous playback is solved.
+
+
+### Telegram approval gate milestone (2026-12-20)
+- [x] Bot request messages now include a **Done / approve** inline button.
+- [x] Webhook accepts `callback_query` updates and checks the approver's numeric Telegram ID against `TELEGRAM_APPROVER_IDS`.
+- [x] Approval is bound to the exact request ID, storage channel ID and original request message ID; approval is rejected until at least one reply-file has been indexed.
+- [x] Approval records are stored separately from media readiness/publication and protected by append-only SQLite triggers.
+- [x] Owner-only `GET /v1/admin/telegram/approved-requests` returns approved request rows plus pending Telegram message references/quality metadata for the TDLib pull client.
+- [x] Staff-side confirm/publish endpoint now refuses to publish unless a Telegram approval exists.
+- [x] Added `cloudflare/worker/.dev.vars.example` and ignored the real local `.dev.vars`; bot token and webhook secret must still be Cloudflare Worker Secrets in production.
+- [x] Worker CI migration validation now checks the approval table and its immutability triggers.
+- [ ] Re-run and inspect Worker CI after the latest approval-gate commits; do not claim this newest change is tested until the run is green.
+- [ ] Implement the TDLib/TeleDrive-derived owner pull client that consumes the approved queue and downloads the exact Telegram channel messages.
+- [ ] Add public delivery/streaming storage only after the no-login playback architecture is resolved and approved.
+- No bot token, webhook, Cloudflare deployment or remote D1 migration has been configured or deployed.
