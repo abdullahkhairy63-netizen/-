@@ -104,3 +104,115 @@ test("import acknowledgment is owner-only and does not mark an asset public-read
   assert.match(updateSql, /ingestion_status = 'imported'/);
   assert.match(updateSql, /status = 'pending'/);
 });
+
+test("owner indexes an approved Telegram message without requiring a local full-file hash", async () => {
+  const assetId = "123e4567-e89b-12d3-a456-426614174000";
+  const url = "https://teleconnect.example.workers.dev/v1/admin/telegram/media/" + assetId + "/indexed";
+  const payload = { file_size_bytes: 4096, file_name: "episode.mp4", mime_type: "video/mp4" };
+  const request = () => new Request(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const forbidden = await handleTelegramRoute(request(), {}, { role: "administrator" });
+  assert.equal(forbidden.status, 403);
+
+  let batchedSql = [];
+  const env = {
+    DB: {
+      prepare(sql) {
+        if (sql.startsWith("SELECT id, catalog_item_id, catalog_entry_id")) {
+          return { bind: () => ({ first: async () => ({
+            id: assetId, catalog_item_id: "item-1", catalog_entry_id: "entry-1",
+            quality_label: "720p", status: "pending", ingestion_status: "queued",
+            file_size_bytes: 4096, replaces_media_asset_id: null
+          }) }) };
+        }
+        if (sql.startsWith("INSERT INTO audit_events")) {
+          return { bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) };
+        }
+        throw new Error("Unexpected SQL: " + sql);
+      },
+      batch: async statements => {
+        batchedSql = statements.map(statement => statement.sql || "");
+        return [{ meta: { changes: 1 } }];
+      }
+    }
+  };
+  const response = await handleTelegramRoute(request(), env, { id: "owner-1", role: "owner" });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    id: assetId, status: "ready", ingestion_status: "imported",
+    public_ready: true, replacement_of: null
+  });
+  assert.match(batchedSql[0], /status = 'ready'/);
+  assert.match(batchedSql[0], /ingested_sha256 = NULL/);
+});
+
+test("replacement indexing retires the old quality only after the new Telegram message is verified", async () => {
+  const assetId = "123e4567-e89b-12d3-a456-426614174000";
+  const oldId = "123e4567-e89b-12d3-a456-426614174001";
+  const request = new Request("https://teleconnect.example.workers.dev/v1/admin/telegram/media/" + assetId + "/indexed", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ file_size_bytes: 8192, file_name: "new.mp4", mime_type: "video/mp4" })
+  });
+  const sql = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        if (statement.startsWith("SELECT id, catalog_item_id, catalog_entry_id")) {
+          return { bind: () => ({ first: async () => ({
+            id: assetId, catalog_item_id: "item-1", catalog_entry_id: "entry-1",
+            quality_label: "1080p", status: "pending", ingestion_status: "queued",
+            file_size_bytes: 8192, replaces_media_asset_id: oldId
+          }) }) };
+        }
+        if (statement.startsWith("SELECT id, catalog_item_id, catalog_entry_id, quality_label, status")) {
+          return { bind: () => ({ first: async () => ({
+            id: oldId, catalog_item_id: "item-1", catalog_entry_id: "entry-1",
+            quality_label: "1080p", status: "ready"
+          }) }) };
+        }
+        if (statement.startsWith("INSERT INTO audit_events")) {
+          return { bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) };
+        }
+        throw new Error("Unexpected SQL: " + statement);
+      },
+      batch: async statements => {
+        sql.push(...statements.map(statement => statement.sql || ""));
+        return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+      }
+    }
+  };
+  const response = await handleTelegramRoute(request, env, { id: "owner-1", role: "owner" });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.public_ready, true);
+  assert.equal(result.replacement_of, oldId);
+  assert.match(sql[0], /status = 'replaced'/);
+  assert.match(sql[1], /status = 'ready'/);
+});
+
+test("indexing rejects mismatched Telegram file size before changing readiness", async () => {
+  const assetId = "123e4567-e89b-12d3-a456-426614174000";
+  const request = new Request("https://teleconnect.example.workers.dev/v1/admin/telegram/media/" + assetId + "/indexed", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ file_size_bytes: 4097, file_name: "episode.mp4", mime_type: "video/mp4" })
+  });
+  let batchCalled = false;
+  const env = {
+    DB: {
+      prepare: () => ({ bind: () => ({ first: async () => ({
+        id: assetId, catalog_item_id: "item-1", catalog_entry_id: "entry-1",
+        quality_label: "720p", status: "pending", ingestion_status: "queued",
+        file_size_bytes: 4096, replaces_media_asset_id: null
+      }) }) }),
+      batch: async () => { batchCalled = true; return []; }
+    }
+  };
+  const response = await handleTelegramRoute(request, env, { id: "owner-1", role: "owner" });
+  assert.equal(response.status, 409);
+  assert.equal(batchCalled, false);
+});
