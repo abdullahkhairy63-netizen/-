@@ -277,7 +277,7 @@ test("private /start command replies with the bot welcome and upload instruction
   const originalFetch = globalThis.fetch;
   let sent = null;
   globalThis.fetch = async (url, options) => {
-    assert.match(String(url), /\\/sendMessage$/);
+    assert.equal(String(url).endsWith("/sendMessage"), true);
     sent = JSON.parse(options.body);
     return new Response(JSON.stringify({ ok: true, result: { message_id: 77, chat: { id: 12345 } } }), { status: 200 });
   };
