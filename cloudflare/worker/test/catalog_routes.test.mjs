@@ -65,3 +65,70 @@ test("viewer episode catalog includes only entries with a bot approval or comple
   assert.match(sql, /e\.entry_type = 'episode'/);
   assert.match(sql, /i\.status = 'published'/);
 });
+
+
+test("public catalog returns a stable next cursor and applies it to the next page", async () => {
+  const firstRows = Array.from({ length: 21 }, (_, index) => ({
+    id: `movie-${index + 1}`,
+    content_type: "movie",
+    slug: `movie-${index + 1}`,
+    title: `Movie ${index + 1}`,
+    published_at: new Date(Date.UTC(2026, 0, 21 - index)).toISOString()
+  }));
+  const firstPageLast = firstRows[19];
+  const expectedCursor = Buffer.from(
+    firstPageLast.published_at + "~" + firstPageLast.id
+  ).toString("base64url");
+  let call = 0;
+  let secondPageBindings;
+  const env = {
+    DB: {
+      prepare(statement) {
+        assert.match(statement, /ORDER BY published_at DESC, id DESC LIMIT \?/);
+        return {
+          bind: (...values) => ({
+            all: async () => {
+              call += 1;
+              if (call === 1) {
+                assert.equal(values.at(-1), 21);
+                return { results: firstRows };
+              }
+              secondPageBindings = values;
+              return { results: [{
+                id: "movie-next",
+                content_type: "movie",
+                slug: "movie-next",
+                title: "Movie next",
+                published_at: "2025-12-31T00:00:00.000Z"
+              }] };
+            }
+          })
+        };
+      }
+    }
+  };
+
+  const firstResponse = await handleCatalogRoute(
+    new Request("https://api.example/v1/catalog?type=movie"),
+    env
+  );
+  assert.equal(firstResponse.status, 200);
+  const firstResult = await firstResponse.json();
+  assert.equal(firstResult.items.length, 20);
+  assert.equal(firstResult.next_cursor, expectedCursor);
+  assert.equal(firstResult.page_size, 20);
+
+  const secondResponse = await handleCatalogRoute(
+    new Request("https://api.example/v1/catalog?type=movie&cursor=" + expectedCursor),
+    env
+  );
+  assert.equal(secondResponse.status, 200);
+  const secondResult = await secondResponse.json();
+  assert.equal(secondResult.items.length, 1);
+  assert.equal(secondResult.next_cursor, null);
+  assert.equal(secondPageBindings[4], firstPageLast.published_at);
+  assert.equal(secondPageBindings[5], firstPageLast.published_at);
+  assert.equal(secondPageBindings[6], firstPageLast.published_at);
+  assert.equal(secondPageBindings[7], firstPageLast.id);
+  assert.equal(secondPageBindings[8], 21);
+});
