@@ -235,6 +235,8 @@ class OwnerStreamRelayService : Service() {
         reconnectJob?.cancel()
         socket?.close(1000, "service_stopped")
         serviceScope?.cancel()
+        mediaSources.values.forEach { it.source.close() }
+        mediaSources.clear()
         client?.dispatcher?.executorService?.shutdown()
         super.onDestroy()
     }
