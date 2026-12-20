@@ -148,7 +148,102 @@ async function publicCatalog(request, env, path, url) {
   });
 }
 
+async function adminCatalogList(request, env, user, url) {
+  if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+  const type = url.searchParams.get("type");
+  const status = url.searchParams.get("status");
+  if (type && !CONTENT_TYPES.has(type)) return reply(request, env, { error: "invalid_content_type" }, 400);
+  if (status && !["draft", "published", "archived"].includes(status)) return reply(request, env, { error: "invalid_status" }, 400);
+  const cursorValue = url.searchParams.get("cursor");
+  const cursor = cursorValue ? cursorDecode(cursorValue) : null;
+  if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
+  const result = await env.DB.prepare(
+    "SELECT id, content_type, slug, title, poster_url, status, published_at, created_at, updated_at " +
+    "FROM catalog_items WHERE (? IS NULL OR content_type = ?) AND (? IS NULL OR status = ?) " +
+    "AND (? IS NULL OR created_at < ? OR (created_at = ? AND id < ?)) " +
+    "ORDER BY created_at DESC, id DESC LIMIT ?"
+  ).bind(
+    type || null, type || null, status || null, status || null,
+    cursor?.timestamp || null, cursor?.timestamp || null, cursor?.timestamp || null, cursor?.id || null,
+    PAGE_SIZE + 1
+  ).all();
+  const items = result.results || [];
+  const hasMore = items.length > PAGE_SIZE;
+  if (hasMore) items.pop();
+  const last = items[items.length - 1];
+  return reply(request, env, {
+    items,
+    next_cursor: hasMore && last ? cursorEncode(last.created_at, last.id) : null,
+    page_size: PAGE_SIZE
+  });
+}
+
+function validHttpsUrl(value) {
+  if (value == null || value === "") return true;
+  if (typeof value !== "string" || value.length > 2048) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 async function adminCatalog(request, env, user, path, method) {
+  if (method === "GET" && path === "/v1/admin/catalog/items") {
+    return adminCatalogList(request, env, user, new URL(request.url));
+  }
+
+  const itemPatchMatch = path.match(/^\/v1\/admin\/catalog\/items\/([a-f0-9-]{36})$/i);
+  if (method === "PATCH" && itemPatchMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch {
+      return reply(request, env, { error: "invalid_request_body" }, 400);
+    }
+    const id = itemPatchMatch[1];
+    const existing = await env.DB.prepare(
+      "SELECT title, synopsis, poster_url, banner_url, release_year FROM catalog_items WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!existing) return reply(request, env, { error: "catalog_item_not_found" }, 404);
+    const title = body.title === undefined ? existing.title : (typeof body.title === "string" ? body.title.trim() : "");
+    const synopsis = body.synopsis === undefined ? existing.synopsis : body.synopsis;
+    const poster = body.poster_url === undefined ? existing.poster_url : body.poster_url;
+    const banner = body.banner_url === undefined ? existing.banner_url : body.banner_url;
+    const year = body.release_year === undefined ? existing.release_year : body.release_year;
+    if (!validText(title, 160) ||
+        (synopsis != null && !validText(synopsis, 3000, 0)) ||
+        !validHttpsUrl(poster) || !validHttpsUrl(banner) ||
+        (year != null && (!Number.isInteger(year) || year < 1900 || year > 2200))) {
+      return reply(request, env, { error: "invalid_catalog_item_update" }, 400);
+    }
+    await env.DB.prepare(
+      "UPDATE catalog_items SET title = ?, synopsis = ?, poster_url = ?, banner_url = ?, release_year = ?, updated_at = ? WHERE id = ?"
+    ).bind(title, synopsis?.trim() || null, poster || null, banner || null, year, new Date().toISOString(), id).run();
+    await audit(env, user.id, "catalog.item.updated", "catalog_item", id);
+    return reply(request, env, { id, updated: true });
+  }
+
+  const itemActionMatch = path.match(/^\/v1\/admin\/catalog\/items\/([a-f0-9-]{36})\/(publish|archive)$/i);
+  if (method === "POST" && itemActionMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    const [, id, action] = itemActionMatch;
+    const item = await env.DB.prepare("SELECT id, content_type, status FROM catalog_items WHERE id = ? LIMIT 1").bind(id).first();
+    if (!item) return reply(request, env, { error: "catalog_item_not_found" }, 404);
+    if (action === "publish") {
+      if (!["news", "post"].includes(item.content_type)) {
+        const media = await env.DB.prepare("SELECT id FROM media_assets WHERE catalog_item_id = ? AND status = 'ready' LIMIT 1").bind(id).first();
+        if (!media) return reply(request, env, { error: "ready_media_required" }, 409);
+      }
+    }
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE catalog_items SET status = ?, published_at = CASE WHEN ? = 'published' THEN COALESCE(published_at, ?) ELSE published_at END, updated_at = ? WHERE id = ?"
+    ).bind(action === "publish" ? "published" : "archived", action === "publish" ? "published" : "archived", now, now, id).run();
+    await audit(env, user.id, action === "publish" ? "catalog.item.published" : "catalog.item.archived", "catalog_item", id);
+    return reply(request, env, { id, status: action === "publish" ? "published" : "archived" });
+  }
+
   if (method === "POST" && path === "/v1/admin/catalog/items") {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
     let body;
