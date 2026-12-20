@@ -11,6 +11,7 @@ The Android implementation is internally named TeleConnect while the product ide
 ## Project documents
 - [Product specification](docs/TELECONNECT_SPEC.md)
 - [Conan content parity, design and artwork sources](docs/CONAN_CONTENT_PARITY_AND_DESIGN.md)
+- [Cloudflare variables/secrets template](docs/CLOUDFLARE_CONFIGURATION_TEMPLATE.md)
 - [Project state](PROJECT_STATE.md)
 - [VLC-class player decision and test matrix](docs/PLAYER_ENGINE_DECISION.md)
 - [Cloudflare Worker and D1 audit](docs/CLOUDFLARE_BACKEND_AUDIT.md)
