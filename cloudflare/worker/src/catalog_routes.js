@@ -282,6 +282,26 @@ async function adminCatalog(request, env, user, path, method) {
     return reply(request, env, { id, status: "draft" }, 201);
   }
 
+  const publishEntryMatch = path.match(/^\/v1\/admin\/catalog\/entries\/([a-f0-9-]{36})\/publish$/i);
+  if (method === "POST" && publishEntryMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    const id = publishEntryMatch[1];
+    const entry = await env.DB.prepare(
+      "SELECT id, catalog_item_id, entry_type, status FROM catalog_entries WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
+    const media = await env.DB.prepare(
+      "SELECT id FROM media_assets WHERE catalog_entry_id = ? AND (status = 'ready' OR (status = 'pending' AND ingestion_status = 'imported')) LIMIT 1"
+    ).bind(id).first();
+    if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE catalog_entries SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
+    ).bind(now, now, id).run();
+    await audit(env, user.id, "catalog.entry.published", "catalog_entry", id);
+    return reply(request, env, { id, status: "published" });
+  }
+
   const entryPatchMatch = path.match(/^\/v1\/admin\/catalog\/entries\/([a-f0-9-]{36})$/i);
   if (method === "PATCH" && entryPatchMatch) {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
