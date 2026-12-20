@@ -6,7 +6,7 @@
     <application
         tools:replace="android:allowBackup,android:label"
         android:allowBackup="false"
-        android:label="TeleConnect"
+        android:label="كونان المتحري الصغير"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".telegram.TelegramOwnerSetupActivity" android:exported="false" />
