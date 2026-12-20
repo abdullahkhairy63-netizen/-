@@ -35,9 +35,11 @@ The former Little Detective website-linked app is retired as a product direction
 3. Authorized channel staff upload media files in that channel, preferably as replies to the request post.
 4. The system associates incoming files with the pending request and records Telegram message identifiers and detected metadata.
 5. Staff can assign or correct quality labels. Missing qualities are allowed.
-6. Staff press Confirm/Done. Backend validates at least one usable file, prevents duplicate quality entries and publishes only confirmed variants.
-7. Public catalog updates automatically. Pending content is never visible to viewers.
-8. Support cancellation and replacement of a quality/file with an audit trail.
+6. An authorized Telegram approver presses the bot's **Done** inline button. The Worker validates the approver ID, exact request/channel/message binding, and the presence of at least one uploaded file, then records an append-only approval.
+7. Only approved requests appear in the owner's TDLib pull queue. The bot never downloads or uploads media; the TeleDrive-derived client fetches the exact approved channel messages.
+8. Media remains unpublished until the app has imported and verified it; the final confirm/publish endpoint rejects requests without Telegram approval.
+9. Public catalog updates only after successful import/publication. Pending or merely uploaded content is never visible to viewers.
+10. Support cancellation and replacement of a quality/file with an audit trail.
 
 ## Architecture constraints
 - Build our own Android application and product experience. TeleDrive is a source of reusable technical components, not the product to ship under a new name.
