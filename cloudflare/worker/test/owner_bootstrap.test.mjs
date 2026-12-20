@@ -32,6 +32,9 @@ function makeEnv() {
         if (sql.startsWith("SELECT id FROM staff WHERE role = 'owner'")) {
           return { first: async () => null };
         }
+        if (sql.startsWith("INSERT INTO staff") || sql.startsWith("INSERT INTO platform_owner")) {
+          return { bind: (...values) => ({ sql, values }) };
+        }
         if (sql.startsWith("INSERT INTO audit_events")) {
           return { bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) };
         }
