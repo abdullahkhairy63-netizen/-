@@ -12,4 +12,14 @@ void main() {
     expect(find.text('الأفلام'), findsOneWidget);
     expect(find.text('آخر الأخبار'), findsOneWidget);
   });
+
+  testWidgets('episodes section displays imported reference records',
+      (tester) async {
+    await tester.pumpWidget(const LittleDetectiveApp());
+    await tester.tap(find.text('الحلقات').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('جريمة في قطار الموت'), findsOneWidget);
+    expect(find.textContaining('بيانات مرجعية محدودة'), findsOneWidget);
+  });
 }
