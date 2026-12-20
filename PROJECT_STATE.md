@@ -50,14 +50,14 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 
 ## Verification status
 - GitHub Actions is enabled and has started Android CI runs.
-- An early run failed at dependency installation before the expanded dependency manifest was committed; analysis/tests/build were skipped on that run.
-- Newer runs were queued after subsequent commits; their final status must be checked before claiming a successful build.
+- Latest checked run: dependency installation succeeded, analysis passed (2 informational deprecations only), and all 21 tests passed. APK build failed because the repository lacked generated Android platform files (`android/app/build.gradle`).
+- CI now runs `flutter create --platforms=android --project-name the_little_detective .` before dependency installation to generate the missing Android scaffold; this fix still requires a fresh CI verification.
 - No verified APK artifact yet.
 - No Firebase project config has been connected yet; do not fabricate `google-services.json`, API keys, project IDs, or security rules.
 - Supplied icon image is not yet committed as an asset.
 
 ## Current next steps
-1. Check latest Android CI run and fix any dependency/analyzer/build failures.
+1. Verify the new CI Android scaffold generation step and complete debug APK build.
 2. Add a reproducible Firebase initialization path once the app's actual Firebase project configuration is available.
 3. Implement remote admin settings (cutoff/fallback) and secure staff access.
 4. Complete native sections, player, admin CMS, and reference parity.
