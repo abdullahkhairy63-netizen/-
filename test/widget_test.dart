@@ -16,8 +16,14 @@ void main() {
   }
 
   Future<void> scrollTo(WidgetTester tester, Finder finder) async {
-    final homeScroll = find.byKey(const ValueKey('home-scroll'));
-    final catalogScroll = find.byKey(const ValueKey('catalog-scroll'));
+    final homeScroll = find.descendant(
+      of: find.byKey(const ValueKey('home-scroll')),
+      matching: find.byType(Scrollable),
+    );
+    final catalogScroll = find.descendant(
+      of: find.byKey(const ValueKey('catalog-scroll')),
+      matching: find.byType(Scrollable),
+    );
     final scrollable = homeScroll.evaluate().isNotEmpty ? homeScroll : catalogScroll;
     if (scrollable.evaluate().isNotEmpty) {
       await tester.scrollUntilVisible(
