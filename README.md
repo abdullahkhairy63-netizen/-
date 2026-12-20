@@ -9,6 +9,10 @@ The former Little Detective website-linked app direction is retired. This reposi
 ## Project documents
 - [Product specification](docs/TELECONNECT_SPEC.md)
 - [Project state](PROJECT_STATE.md)
+- [VLC-class player decision and test matrix](docs/PLAYER_ENGINE_DECISION.md)
+- [Cloudflare Worker and D1 audit](docs/CLOUDFLARE_BACKEND_AUDIT.md)
+- [TDLib storage port plan](docs/TDLIB_STORAGE_PORT_PLAN.md)
+- [Telegram bot setup (not needed yet)](docs/TELEGRAM_BOT_SETUP.md)
 - [Dictator engineering standards](docs/DICTATOR_ENGINEERING.md)
 
 ## Development workflow
