@@ -167,7 +167,8 @@ private fun ConanApp() {
                 tab == "favorites" -> FavoritesScreen(catalog, favorites, { selected = it })
                 else -> SettingsScreen(
                     onTelegramLogin = { context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java)) },
-                    onStaffAccess = { context.startActivity(Intent(context, StaffManagementActivity::class.java)) }
+                    onStaffAccess = { context.startActivity(Intent(context, StaffManagementActivity::class.java)) },
+                    onOwnerSetup = { context.startActivity(Intent(context, OwnerSetupActivity::class.java)) }
                 )
             }
         }
@@ -407,7 +408,7 @@ private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onOpen
 }
 
 @Composable
-private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Unit) {
+private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Unit, onOwnerSetup: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Ink).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("الإعدادات", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
@@ -434,9 +435,9 @@ private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Uni
         }
         Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("إعدادات المالك المركزية", color = InkText, fontWeight = FontWeight.Bold)
-                Text("ربط حساب التخزين والبوت وإعدادات المنصة المركزية — ستظل محمية للمالك فقط.", color = Muted, fontSize = 12.sp)
-                Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("إعدادات المالك — قيد التجهيز") }
+                Text("تأسيس المنصة لأول مرة", color = InkText, fontWeight = FontWeight.Bold)
+                Text("التأسيس متاح مرة واحدة فقط. الخادم يتحقق من ملكية قناة Telegram ويرفض أي مالك إضافي.", color = Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onOwnerSetup, modifier = Modifier.fillMaxWidth()) { Text("فحص / تأسيس المالك") }
             }
         }
     }
