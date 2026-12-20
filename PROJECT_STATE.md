@@ -125,3 +125,24 @@ The owner phone remains the only media origin and must stay online. If it is off
 - [ ] Confirm final Android CI after the latest indexing, source-cache, boot-receiver and news-feed changes.
 - [ ] Confirm final Worker CI after the latest news route and indexing tests.
 - [ ] Runtime verification still requires a real Telegram owner session and two viewer devices; no production deployment or real Telegram streaming test has been performed.
+
+
+## Direct viewer Telegram playback pivot — 2026-12-20
+
+The owner-origin relay architecture is superseded. The approved direction is a private Telegram storage channel plus per-viewer TDLib access.
+
+- [x] Added a local per-install TelegramUserSession; TDLib credentials and database stay on the viewer device.
+- [x] Added Telegram phone/code/2FA login screen and Settings entry.
+- [x] Added private channel invite-link joining through the viewer's own TDLib account. Each viewer must join the private channel once; there is no bypass of Telegram channel membership.
+- [x] Public catalog now exposes Telegram chat/message coordinates only for media with a bot approval record. Bot API file IDs are not used as TDLib file IDs.
+- [x] Catalog publishing accepts bot-approved media without requiring an owner device to import it.
+- [x] Added direct TDLib range reads using DownloadFile + ReadFilePart, with a session mutex to serialize range reads.
+- [x] Added a loopback-only HTTP byte-range server for LibVLC; viewer media bytes go Telegram → viewer device → 127.0.0.1 player.
+- [x] Removed owner relay foreground service and boot receiver from Android manifest.
+- [x] Logout clears local TDLib database key and session directory.
+- [ ] Run latest Android CI; earlier CI runs were cancelled by subsequent rapid commits and are not a pass.
+- [ ] Live-test account login, private channel join, approved message access, range reads, seeking and playback on Android 13.
+- [ ] Verify a second independent viewer account while the owner's phone is offline.
+- [ ] Retire unused Worker owner-relay endpoints and Durable Object after direct path verification.
+
+Architecture details and test gates: docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md.
