@@ -293,6 +293,20 @@ async function adminUploads(request, env, user, path, method) {
     return reply(request, env, { id: assetId, quality_label: quality });
   }
 
+  const notifyMatch = path.match(/^\/v1\/admin\/upload-requests\/([a-f0-9-]{36})\/notify$/i);
+  if (method === "POST" && notifyMatch) {
+    if (!allowed(user, "media.request")) return reply(request, env, { error: "forbidden" }, 403);
+    const id = notifyMatch[1];
+    const row = await env.DB.prepare(
+      "SELECT id, status FROM upload_requests WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!row || row.status !== "pending") return reply(request, env, { error: "pending_upload_request_not_found" }, 404);
+    const notification = await sendUploadRequestToTelegram(env, id);
+    if (!notification.ok) return reply(request, env, { error: notification.reason }, 502);
+    await audit(env, user.id, "media.upload_request.notified", "upload_request", id);
+    return reply(request, env, { id, status: "collecting", notification_status: "sent" });
+  }
+
   const requestDetailMatch = path.match(/^\/v1\/admin\/upload-requests\/([a-f0-9-]{36})$/i);
   if (method === "GET" && requestDetailMatch) {
     if (!allowed(user, "media.request")) return reply(request, env, { error: "forbidden" }, 403);
