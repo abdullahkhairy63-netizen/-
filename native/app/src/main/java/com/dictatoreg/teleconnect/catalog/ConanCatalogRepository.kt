@@ -11,7 +11,9 @@ data class ConanCatalogItem(
     val imageUrl: String = "",
     val subtitle: String = "",
     val status: String = "published",
-    val kind: String = ""
+    val kind: String = "",
+    val remoteSlug: String = "",
+    val entryNumber: Int? = null
 )
 
 data class ConanCatalogData(
@@ -106,7 +108,13 @@ object ConanCatalogRepository {
                         imageUrl = image,
                         subtitle = subtitle(item),
                         status = status,
-                        kind = item.optString("type").clean().ifBlank { defaultKind }
+                        kind = when {
+                            defaultKind == "episode" && item.optString("type").clean() == "special" -> "special"
+                            defaultKind == "episode" -> "episode"
+                            else -> item.optString("type").clean().ifBlank { defaultKind }
+                        },
+                        remoteSlug = item.optString("showId").clean().ifBlank { id.ifBlank { "reference-$index" } },
+                        entryNumber = item.optInt("episodeNumber", 0).takeIf { it > 0 }
                     )
                 )
             }
