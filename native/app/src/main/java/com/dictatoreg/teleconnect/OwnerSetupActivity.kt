@@ -59,6 +59,8 @@ private class OwnerSetupApi {
                         "telegram_channel_verification_failed" -> "البوت لم يستطع التحقق من القناة. تأكد أنه مشرف فيها."
                         "telegram_webhook_registration_failed" -> "القناة اتجهزت لكن تسجيل Webhook البوت فشل. راجع TELEGRAM_WEBHOOK_URL وTELEGRAM_WEBHOOK_SECRET في Cloudflare ثم أعد المحاولة."
                         "telegram_channel_ownership_not_verified" -> "الحساب ليس مالك القناة أو البوت ليس مشرفًا فيها."
+                        "telegram_bot_invite_permission_required" -> "البوت يحتاج صلاحية دعوة الأعضاء لإنشاء رابط طلب انضمام آمن. أعد إنشاء القناة من التطبيق المحدّث."
+                        "telegram_join_request_invite_creation_failed" -> "تعذر إنشاء رابط طلب الانضمام. تأكد من صلاحيات البوت وحاول مرة أخرى."
                         "owner_setup_fields_invalid" -> "راجع اسم المستخدم وكلمة المرور وبيانات القناة."
                         "too_many_attempts" -> "محاولات كثيرة. انتظر قليلًا."
                         else -> "تعذر إكمال التأسيس (" + data.optString("error") + ")."
