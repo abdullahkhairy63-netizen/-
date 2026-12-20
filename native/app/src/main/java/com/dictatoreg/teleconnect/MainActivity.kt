@@ -89,10 +89,13 @@ private fun ConanApp() {
         loadError = result.isFailure
         if (localCatalog != null) {
             val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+            val remoteEpisodes = if (baseUrl.startsWith("https://")) {
+                withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchApprovedEpisodes(baseUrl) }.getOrDefault(emptyList()) }
+            } else emptyList()
             val remoteNews = if (baseUrl.startsWith("https://")) {
                 withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchNews(baseUrl) }.getOrDefault(emptyList()) }
             } else emptyList()
-            catalog = localCatalog.copy(news = remoteNews.ifEmpty { localCatalog.news })
+            catalog = localCatalog.copy(episodes = remoteEpisodes, news = remoteNews)
         } else {
             catalog = null
         }
