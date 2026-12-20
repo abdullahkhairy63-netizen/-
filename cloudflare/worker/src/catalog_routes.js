@@ -55,14 +55,14 @@ function validText(value, max, min = 1) {
 }
 
 function cursorEncode(timestamp, id) {
-  return btoa(unescape(encodeURIComponent(timestamp + "~" + id)))
+  return btoa(timestamp + "~" + id)
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 function cursorDecode(value) {
   try {
     const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-    const decoded = decodeURIComponent(escape(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4))));
+    const decoded = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
     const splitAt = decoded.indexOf("~");
     if (splitAt <= 0) return null;
     return { timestamp: decoded.slice(0, splitAt), id: decoded.slice(splitAt + 1) };
@@ -117,7 +117,10 @@ async function publicCatalog(request, env, path, url) {
     });
   }
 
-  const slug = decodeURIComponent(path.slice("/v1/catalog/".length));
+  let slug;
+  try { slug = decodeURIComponent(path.slice("/v1/catalog/".length)); } catch {
+    return reply(request, env, { error: "invalid_slug" }, 400);
+  }
   if (!validText(slug, 100)) return reply(request, env, { error: "invalid_slug" }, 400);
   const item = await env.DB.prepare(
     "SELECT id, content_type, slug, title, synopsis, poster_url, banner_url, release_year, published_at " +
