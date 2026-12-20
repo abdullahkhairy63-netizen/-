@@ -91,19 +91,19 @@ class TelegramOwnerSetupActivity : ComponentActivity() {
                             Text("تم الاتصال. جلسة المالك محفوظة محليًا على هذا الجهاز.", color = Color(0xFF79D9A4))
                             Button(onClick = { session.logout() }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج من تيليجرام") }
                             Spacer(Modifier.height(8.dp))
-                            Text("مزامنة مكتبة TeleConnect", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            Text("فهرسة مكتبة تيليجرام المشتركة", color = Color.White, style = MaterialTheme.typography.titleMedium)
                             OutlinedTextField(workerUrl, { workerUrl = it.trim() }, Modifier.fillMaxWidth(), label = { Text("رابط Cloudflare Worker") }, singleLine = true)
                             OutlinedTextField(ownerToken, { ownerToken = it }, Modifier.fillMaxWidth(), label = { Text("جلسة دخول المالك للـ Worker") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                             Button(
                                 onClick = {
                                     importing = true
-                                    importStatus = "جارٍ سحب الملفات المعتمدة…"
+                                    importStatus = "جارٍ التحقق من الملفات داخل قناة تيليجرام…"
                                     scope.launch {
                                         val result = runCatching {
-                                            ApprovedMediaPullCoordinator(this@TelegramOwnerSetupActivity, session).pullApproved(workerUrl, ownerToken)
+                                            ApprovedMediaIndexCoordinator(session).indexApproved(workerUrl, ownerToken)
                                         }
                                         importStatus = result.fold(
-                                            onSuccess = { "تم استيراد " + it.size + " ملف محليًا. لم تصبح جاهزة للبث العام." },
+                                            onSuccess = { "تم فهرسة " + it.size + " ملف/جودة من القناة، بدون تنزيل نسخة كاملة على الجهاز." },
                                             onFailure = { "فشلت المزامنة: " + (it.message ?: "خطأ غير معروف") }
                                         )
                                         importing = false
@@ -111,7 +111,7 @@ class TelegramOwnerSetupActivity : ComponentActivity() {
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !importing && workerUrl.startsWith("https://") && ownerToken.isNotBlank()
-                            ) { Text(if (importing) "جارٍ الاستيراد…" else "سحب الملفات المعتمدة") }
+                            ) { Text(if (importing) "جارٍ الاستيراد…" else "فهرسة الملفات المعتمدة") }
                             if (importStatus.isNotBlank()) Text(importStatus, color = Color(0xFFB5B8C2))
                             Text("جلسة Worker بصلاحية المالك فقط، ولا تُحفظ في التطبيق.", color = Color(0xFF777D8B))
                             Button(
