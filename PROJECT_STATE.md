@@ -179,3 +179,6 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [ ] Move catalog, episode/manga routing, news, comments, and notification writes behind the Worker in later phases.
 - Existing Firebase project and Firestore data/rules are intentionally unchanged during this migration. Do not remove Firebase or publish the draft Firestore rules until Cloudflare parity and migration tests pass.
 - No live Worker URL, D1 database, owner account, or deploy has been created yet. Repository implementation is not equivalent to a deployed backend.
+
+- [ ] Benchmark the 210,000-iteration PBKDF2 path against the Workers Free 10 ms CPU-per-request limit before production use; do not reduce password hashing cost or switch plans without review.
+- The old Firebase anonymous staff-request repository/rules are legacy migration artifacts only; the Flutter staff request screen now targets Cloudflare. Keep Firestore rules unpublished and do not rely on the old Firebase request path.
