@@ -39,3 +39,29 @@ test("public news rejects malformed pagination cursors", async () => {
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "invalid_cursor" });
 });
+
+
+test("viewer episode catalog includes only entries with a bot approval or completed ingestion", async () => {
+  const { handleCatalogRoute } = await import("../src/catalog_routes.js");
+  let sql = "";
+  const env = {
+    DB: {
+      prepare(statement) {
+        sql = statement;
+        return { bind: (...values) => ({
+          all: async () => {
+            assert.equal(values.at(-1), 21);
+            return { results: [] };
+          }
+        }) };
+      }
+    }
+  };
+  const request = new Request("https://teleconnect.example.workers.dev/v1/catalog/episodes");
+  const response = await handleCatalogRoute(request, env, null);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { items: [], next_cursor: null, page_size: 20 });
+  assert.match(sql, /telegram_upload_approvals/);
+  assert.match(sql, /e\.entry_type = 'episode'/);
+  assert.match(sql, /i\.status = 'published'/);
+});
