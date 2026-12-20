@@ -4,7 +4,9 @@ plugins {
 }
 
 val teleconnectApiBaseUrl = providers.gradleProperty("TELECONNECT_API_BASE_URL")
-    .orElse(providers.environmentVariable("TELECONNECT_API_BASE_URL")).getOrElse("")
+    .orElse(providers.environmentVariable("TELECONNECT_API_BASE_URL"))
+    .orElse("https://teleconnect-api.bndf1562.workers.dev")
+    .get()
 
 val telegramApiId = providers.gradleProperty("TELEGRAM_API_ID")
     .orElse(providers.environmentVariable("TELEGRAM_API_ID")).getOrElse("")
@@ -21,8 +23,8 @@ android {
         applicationId = "com.dictatoreg.teleconnect"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         buildConfigField("String", "TELECONNECT_API_BASE_URL", "\"$teleconnectApiBaseUrl\"")
         buildConfigField("String", "TELEGRAM_API_ID", "\"$telegramApiId\"")
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
@@ -44,13 +46,13 @@ android {
         }
     }
 
-    // Avoid shipping all native VLC binaries in one oversized APK.
+    // Produce a single installable APK so users do not have to choose ABI split files.
     splits {
         abi {
             isEnable = true
             reset()
             include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = false
+            isUniversalApk = true
         }
     }
 }
@@ -68,17 +70,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
-
-    // TeleDrive-derived progressive byte-source transport for the existing Conan player.
     implementation("androidx.media3:media3-datasource:1.11.1")
-
-    // VideoLAN's official Android VLC engine. Keep this isolated behind our player controller.
     implementation("org.videolan.android:libvlc-all:3.7.8")
-
-    // TeleDrive-derived Telegram storage engine. TDLib session stays on-device.
     implementation("com.github.tdlibx:td:1.8.56")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
