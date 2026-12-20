@@ -295,3 +295,20 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [ ] Configure Cloudflare D1 ID, Worker variables/secrets and GitHub Actions deployment credentials; no Cloudflare deployment or remote D1 migration has been run.
 - [ ] Test full owner setup against a real Telegram bot and channel, including bot membership/promotion, webhook delivery, private invite generation and viewer auto-join.
 - [ ] Test playback with a fresh viewer account on a real Android device; a passing CI build is not proof of live Telegram access.
+
+
+## Newly approved viewer and content requirements — 2026-12-20
+
+These requirements supersede older historical notes where they conflict. The current viewer architecture remains per-viewer TDLib direct access to the private Telegram storage channel; no owner relay, Cloudflare video proxy, external player handoff, legacy deep-link routing or bundled sample content.
+
+- [ ] Embedded VLC-style playback is a release requirement, with actual progressive Telegram range streaming, quality selection before playback, fullscreen, seeking, speed, audio/subtitle controls and a clear non-streamable fallback.
+- [ ] Optional resumable downloads and offline playback; cache cleanup is separate from downloads and must preserve account, ratings, comments and watch progress.
+- [ ] Implement an in-app manga reader with vertical/page modes, zoom, last-page restore, lazy page loading and optional offline chapters. The current catalog model does not yet represent manga page assets; add an explicit approved page-asset model before wiring the reader.
+- [ ] Add immediate viewer ratings/comments after watching, one editable rating per viewer/episode, average/count, staff replies, report/hide tools and audit events.
+- [ ] Add viewer-controlled notifications for published content and manager notifications for staff access requests.
+- [ ] Keep the public catalog empty until real approved content is added. No bundled demo data, placeholder links, legacy redirects or routing cutoffs.
+- [ ] Administrative-only number slots: episodes 1–1225 and manga chapters 1–1000. The next add action allocates the next number atomically; numbering slots are never viewer-facing catalog entries.
+- [ ] Staff add flow generates the numbered title and tracked bot request automatically; approval, media verification and publication remain distinct states.
+- [ ] Test progressive playback and seek using a real private-channel media message and two independent viewer accounts; test manga page assets and offline reading before release.
+
+The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in commits `56212cc` and `5fa69c5`. Native CI run 50657404491 was triggered for the second commit; do not claim it passed until its final result and APK artifact are checked.
