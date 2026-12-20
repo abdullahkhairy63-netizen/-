@@ -157,7 +157,7 @@ async function handle(request, env) {
     return response(request, env, {
       chat_id: storage.storage_chat_id,
       invite_link: storage.storage_invite_link,
-      requires_approval: true
+      requires_approval: false,\n      auto_approve: true
     });
   }
 
@@ -273,7 +273,7 @@ async function handle(request, env) {
           body: JSON.stringify({
             url: env.TELEGRAM_WEBHOOK_URL,
             secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-            allowed_updates: ["channel_post", "edited_channel_post", "callback_query"]
+            allowed_updates: ["channel_post", "edited_channel_post", "callback_query", "chat_join_request"]
           })
         }
       );
