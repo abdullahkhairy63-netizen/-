@@ -238,9 +238,17 @@ async function handle(request, env) {
         callBot("getMe", {})
       ]);
       bot = await callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: botInfo.id });
-      if (bot?.can_invite_users !== true) {
-        return response(request, env, { error: "telegram_bot_invite_permission_required" }, 403);
-      }
+    } catch {
+      return response(request, env, { error: "telegram_channel_verification_failed" }, 422);
+    }
+    if (chat?.type !== "channel" || creator?.status !== "creator" ||
+        !["administrator", "creator"].includes(bot?.status)) {
+      return response(request, env, { error: "telegram_channel_ownership_not_verified" }, 403);
+    }
+    if (bot?.can_invite_users !== true) {
+      return response(request, env, { error: "telegram_bot_invite_permission_required" }, 403);
+    }
+    try {
       const invite = await callBot("createChatInviteLink", {
         chat_id: body.storage_chat_id,
         name: "مشاهدو المتحري الصغير — بموافقة المالك",
@@ -251,11 +259,7 @@ async function handle(request, env) {
         throw new Error("JOIN_REQUEST_INVITE_CREATION_FAILED");
       }
     } catch {
-      return response(request, env, { error: "telegram_channel_verification_failed" }, 422);
-    }
-    if (chat?.type !== "channel" || creator?.status !== "creator" ||
-        !["administrator", "creator"].includes(bot?.status)) {
-      return response(request, env, { error: "telegram_channel_ownership_not_verified" }, 403);
+      return response(request, env, { error: "telegram_join_request_invite_creation_failed" }, 502);
     }
 
     // Register the webhook during the one-time owner bootstrap so bot updates work
