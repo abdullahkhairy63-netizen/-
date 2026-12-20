@@ -19,6 +19,8 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --project-name the_little_detective .
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze
