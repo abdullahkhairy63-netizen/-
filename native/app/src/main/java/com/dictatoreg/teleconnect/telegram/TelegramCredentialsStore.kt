@@ -51,6 +51,8 @@ class TelegramCredentialsStore(context: Context) {
 
     fun clearCredentials() { preferences.edit().remove("credentials").apply() }
 
+    fun clearDatabaseKey() { preferences.edit().remove("database_key").remove("stream_relay").apply() }
+
     private fun encrypt(plain: ByteArray): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
