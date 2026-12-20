@@ -53,7 +53,7 @@ jobs:
               "staff", "staff_requests", "login_attempts",
               "catalog_items", "catalog_entries", "upload_requests",
               "media_assets", "telegram_updates", "audit_events",
-              "viewer_progress"
+              "viewer_progress", "telegram_upload_approvals"
           }
           missing = expected - tables
           if missing:
