@@ -110,7 +110,7 @@ class TelegramUserSession(context: Context) {
                     "Telegram could not add the platform bot to the private storage channel"
                 }
             }
-            // Least privilege: the bot can publish and edit channel posts only.
+            // Least privilege: the bot can publish/edit posts and create approval-gated invite links only.
             val botRights = TdApi.ChatAdministratorRights(
                 false, false, true, true, false,
                 true, false, false, false, false,
