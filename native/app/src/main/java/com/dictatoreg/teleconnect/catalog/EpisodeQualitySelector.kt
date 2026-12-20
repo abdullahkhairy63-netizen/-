@@ -94,6 +94,7 @@ fun EpisodeQualitySelector(
                                 playable -> "تشغيل"
                                 !quality.isApproved -> "غير معتمدة"
                                 !quality.isReady -> "قيد التجهيز"
+                                quality.playbackUri.isNullOrBlank() -> "البث العام غير جاهز"
                                 else -> "غير متاحة"
                             },
                             color = if (playable) Color(0xFFFF6478) else Color(0xFF858B98),
