@@ -83,8 +83,8 @@ async function readBody(request) {
 function roleAllowed(user, capability) {
   const permissions = {
     owner: ["*"],
-    administrator: ["staff.read", "catalog.write", "news.write", "comments.moderate", "dashboard.read"],
-    editor: ["catalog.write", "news.write", "dashboard.read"],
+    administrator: ["staff.read", "catalog.write", "catalog.manage", "media.request", "media.confirm", "news.write", "comments.moderate", "dashboard.read"],
+    editor: ["catalog.write", "catalog.manage", "media.request", "news.write", "dashboard.read"],
     moderator: ["comments.moderate", "dashboard.read"],
     viewer: ["dashboard.read"]
   };
@@ -94,7 +94,7 @@ function roleAllowed(user, capability) {
 function corsHeaders(request, env) {
   const origin = request.headers.get("origin");
   const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  const headers = { "vary": "Origin", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type" };
+  const headers = { "vary": "Origin", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type,X-Bootstrap-Token" };
   if (origin && allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
   return headers;
 }
@@ -111,6 +111,7 @@ async function rateLimit(request, env) {
   const row = await env.DB.prepare(
     "SELECT attempts FROM login_attempts WHERE ip_hash = ? AND window_start = ?"
   ).bind(ipHash, windowStart).first();
+  await env.DB.prepare("DELETE FROM login_attempts WHERE window_start < ?").bind(windowStart - 2 * 60 * 60 * 1000).run();
   return (row?.attempts || 0) <= 8;
 }
 async function handle(request, env) {
@@ -128,6 +129,7 @@ async function handle(request, env) {
   }
 
   if (method === "POST" && path === "/v1/setup/owner") {
+    if (!await rateLimit(request, env)) return response(request, env, { error: "too_many_attempts" }, 429);
     if (!env.BOOTSTRAP_TOKEN) return response(request, env, { error: "bootstrap_disabled" }, 404);
     const supplied = request.headers.get("x-bootstrap-token") || "";
     const a = await sha256(supplied), b = await sha256(env.BOOTSTRAP_TOKEN);
@@ -188,14 +190,6 @@ async function handle(request, env) {
     if (!validUsername(body.username) || !validPassword(body.password)) {
       return response(request, env, { error: "username_or_password_invalid", password_min_length: 12 }, 400);
     }
-    if (!env.STAFF_SHARED_PASSWORD) {
-      return response(request, env, { error: "staff_requests_not_configured" }, 503);
-    }
-    const suppliedSharedPassword = await sha256(body.password);
-    const expectedSharedPassword = await sha256(env.STAFF_SHARED_PASSWORD);
-    if (!equalBytes(suppliedSharedPassword, expectedSharedPassword)) {
-      return response(request, env, { error: "invalid_shared_password" }, 401);
-    }
     const lower = body.username.toLowerCase();
     const taken = await env.DB.prepare("SELECT id FROM staff WHERE username_lower = ? LIMIT 1").bind(lower).first();
     if (taken) return response(request, env, { error: "username_unavailable" }, 409);
@@ -245,7 +239,7 @@ async function handle(request, env) {
     if (!requestRow || requestRow.status !== "pending") return response(request, env, { error: "request_not_pending" }, 404);
     if (approve) {
       const batch = env.DB.batch([
-        env.DB.prepare("INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, approved_by, created_at, shared_password) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, 1)")
+        env.DB.prepare("INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, approved_by, created_at, shared_password) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, 0)")
           .bind(crypto.randomUUID(), requestRow.username, requestRow.username_lower, requestRow.password_hash, requestRow.password_salt, role, user.id, new Date().toISOString()),
         env.DB.prepare("UPDATE staff_requests SET status = 'approved', decided_by = ?, decided_at = ?, password_hash = NULL, password_salt = NULL WHERE id = ? AND status = 'pending'")
           .bind(user.id, new Date().toISOString(), id)
