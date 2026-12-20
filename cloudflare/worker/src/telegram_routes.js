@@ -326,6 +326,92 @@ export async function handleTelegramRoute(request, env, user = null) {
     return corsJson(request, env, { items: result.results || [] });
   }
 
+  const indexedMatch = path.match(/^\/v1\/admin\/telegram\/media\/([a-f0-9-]{36})\/indexed$/i);
+  if (method === "POST" && indexedMatch) {
+    if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await request.json(); } catch {
+      return corsJson(request, env, { error: "invalid_json" }, 400);
+    }
+    const size = body.file_size_bytes;
+    const fileName = typeof body.file_name === "string" ? body.file_name.trim() : "";
+    const mimeType = typeof body.mime_type === "string" ? body.mime_type.trim().toLowerCase() : "";
+    if (!Number.isSafeInteger(size) || size <= 0 ||
+        (fileName && (fileName.length > 255 || /[\\u0000-\\u001f]/.test(fileName))) ||
+        (mimeType && (mimeType.length > 128 || !/^[a-z0-9.+-]+\\/[a-z0-9.+-]+$/.test(mimeType)))) {
+      return corsJson(request, env, { error: "invalid_index_metadata" }, 400);
+    }
+
+    const assetId = indexedMatch[1];
+    const asset = await env.DB.prepare(
+      "SELECT id, catalog_item_id, catalog_entry_id, quality_label, status, ingestion_status, " +
+      "file_size_bytes, file_name, mime_type, replaces_media_asset_id " +
+      "FROM media_assets WHERE id = ? LIMIT 1"
+    ).bind(assetId).first();
+    if (!asset) return corsJson(request, env, { error: "media_asset_not_found" }, 404);
+    if (asset.status === "ready" && asset.ingestion_status === "imported") {
+      return corsJson(request, env, { id: assetId, status: "ready", ingestion_status: "imported", already_indexed: true });
+    }
+    if (asset.status !== "pending" || !["queued", "imported"].includes(asset.ingestion_status)) {
+      return corsJson(request, env, { error: "media_not_queued_for_indexing" }, 409);
+    }
+    if (asset.file_size_bytes && asset.file_size_bytes !== size) {
+      return corsJson(request, env, { error: "telegram_file_size_mismatch" }, 409);
+    }
+
+    let previous = null;
+    if (asset.replaces_media_asset_id) {
+      previous = await env.DB.prepare(
+        "SELECT id, catalog_item_id, catalog_entry_id, quality_label, status FROM media_assets WHERE id = ? LIMIT 1"
+      ).bind(asset.replaces_media_asset_id).first();
+      if (!previous || previous.status !== "ready" ||
+          previous.catalog_item_id !== asset.catalog_item_id ||
+          previous.catalog_entry_id !== asset.catalog_entry_id ||
+          previous.quality_label !== asset.quality_label) {
+        return corsJson(request, env, { error: "replacement_target_not_ready" }, 409);
+      }
+    }
+
+    const now = new Date().toISOString();
+    const statements = [];
+    if (previous) {
+      statements.push(env.DB.prepare(
+        "UPDATE media_assets SET status = 'replaced', updated_at = ? WHERE id = ? AND status = 'ready'"
+      ).bind(now, previous.id));
+    }
+    statements.push(env.DB.prepare(
+      "UPDATE media_assets SET status = 'ready', ingestion_status = 'imported', ingested_at = ?, " +
+      "ingested_file_size_bytes = ?, ingested_sha256 = NULL, file_size_bytes = ?, " +
+      "file_name = COALESCE(?, file_name), mime_type = COALESCE(?, mime_type), updated_at = ? " +
+      "WHERE id = ? AND status = 'pending' AND ingestion_status IN ('queued', 'imported')"
+    ).bind(now, size, size, fileName || null, mimeType || null, now, assetId));
+    try {
+      const results = await env.DB.batch(statements);
+      const updated = results[results.length - 1]?.meta?.changes ?? 0;
+      const previousUpdated = previous ? (results[0]?.meta?.changes ?? 0) : 1;
+      if (updated !== 1 || previousUpdated !== 1) {
+        return corsJson(request, env, { error: "media_index_conflict" }, 409);
+      }
+    } catch {
+      return corsJson(request, env, { error: "ready_quality_conflict" }, 409);
+    }
+    await env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_staff_id, action, entity_type, entity_id, metadata_json, created_at) " +
+      "VALUES (?, ?, 'telegram.media.indexed', 'media_asset', ?, ?, ?)"
+    ).bind(
+      crypto.randomUUID(), user.id, assetId,
+      JSON.stringify({ file_size_bytes: size, replacement_of: previous?.id || null }),
+      now
+    ).run();
+    return corsJson(request, env, {
+      id: assetId,
+      status: "ready",
+      ingestion_status: "imported",
+      public_ready: true,
+      replacement_of: previous?.id || null
+    });
+  }
+
   const importedMatch = path.match(/^\/v1\/admin\/telegram\/media\/([a-f0-9-]{36})\/imported$/i);
   if (method === "POST" && importedMatch) {
     if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
