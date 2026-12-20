@@ -49,3 +49,11 @@ This section supersedes the old Little Detective product scope and legacy episod
 - [ ] Inspect the individual APK sizes and confirm the arm64 package is the correct choice for the user's device before sharing a test APK.
 - [ ] Add audio/subtitle track menus, playback speed, PiP, lock/gesture controls and persisted resume.
 - The successful build proves the Kotlin/Compose shell and initial LibVLC player compile; it does not yet prove playback of every codec or Telegram storage streaming.
+
+
+### Public playback delivery gate (2026-12-20)
+- [x] Verified the current Telegram Bot API documentation: standard `getFile` downloads are limited to 20 MB; unlimited downloads require a self-hosted Local Bot API Server.
+- [x] Documented the architecture gap: the owner's local TDLib session is not a public streaming origin for anonymous viewers.
+- [x] Recommended path if viewer login must remain absent: Telegram as private upload/archive + R2 as a public delivery mirror, with a strict 10 GB free-tier cap and hard stop before any billable overage.
+- [ ] User approval is required before adding R2 bindings, credentials, storage migrations or any paid-overage-capable configuration.
+- [ ] Until the delivery path is approved, do not ask the user to create the Telegram bot or claim large-file anonymous playback is solved.
