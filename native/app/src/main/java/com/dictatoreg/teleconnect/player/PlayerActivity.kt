@@ -52,6 +52,8 @@ import com.dictatoreg.teleconnect.player.stream.TelegramLocalMediaServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
 
 class PlayerActivity : ComponentActivity() {
     private var telegramMediaServer: TelegramLocalMediaServer? = null
@@ -64,12 +66,33 @@ class PlayerActivity : ComponentActivity() {
         val catalogItemId = intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty()
         if (chatId != 0L && messageId > 0L) {
             val session = TelegramSessionProvider.get(this)
-            if (session.status.state != TelegramUserSession.AuthState.READY) {
-                Toast.makeText(this, "سجّل الدخول بحساب تيليجرام أولًا", Toast.LENGTH_LONG).show()
-                finish()
-                return
-            }
             lifecycleScope.launch {
+                // Restore a saved viewer session after process death, then wait for TDLib authorization.
+                if (session.status.state == TelegramUserSession.AuthState.STOPPED && !session.startSavedSession()) {
+                    Toast.makeText(this@PlayerActivity, "سجّل الدخول بحساب تيليجرام أولًا", Toast.LENGTH_LONG).show()
+                    finish()
+                    return@launch
+                }
+                try {
+                    withTimeout(30_000L) {
+                        while (session.status.state != TelegramUserSession.AuthState.READY) {
+                            when (session.status.state) {
+                                TelegramUserSession.AuthState.WAITING_FOR_PHONE,
+                                TelegramUserSession.AuthState.WAITING_FOR_CODE,
+                                TelegramUserSession.AuthState.WAITING_FOR_PASSWORD -> error("سجّل الدخول بحساب تيليجرام أولًا")
+                                TelegramUserSession.AuthState.FAILED -> error(session.status.detail ?: "فشل اتصال تيليجرام")
+                                TelegramUserSession.AuthState.CLOSED,
+                                TelegramUserSession.AuthState.STOPPED -> error("جلسة تيليجرام غير متاحة")
+                                else -> kotlinx.coroutines.delay(200L)
+                            }
+                        }
+                    }
+                } catch (error: Exception) {
+                    val message = if (error is TimeoutCancellationException) "انتهت مهلة الاتصال بتيليجرام، حاول مرة أخرى" else (error.message ?: "تعذر الاتصال بتيليجرام")
+                    Toast.makeText(this@PlayerActivity, message, Toast.LENGTH_LONG).show()
+                    finish()
+                    return@launch
+                }
                 val result = withContext(Dispatchers.IO) {
                     runCatching { TelegramLocalMediaServer(session, chatId, messageId) }
                 }
