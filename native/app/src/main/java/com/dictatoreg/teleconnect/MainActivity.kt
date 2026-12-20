@@ -25,6 +25,7 @@ import com.dictatoreg.teleconnect.catalog.ConanCatalogData
 import com.dictatoreg.teleconnect.catalog.ConanCatalogItem
 import com.dictatoreg.teleconnect.catalog.ConanCatalogRepository
 import com.dictatoreg.teleconnect.catalog.ConanItemDetailDialog
+import com.dictatoreg.teleconnect.catalog.PublicCatalogClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -67,11 +68,45 @@ private fun ConanApp() {
     var query by remember { mutableStateOf("") }
     var favorites by remember { mutableStateOf(setOf<String>()) }
     var selected by remember { mutableStateOf<ConanCatalogItem?>(null) }
+    var selectedQualities by remember { mutableStateOf(emptyList<com.dictatoreg.teleconnect.catalog.EpisodeQuality>()) }
+    var qualityMessage by remember { mutableStateOf<String?>(null) }
+    var loadingQualities by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) { runCatching { ConanCatalogRepository.load(context) } }
         catalog = result.getOrNull()
         loadError = result.isFailure
+    }
+
+    LaunchedEffect(selected?.id) {
+        val item = selected
+        selectedQualities = emptyList()
+        qualityMessage = null
+        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video")) {
+            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+            if (baseUrl.isBlank()) {
+                qualityMessage = "فهرس المكتبة المركزية غير مربوط في إعدادات نسخة التطوير."
+            } else {
+                loadingQualities = true
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        PublicCatalogClient().fetchQualities(
+                            baseUrl = baseUrl,
+                            parentSlug = item.remoteSlug,
+                            entryNumber = item.entryNumber,
+                            standalone = item.kind.lowercase() == "movie"
+                        )
+                    }
+                }
+                result.onSuccess {
+                    selectedQualities = it.qualities
+                    qualityMessage = it.message
+                }.onFailure {
+                    qualityMessage = "تعذر جلب الجودات من المكتبة المركزية: ${it.message ?: "خطأ اتصال"}"
+                }
+                loadingQualities = false
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize().background(Ink)) {
@@ -106,7 +141,8 @@ private fun ConanApp() {
         ConanItemDetailDialog(
             item = item,
             // Until the public shared-library endpoint is connected, expose no fabricated qualities.
-            qualities = emptyList(),
+            qualities = selectedQualities,
+            qualityMessage = if (loadingQualities) "جاري تحميل الجودات المتاحة…" else qualityMessage,
             onDismiss = { selected = null }
         )
     }
