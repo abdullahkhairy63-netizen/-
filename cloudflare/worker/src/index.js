@@ -1,0 +1,263 @@
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const ROLES = new Set(["administrator", "editor", "moderator", "viewer"]);
+const PBKDF2_ITERATIONS = 210000;
+const SESSION_SECONDS = 8 * 60 * 60;
+const MAX_BODY_BYTES = 16 * 1024;
+
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
+}
+function b64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function fromB64url(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+function equalBytes(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+async function sha256(value) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+async function passwordHash(password, saltBytes) {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: saltBytes, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
+    material, 256
+  );
+  return new Uint8Array(bits);
+}
+async function sign(value, secret) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
+}
+async function issueToken(user, env) {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = b64url(new TextEncoder().encode(JSON.stringify({
+    sub: user.id, ver: user.session_version, iat: now, exp: now + SESSION_SECONDS,
+    jti: crypto.randomUUID()
+  })));
+  const signature = b64url(await sign(payload, env.SESSION_SECRET));
+  return payload + "." + signature;
+}
+async function authenticate(request, env) {
+  const header = request.headers.get("authorization") || "";
+  if (!header.startsWith("Bearer ")) return null;
+  const parts = header.slice(7).split(".");
+  if (parts.length !== 2) return null;
+  const expected = await sign(parts[0], env.SESSION_SECRET);
+  let supplied;
+  try { supplied = fromB64url(parts[1]); } catch { return null; }
+  if (!equalBytes(expected, supplied)) return null;
+  let payload;
+  try { payload = JSON.parse(new TextDecoder().decode(fromB64url(parts[0]))); } catch { return null; }
+  if (!payload.sub || !Number.isInteger(payload.exp) || payload.exp <= Date.now() / 1000) return null;
+  const user = await env.DB.prepare(
+    "SELECT id, username, role, active, session_version FROM staff WHERE id = ? LIMIT 1"
+  ).bind(payload.sub).first();
+  if (!user || user.active !== 1 || user.session_version !== payload.ver) return null;
+  return user;
+}
+function validUsername(value) {
+  return typeof value === "string" && value.length >= 3 && value.length <= 24 && /^[a-zA-Z0-9_.-]+$/.test(value);
+}
+function validPassword(value) {
+  return typeof value === "string" && value.length >= 12 && value.length <= 128;
+}
+async function readBody(request) {
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > MAX_BODY_BYTES) throw new Error("BODY_TOO_LARGE");
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) throw new Error("BODY_TOO_LARGE");
+  return JSON.parse(text);
+}
+function roleAllowed(user, capability) {
+  const permissions = {
+    owner: ["*"],
+    administrator: ["staff.read", "catalog.write", "news.write", "comments.moderate", "dashboard.read"],
+    editor: ["catalog.write", "news.write", "dashboard.read"],
+    moderator: ["comments.moderate", "dashboard.read"],
+    viewer: ["dashboard.read"]
+  };
+  const list = permissions[user.role] || [];
+  return list.includes("*") || list.includes(capability);
+}
+function corsHeaders(request, env) {
+  const origin = request.headers.get("origin");
+  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
+  const headers = { "vary": "Origin", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type" };
+  if (origin && allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
+  return headers;
+}
+async function response(request, env, data, status = 200) {
+  return json(data, status, corsHeaders(request, env));
+}
+async function rateLimit(request, env) {
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const ipHash = b64url(await sha256(ip));
+  const windowStart = Math.floor(Date.now() / 900000) * 900000;
+  await env.DB.prepare(
+    "INSERT INTO login_attempts (ip_hash, window_start, attempts) VALUES (?, ?, 1) ON CONFLICT(ip_hash, window_start) DO UPDATE SET attempts = attempts + 1"
+  ).bind(ipHash, windowStart).run();
+  const row = await env.DB.prepare(
+    "SELECT attempts FROM login_attempts WHERE ip_hash = ? AND window_start = ?"
+  ).bind(ipHash, windowStart).first();
+  return (row?.attempts || 0) <= 8;
+}
+async function handle(request, env) {
+  if (!env.DB || !env.SESSION_SECRET) return json({ error: "service_not_configured" }, 503);
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method.toUpperCase();
+
+  if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+  if (method === "GET" && path === "/health") return response(request, env, { ok: true, service: "little-detective-api" });
+
+  if (method === "POST" && path === "/v1/setup/owner") {
+    if (!env.BOOTSTRAP_TOKEN) return response(request, env, { error: "bootstrap_disabled" }, 404);
+    const supplied = request.headers.get("x-bootstrap-token") || "";
+    const a = await sha256(supplied), b = await sha256(env.BOOTSTRAP_TOKEN);
+    if (!equalBytes(a, b)) return response(request, env, { error: "unauthorized" }, 401);
+    let body;
+    try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
+    if (!validUsername(body.username) || !validPassword(body.password)) {
+      return response(request, env, { error: "username_or_password_invalid", password_min_length: 12 }, 400);
+    }
+    const existing = await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
+    if (existing) return response(request, env, { error: "owner_already_initialized" }, 409);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const hash = await passwordHash(body.password, salt);
+    const id = crypto.randomUUID();
+    try {
+      await env.DB.prepare(
+        "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?)"
+      ).bind(id, body.username, body.username.toLowerCase(), b64url(hash), b64url(salt), new Date().toISOString()).run();
+    } catch {
+      return response(request, env, { error: "username_unavailable" }, 409);
+    }
+    return response(request, env, { ok: true, message: "owner_initialized" }, 201);
+  }
+
+  if (method === "POST" && path === "/v1/auth/login") {
+    if (!await rateLimit(request, env)) return response(request, env, { error: "too_many_attempts" }, 429);
+    let body;
+    try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
+    if (typeof body.username !== "string" || typeof body.password !== "string") {
+      return response(request, env, { error: "credentials_required" }, 400);
+    }
+    const user = await env.DB.prepare(
+      "SELECT id, username, password_hash, password_salt, role, active, session_version FROM staff WHERE username_lower = ? LIMIT 1"
+    ).bind(body.username.trim().toLowerCase()).first();
+    if (!user || user.active !== 1) return response(request, env, { error: "invalid_credentials" }, 401);
+    const calculated = await passwordHash(body.password, fromB64url(user.password_salt));
+    if (!equalBytes(calculated, fromB64url(user.password_hash))) return response(request, env, { error: "invalid_credentials" }, 401);
+    const token = await issueToken(user, env);
+    return response(request, env, {
+      token, token_type: "Bearer", expires_in: SESSION_SECONDS,
+      user: { id: user.id, username: user.username, role: user.role }
+    });
+  }
+
+  if (method === "POST" && path === "/v1/staff-requests") {
+    let body;
+    try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
+    if (!validUsername(body.username) || !validPassword(body.password)) {
+      return response(request, env, { error: "username_or_password_invalid", password_min_length: 12 }, 400);
+    }
+    const lower = body.username.toLowerCase();
+    const taken = await env.DB.prepare("SELECT id FROM staff WHERE username_lower = ? LIMIT 1").bind(lower).first();
+    if (taken) return response(request, env, { error: "username_unavailable" }, 409);
+    const pending = await env.DB.prepare("SELECT id FROM staff_requests WHERE username_lower = ? AND status = 'pending' LIMIT 1").bind(lower).first();
+    if (pending) return response(request, env, { error: "request_already_pending" }, 409);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const hash = await passwordHash(body.password, salt);
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO staff_requests (id, username, username_lower, password_hash, password_salt, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)"
+    ).bind(id, body.username, lower, b64url(hash), b64url(salt), new Date().toISOString()).run();
+    return response(request, env, { ok: true, status: "pending", message: "request_submitted" }, 201);
+  }
+
+  const user = await authenticate(request, env);
+  if (!user) return response(request, env, { error: "unauthorized" }, 401);
+
+  if (method === "GET" && path === "/v1/auth/me") {
+    return response(request, env, { user: { id: user.id, username: user.username, role: user.role } });
+  }
+  if (method === "GET" && path === "/v1/admin/staff-requests") {
+    if (!roleAllowed(user, "staff.read")) return response(request, env, { error: "forbidden" }, 403);
+    const result = await env.DB.prepare(
+      "SELECT id, username, status, created_at FROM staff_requests WHERE status = 'pending' ORDER BY created_at ASC LIMIT 20"
+    ).all();
+    return response(request, env, { items: result.results || [] });
+  }
+  if (method === "POST" && path.startsWith("/v1/admin/staff-requests/") && path.endsWith("/decision")) {
+    if (user.role !== "owner") return response(request, env, { error: "forbidden" }, 403);
+    const id = path.split("/")[4];
+    if (!id) return response(request, env, { error: "request_id_required" }, 400);
+    let body;
+    try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
+    const approve = body.approve === true;
+    const role = body.role;
+    if (approve && !ROLES.has(role)) return response(request, env, { error: "invalid_role" }, 400);
+    const requestRow = await env.DB.prepare(
+      "SELECT id, username, username_lower, password_hash, password_salt, status FROM staff_requests WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!requestRow || requestRow.status !== "pending") return response(request, env, { error: "request_not_pending" }, 404);
+    if (approve) {
+      const batch = env.DB.batch([
+        env.DB.prepare("INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, approved_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)")
+          .bind(crypto.randomUUID(), requestRow.username, requestRow.username_lower, requestRow.password_hash, requestRow.password_salt, role, user.id, new Date().toISOString()),
+        env.DB.prepare("UPDATE staff_requests SET status = 'approved', decided_by = ?, decided_at = ?, password_hash = NULL, password_salt = NULL WHERE id = ? AND status = 'pending'")
+          .bind(user.id, new Date().toISOString(), id)
+      ]);
+      try { await batch; } catch { return response(request, env, { error: "approval_conflict" }, 409); }
+    } else {
+      await env.DB.prepare("UPDATE staff_requests SET status = 'rejected', decided_by = ?, decided_at = ?, password_hash = NULL, password_salt = NULL WHERE id = ? AND status = 'pending'")
+        .bind(user.id, new Date().toISOString(), id).run();
+    }
+    return response(request, env, { ok: true, status: approve ? "approved" : "rejected" });
+  }
+  if (method === "GET" && path === "/v1/admin/staff") {
+    if (user.role !== "owner") return response(request, env, { error: "forbidden" }, 403);
+    const result = await env.DB.prepare(
+      "SELECT id, username, role, active, created_at FROM staff ORDER BY created_at DESC LIMIT 100"
+    ).all();
+    return response(request, env, { items: result.results || [] });
+  }
+  if (method === "PATCH" && path.startsWith("/v1/admin/staff/")) {
+    if (user.role !== "owner") return response(request, env, { error: "forbidden" }, 403);
+    const id = path.split("/")[4];
+    let body;
+    try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
+    const target = await env.DB.prepare("SELECT id, role FROM staff WHERE id = ? LIMIT 1").bind(id).first();
+    if (!target || target.role === "owner") return response(request, env, { error: "staff_not_found_or_protected" }, 404);
+    if (body.role !== undefined && !ROLES.has(body.role)) return response(request, env, { error: "invalid_role" }, 400);
+    if (body.active !== undefined && typeof body.active !== "boolean") return response(request, env, { error: "invalid_active_value" }, 400);
+    await env.DB.prepare(
+      "UPDATE staff SET role = COALESCE(?, role), active = COALESCE(?, active), session_version = session_version + 1 WHERE id = ?"
+    ).bind(body.role ?? null, body.active === undefined ? null : (body.active ? 1 : 0), id).run();
+    return response(request, env, { ok: true, message: "staff_updated_sessions_revoked" });
+  }
+  return response(request, env, { error: "not_found" }, 404);
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await handle(request, env);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "BODY_TOO_LARGE") return json({ error: "payload_too_large" }, 413);
+      console.error("API request failed", message);
+      return json({ error: "internal_error" }, 500);
+    }
+  }
+};
