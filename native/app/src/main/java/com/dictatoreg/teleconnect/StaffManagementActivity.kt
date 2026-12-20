@@ -82,6 +82,51 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var members by remember { mutableStateOf(emptyList<StaffMemberRow>()) }
     var chosenRoles by remember { mutableStateOf(mapOf<String, String>()) }
 
+    var botStatus by remember { mutableStateOf("لم يتم فحص اتصال البوت بعد.") }
+    var botBusy by remember { mutableStateOf(false) }
+
+    fun checkBot(current: StaffSession) {
+        if (botBusy) return
+        scope.launch {
+            botBusy = true
+            try {
+                val state = api.call("/v1/admin/telegram/status", token = current.token)
+                val connected = state.optBoolean("url_configured")
+                val pending = state.optInt("pending_update_count", 0)
+                val lastError = state.optString("last_error_message").takeIf { it.isNotBlank() && it != "null" }
+                botStatus = buildString {
+                    append(if (connected) "Webhook البوت مسجل." else "البوت لم يسجل Webhook حتى الآن.")
+                    append("\\nالتحديثات المعلقة: $pending")
+                    if (lastError != null) append("\\nآخر خطأ من Telegram: $lastError")
+                }
+            } catch (e: Exception) {
+                botStatus = e.message ?: "تعذر فحص اتصال البوت."
+            } finally {
+                botBusy = false
+            }
+        }
+    }
+
+    fun registerBot(current: StaffSession) {
+        if (botBusy) return
+        scope.launch {
+            botBusy = true
+            try {
+                api.call("/v1/admin/telegram/webhook/register", "POST", current.token, JSONObject())
+                val state = api.call("/v1/admin/telegram/status", token = current.token)
+                botStatus = if (state.optBoolean("url_configured")) {
+                    "تم تسجيل Webhook البوت بنجاح. التحديثات المعلقة: ${state.optInt("pending_update_count", 0)}"
+                } else {
+                    "تم إرسال طلب التسجيل، لكن Telegram لم يؤكد وجود Webhook بعد."
+                }
+            } catch (e: Exception) {
+                botStatus = e.message ?: "تعذر تسجيل Webhook البوت."
+            } finally {
+                botBusy = false
+            }
+        }
+    }
+
     fun loadDashboard(current: StaffSession) {
         scope.launch {
             busy = true
@@ -100,6 +145,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                         }
                     }
                 }
+                if (current.role == "owner") checkBot(current)
                 message = ""
             } catch (e: Exception) { message = e.message ?: "تعذر تحميل لوحة الإدارة." }
             finally { busy = false }
@@ -177,6 +223,25 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
             Text("مرحبًا ${current.username} • ${if (current.role == "owner") "المالك" else if (current.role == "administrator") "المدير" else current.role}")
             TextButton(onClick = { session = null; requests = emptyList(); members = emptyList() }) { Text("تسجيل الخروج") }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (current.role == "owner") {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("ربط بوت تيليجرام", style = MaterialTheme.typography.titleMedium)
+                                Text("التوكن وسر Webhook يظلان داخل Cloudflare Secrets فقط؛ لا تكتبهما في التطبيق أو ترسلهما في المحادثة.", style = MaterialTheme.typography.bodySmall)
+                                Text(botStatus, style = MaterialTheme.typography.bodyMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { checkBot(current) }, enabled = !botBusy) {
+                                        Text("فحص الاتصال")
+                                    }
+                                    Button(onClick = { registerBot(current) }, enabled = !botBusy) {
+                                        Text(if (botBusy) "جارٍ الفحص…" else "تسجيل Webhook")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 item { Text("طلبات الانضمام", style = MaterialTheme.typography.titleMedium) }
                 if (requests.isEmpty()) item { Text("لا توجد طلبات معلّقة.") }
                 items(requests, key = { it.id }) { row ->
