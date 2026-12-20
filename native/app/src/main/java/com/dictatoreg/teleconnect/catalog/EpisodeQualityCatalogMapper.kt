@@ -37,4 +37,27 @@ object EpisodeQualityCatalogMapper {
         }
         return result.sortedBy { it.height }
     }
+    /** Ready rows returned by the anonymous Worker catalog; no playback URL is inferred. */
+    fun fromPublicCatalog(mediaRows: JSONArray): List<EpisodeQuality> {
+        val result = ArrayList<EpisodeQuality>(mediaRows.length())
+        for (index in 0 until mediaRows.length()) {
+            val row = mediaRows.optJSONObject(index) ?: continue
+            val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+            val label = row.optString("quality_label").takeIf { it.isNotBlank() } ?: continue
+            val size = row.optLong("file_size_bytes", 0L).takeIf { it > 0L }
+            val height = Regex("(2160|1440|1080|720|540|480|360)")
+                .find(label)?.value?.toIntOrNull() ?: 0
+            result += EpisodeQuality(
+                id = id,
+                label = label,
+                height = height,
+                fileSizeBytes = size,
+                playbackUri = null,
+                isApproved = true,
+                isReady = true
+            )
+        }
+        return result.sortedWith(compareBy<EpisodeQuality> { it.height }.thenBy { it.label })
+    }
+
 }
