@@ -143,6 +143,6 @@ The owner-origin relay architecture is superseded. The approved direction is a p
 - [ ] Run latest Android CI; earlier CI runs were cancelled by subsequent rapid commits and are not a pass.
 - [ ] Live-test account login, private channel join, approved message access, range reads, seeking and playback on Android 13.
 - [ ] Verify a second independent viewer account while the owner's phone is offline.
-- [ ] Retire unused Worker owner-relay endpoints and Durable Object after direct path verification.
+- [x] Removed owner-relay Worker endpoints, Durable Object binding, relay implementation and relay-only tests; Cloudflare does not proxy video bytes.
 
 Architecture details and test gates: docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md.
