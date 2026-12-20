@@ -33,11 +33,11 @@ import com.dictatoreg.teleconnect.telegram.TelegramAccountLoginActivity
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 
-private val DetailInk = Color(0xFFF5F3EE)
-private val DetailPanel = Color(0xFF17233A)
-private val DetailMuted = Color(0xFF73757A)
-private val DetailBlue = Color(0xFF263F73)
-private val DetailGold = Color(0xFFA17C43)
+private val DetailInk = Color(0xFF080D18)
+private val DetailPanel = Color(0xFF111A2A)
+private val DetailMuted = Color(0xFF9BA8BC)
+private val DetailBlue = Color(0xFF3478F6)
+private val DetailGold = Color(0xFFE34B55)
 
 /**
  * Full-screen episode detail. Qualities are supplied by the catalog/API layer;
@@ -64,7 +64,7 @@ fun ConanItemDetailDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onDismiss) { Text("رجوع", color = DetailBlue, fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.weight(1f))
-                    Text("تفاصيل المحتوى  /  DICTATOR ARCHIVE", color = DetailGold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text("تفاصيل المحتوى  /  DETECTIVE CONAN", color = DetailGold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
                 if (item.imageUrl.isNotBlank()) {
                     AsyncImage(
@@ -74,11 +74,11 @@ fun ConanItemDetailDialog(
                         contentScale = ContentScale.Crop
                     )
                 }
-                Text(item.title, color = Color(0xFF17191D), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                Text(item.title, color = Color(0xFFF4F7FC), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                 if (item.subtitle.isNotBlank()) Text(item.subtitle, color = DetailBlue, fontWeight = FontWeight.SemiBold)
                 Text(item.description.ifBlank { "لا توجد تفاصيل إضافية لهذا العنصر حاليًا." }, color = DetailMuted, style = MaterialTheme.typography.bodyMedium, lineHeight = MaterialTheme.typography.bodyMedium.lineHeight)
                 if (video) {
-                    Surface(Modifier.fillMaxWidth(), color = DetailPanel, shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)) {
+                    Surface(Modifier.fillMaxWidth(), color = DetailPanel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             EpisodeQualitySelector(
                                 qualities = qualities,
@@ -106,11 +106,11 @@ fun ConanItemDetailDialog(
                                     }
                                 }
                             )
-                            qualityMessage?.let { Text(it, color = Color(0xFFD5D9E2), style = MaterialTheme.typography.bodySmall) }
+                            qualityMessage?.let { Text(it, color = Color(0xFFD3DCEB), style = MaterialTheme.typography.bodySmall) }
                         }
                     }
                 }
-                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(3.dp)) { Text("إغلاق التفاصيل") }
+                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) { Text("إغلاق التفاصيل") }
             }
         }
     }
