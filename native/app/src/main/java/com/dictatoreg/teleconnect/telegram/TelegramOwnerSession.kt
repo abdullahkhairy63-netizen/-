@@ -10,6 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.dictatoreg.teleconnect.player.stream.BufferedMediaByteSource
 import com.dictatoreg.teleconnect.player.stream.MediaByteSource
 import org.drinkless.tdlib.Client
@@ -27,6 +29,7 @@ class TelegramUserSession(context: Context) {
     private val appContext = context.applicationContext
     private val credentialStore = TelegramCredentialsStore(appContext)
     private val sessionDir = File(appContext.filesDir, "telegram-user-tdlib")
+    private val telegramReadMutex = Mutex()
     @Volatile private var client: Client? = null
     @Volatile private var apiCredentials: TelegramCredentialsStore.Credentials? = null
     @Volatile private var parametersConfigured = false
@@ -144,7 +147,7 @@ class TelegramUserSession(context: Context) {
                 return totalSize
             }
 
-            override suspend fun read(position: Long, count: Int): ByteArray {
+            override suspend fun read(position: Long, count: Int): ByteArray = telegramReadMutex.withLock {
                 check(!closed) { "Telegram media source is closed" }
                 require(position >= 0L && count >= 0)
                 if (count == 0) return ByteArray(0)
