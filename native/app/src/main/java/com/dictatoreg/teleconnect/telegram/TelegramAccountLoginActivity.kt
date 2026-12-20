@@ -68,11 +68,9 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                 var phone by remember { mutableStateOf("") }
                 var code by remember { mutableStateOf("") }
                 var password by remember { mutableStateOf("") }
-                var inviteLink by remember { mutableStateOf("") }
                 var status by remember { mutableStateOf(session.status) }
                 var message by remember { mutableStateOf("") }
                 var joining by remember { mutableStateOf(false) }
-                val scope = rememberCoroutineScope()
                 session.onStatusChanged = { next -> runOnUiThread { status = next } }
 
                 LaunchedEffect(status.state) {
@@ -82,7 +80,6 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                             val link = withContext(Dispatchers.IO) {
                                 fetchPlatformStorageInvite(BuildConfig.TELECONNECT_API_BASE_URL)
                             }
-                            inviteLink = link
                             session.joinPrivateStorageChannel(link)
                         }
                         message = joined.fold(
@@ -133,20 +130,8 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                         }
                         if (status.state == TelegramUserSession.AuthState.READY) {
                             Text("تم تسجيل الدخول. جلسة تيليجرام محفوظة محليًا على جهازك.", color = Color(0xFF73D9A1))
-                            Text("التطبيق يجلب دعوة القناة الخاصة من المنصة وينضم إليها تلقائيًا بعد تسجيل الدخول.", color = Color(0xFFB8BECA))
-                            OutlinedTextField(inviteLink, { inviteLink = it.trim() }, Modifier.fillMaxWidth(), label = { Text("رابط دعوة قناة التخزين الخاصة") })
-                            Button(
-                                onClick = {
-                                    joining = true
-                                    scope.launch {
-                                        val result = runCatching { session.joinPrivateStorageChannel(inviteLink) }
-                                        message = result.fold({ "تم الانضمام للقناة بنجاح." }, { it.message ?: "تعذر الانضمام للقناة" })
-                                        joining = false
-                                    }
-                                },
-                                enabled = !joining && inviteLink.startsWith("https://t.me/"),
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (joining) "جارٍ الانضمام…" else "الانضمام لقناة التخزين") }
+                            Text("التطبيق ينضم تلقائيًا لقناة التخزين الخاصة دون عرض رابط الدعوة أو طلب نسخه منك.", color = Color(0xFFB8BECA))
+
                             Button(onClick = { session.logout(); message = "تم تسجيل الخروج ومسح بيانات الاعتماد." }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
                         }
                         if (message.isNotBlank()) Text(message, color = Color(0xFFFFC56D))
