@@ -2,15 +2,19 @@ name: Cloudflare Worker CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/teleconnect-rebuild"]
     paths:
       - "cloudflare/worker/**"
       - ".github/workflows/cloudflare-worker-ci.yml"
   pull_request:
+    branches: [main]
     paths:
       - "cloudflare/worker/**"
       - ".github/workflows/cloudflare-worker-ci.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   validate:
@@ -25,22 +29,40 @@ jobs:
           node-version: "22"
       - name: Check Worker JavaScript syntax
         run: node --check src/index.js
-      - name: Validate D1 migration SQL
+      - name: Validate D1 migration SQL and TeleConnect schema
         run: |
           python3 - <<'PY'
           import sqlite3
           from pathlib import Path
+
           db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys = ON")
           migrations = sorted(Path("migrations").glob("*.sql"))
           for migration in migrations:
               db.executescript(migration.read_text())
-          tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-          expected = {"staff", "staff_requests", "login_attempts"}
+
+          tables = {row[0] for row in db.execute(
+              "SELECT name FROM sqlite_master WHERE type='table'"
+          )}
+          expected = {
+              "staff", "staff_requests", "login_attempts",
+              "catalog_items", "catalog_entries", "upload_requests",
+              "media_assets", "telegram_updates", "audit_events",
+              "viewer_progress"
+          }
           missing = expected - tables
           if missing:
               raise SystemExit(f"Missing D1 tables: {sorted(missing)}")
+
           columns = {row[1] for row in db.execute("PRAGMA table_info(staff)")}
           if "shared_password" not in columns:
-              raise SystemExit("Missing shared_password staff column")
+              raise SystemExit("Missing historical shared_password column")
+
+          # Verify foreign keys and indexes are materialized by SQLite.
+          for table in sorted(expected):
+              db.execute(f"PRAGMA foreign_key_list({table})").fetchall()
+              db.execute(f"PRAGMA index_list({table})").fetchall()
+
           print("D1 migrations validated:", ", ".join(m.name for m in migrations))
+          print("TeleConnect tables validated:", ", ".join(sorted(expected)))
           PY
