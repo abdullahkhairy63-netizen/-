@@ -24,6 +24,7 @@ class TelegramUserSession(context: Context) {
         val chatId: Long, val messageId: Long, val fileId: Int,
         val fileName: String?, val mimeType: String?, val sizeBytes: Long
     )
+    data class StorageChannel(val chatId: Long, val telegramUserId: Long, val inviteLink: String)
 
     private val appContext = context.applicationContext
     private val credentialStore = TelegramCredentialsStore(appContext)
@@ -71,6 +72,40 @@ class TelegramUserSession(context: Context) {
         require(password.isNotBlank())
         send(TdApi.CheckAuthenticationPassword(password))
     }
+
+    /** Return the authenticated Telegram identity from this device's local TDLib session. */
+    suspend fun currentTelegramUserId(): Long = withContext(Dispatchers.IO) {
+        check(status.state == AuthState.READY) { "Telegram account is not authorized" }
+        sendAwait<TdApi.User>(TdApi.GetMe()).id
+    }
+
+    /**
+     * Create the private platform channel under the signed-in user's Telegram account,
+     * grant the platform bot only the channel-post permissions it needs, and issue a viewer invite.
+     */
+    suspend fun createPrivateStorageChannel(title: String, botUsername: String): StorageChannel =
+        withContext(Dispatchers.IO) {
+            check(status.state == AuthState.READY) { "Telegram account is not authorized" }
+            val cleanTitle = title.trim().take(128)
+            val cleanBot = botUsername.trim().removePrefix("@")
+            require(cleanTitle.isNotBlank()) { "Channel title is required" }
+            require(cleanBot.matches(Regex("[A-Za-z0-9_]{5,32}"))) { "Invalid bot username" }
+            val me = sendAwait<TdApi.User>(TdApi.GetMe())
+            val channel = sendAwait<TdApi.Chat>(
+                TdApi.CreateNewSupergroupChat(cleanTitle, true, "قناة التخزين الخاصة بمنصة المتحري الصغير")
+            )
+            val botChat = sendAwait<TdApi.Chat>(TdApi.SearchPublicChat(cleanBot))
+            val botUser = sendAwait<TdApi.User>(TdApi.GetUser(botChat.id))
+            val botRights = TdApi.ChatMemberStatusAdministrator(
+                false, true, false, true, true, true,
+                false, false, false, false, false, false, false, ""
+            )
+            sendAwait<TdApi.Ok>(TdApi.SetChatMemberStatus(channel.id, botUser.id, botRights))
+            val invite = sendAwait<TdApi.ChatInviteLink>(
+                TdApi.CreateChatInviteLink(channel.id, "مشاهدو المتحري الصغير", 0, 0, false)
+            )
+            StorageChannel(channel.id, me.id, invite.inviteLink)
+        }
 
     /** Join the private storage channel on this viewer's own Telegram account. */
     suspend fun joinPrivateStorageChannel(inviteLink: String): Long = withContext(Dispatchers.IO) {
