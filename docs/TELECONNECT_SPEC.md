@@ -23,6 +23,12 @@ The former Little Detective website-linked app is retired as a product direction
 - Exact device/codec pass-fail evidence is required before claiming compatibility. Test low-end hardware including Infinix Smart 8 when available.
 - Initial embedded player screen and basic controls are in `native/app/src/main/java/com/dictatoreg/teleconnect/player/`. See [player engine decision and acceptance matrix](PLAYER_ENGINE_DECISION.md).
 
+## Public media delivery — unresolved decision
+- Viewers must browse and watch without a TeleConnect login.
+- Telegram Bot API `getFile` is limited to 20 MB for downloads; the owner's local TDLib session is not a public streaming server.
+- The Telegram upload/archive workflow is implemented, but anonymous large-file playback needs a separate public delivery path.
+- See [public playback architecture gap](PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md). Do not deploy the bot or claim large-file playback until this decision is approved and tested.
+
 ## Channel workflow
 1. Staff choose a title, content type, season/episode or chapter identifier and optionally expected qualities in the app.
 2. Backend creates a pending upload request and the bot posts its details to the configured Telegram storage channel.
