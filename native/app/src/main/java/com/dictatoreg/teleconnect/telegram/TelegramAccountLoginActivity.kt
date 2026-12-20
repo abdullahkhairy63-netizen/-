@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.dictatoreg.teleconnect.BuildConfig
 import kotlinx.coroutines.launch
 
 /** Viewer-owned Telegram login. All TDLib credentials and session data stay on this device. */
@@ -30,11 +31,14 @@ class TelegramAccountLoginActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        session.startSavedSession()
+        val configuredApiId = BuildConfig.TELEGRAM_API_ID.toIntOrNull()
+        val configuredApiHash = BuildConfig.TELEGRAM_API_HASH
+        val appApiConfigured = configuredApiId != null && configuredApiHash.isNotBlank()
+        if (appApiConfigured) session.start(configuredApiId!!, configuredApiHash) else session.startSavedSession()
         setContent {
             MaterialTheme {
-                var apiId by remember { mutableStateOf("") }
-                var apiHash by remember { mutableStateOf("") }
+                var apiId by remember { mutableStateOf(BuildConfig.TELEGRAM_API_ID) }
+                var apiHash by remember { mutableStateOf(BuildConfig.TELEGRAM_API_HASH) }
                 var phone by remember { mutableStateOf("") }
                 var code by remember { mutableStateOf("") }
                 var password by remember { mutableStateOf("") }
@@ -52,10 +56,12 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                     ) {
                         Text("تسجيل الدخول بتليجرام", style = MaterialTheme.typography.headlineSmall, color = Color.White)
                         Text("حسابك أنت هو الذي يقرأ ملفات الحلقة مباشرة من تيليجرام. لا نرفع جلسة الدخول أو رقمك أو كود التحقق إلى خوادمنا.", color = Color(0xFFB8BECA))
-                        if (status.state == TelegramUserSession.AuthState.STOPPED ||
-                            status.state == TelegramUserSession.AuthState.FAILED ||
-                            status.state == TelegramUserSession.AuthState.CLOSED
+                        if (!appApiConfigured && BuildConfig.DEBUG &&
+                            (status.state == TelegramUserSession.AuthState.STOPPED ||
+                                status.state == TelegramUserSession.AuthState.FAILED ||
+                                status.state == TelegramUserSession.AuthState.CLOSED)
                         ) {
+                            Text("إعداد مطور مؤقت: بيانات تطبيق تيليجرام تُضبط مرة واحدة للتطبيق، ولا يطلبها المستخدم في النسخة النهائية.", color = Color(0xFFFFC56D))
                             OutlinedTextField(apiId, { apiId = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Telegram API ID") }, singleLine = true)
                             OutlinedTextField(apiHash, { apiHash = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Telegram API Hash") }, singleLine = true)
                             Button(
@@ -63,6 +69,9 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                                 enabled = apiId.isNotBlank() && apiHash.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("بدء تسجيل الدخول") }
+                        }
+                        if (!appApiConfigured && !BuildConfig.DEBUG) {
+                            Text("إعدادات Telegram API غير مضافة لنسخة التطبيق بعد. لن تظهر هذه الخطوة للمستخدمين بعد ضبطها في إعدادات البناء.", color = Color(0xFFFFC56D))
                         }
                         Text("الحالة: " + statusLabel(status), color = Color(0xFFE9EDF5))
                         status.detail?.let { Text(it, color = Color(0xFFB8BECA)) }
