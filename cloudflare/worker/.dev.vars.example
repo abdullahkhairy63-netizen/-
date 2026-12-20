@@ -1,0 +1,11 @@
+# Copy this file to .dev.vars for local Wrangler development.
+# NEVER commit .dev.vars and NEVER put real secrets in wrangler.toml.
+# In Cloudflare Dashboard, add TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET
+# as Worker Secrets instead of plain-text Variables.
+
+TELEGRAM_BOT_TOKEN="PASTE_BOTFATHER_TOKEN_LOCALLY"
+TELEGRAM_WEBHOOK_SECRET="GENERATE_A_RANDOM_32_PLUS_CHARACTER_SECRET"
+TELEGRAM_STORAGE_CHAT_ID="-1000000000000"
+TELEGRAM_APPROVER_IDS="123456789"
+TELEGRAM_WEBHOOK_URL="https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/v1/telegram/webhook"
+ALLOWED_ORIGINS=""
