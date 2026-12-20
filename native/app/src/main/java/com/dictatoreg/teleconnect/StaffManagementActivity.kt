@@ -1,6 +1,10 @@
 package com.dictatoreg.teleconnect
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -10,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,6 +80,7 @@ private class StaffApi {
 @Composable
 private fun StaffManagementScreen(onClose: () -> Unit) {
     val api = remember { StaffApi() }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<StaffSession?>(null) }
     var username by remember { mutableStateOf("") }
@@ -87,6 +93,8 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var chosenRoles by remember { mutableStateOf(mapOf<String, String>()) }
 
     var botStatus by remember { mutableStateOf("لم يتم فحص اتصال البوت بعد.") }
+    var botLink by remember { mutableStateOf("") }
+    var channelInviteLink by remember { mutableStateOf("") }
     var botBusy by remember { mutableStateOf(false) }
 
     fun checkBot(current: StaffSession) {
@@ -103,6 +111,10 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                 val storageChatId = state.optString("storage_chat_id").takeIf { it.isNotBlank() && it != "null" }
                 val pending = state.optInt("pending_update_count", 0)
                 val lastError = state.optString("last_error_message").takeIf { it.isNotBlank() && it != "null" }
+                channelInviteLink = state.optString("owner_storage_invite_link").takeIf { it.startsWith("https://t.me/") }.orEmpty()
+                val setup = api.call("/v1/setup/status")
+                val botUsername = setup.optString("telegram_bot_username").removePrefix("@")
+                botLink = botUsername.takeIf { it.isNotBlank() && it != "null" }?.let { "https://t.me/$it" }.orEmpty()
                 botStatus = buildString {
                     append(when {
                         matches -> "Webhook البوت متصل بعنوان Worker الصحيح."
@@ -132,6 +144,10 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
             try {
                 api.call("/v1/admin/telegram/webhook/register", "POST", current.token, JSONObject())
                 val state = api.call("/v1/admin/telegram/status", token = current.token)
+                channelInviteLink = state.optString("owner_storage_invite_link").takeIf { it.startsWith("https://t.me/") }.orEmpty()
+                val setup = api.call("/v1/setup/status")
+                val botUsername = setup.optString("telegram_bot_username").removePrefix("@")
+                botLink = botUsername.takeIf { it.isNotBlank() && it != "null" }?.let { "https://t.me/$it" }.orEmpty()
                 botStatus = buildString {
                     append(when {
                         state.optBoolean("webhook_matches_expected_url") ->
@@ -258,6 +274,27 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("ربط بوت تيليجرام", style = MaterialTheme.typography.titleMedium)
                                 Text("التوكن وسر Webhook يظلان داخل Cloudflare Secrets فقط؛ لا تكتبهما في التطبيق أو ترسلهما في المحادثة.", style = MaterialTheme.typography.bodySmall)
+                                if (botLink.isNotBlank()) {
+                                    Text("رابط البوت: $botLink", style = MaterialTheme.typography.bodySmall)
+                                    OutlinedButton(onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Telegram bot link", botLink))
+                                        Toast.makeText(context, "تم نسخ رابط البوت", Toast.LENGTH_SHORT).show()
+                                    }) { Text("نسخ رابط البوت") }
+                                } else {
+                                    Text("رابط البوت سيظهر بعد ضبط اسم البوت أو توكن صالح في Cloudflare.", style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (channelInviteLink.isNotBlank()) {
+                                    Text("دعوة قناة التخزين (للمالك فقط):", style = MaterialTheme.typography.bodySmall)
+                                    Text(channelInviteLink, style = MaterialTheme.typography.bodySmall)
+                                    OutlinedButton(onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Private storage invite", channelInviteLink))
+                                        Toast.makeText(context, "تم نسخ رابط القناة", Toast.LENGTH_SHORT).show()
+                                    }) { Text("نسخ رابط القناة الخاصة") }
+                                } else {
+                                    Text("رابط القناة سيظهر بعد تأسيس حساب المالك وإنشاء قناة التخزين.", style = MaterialTheme.typography.bodySmall)
+                                }
                                 Text(botStatus, style = MaterialTheme.typography.bodyMedium)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = { checkBot(current) }, enabled = !botBusy) {
