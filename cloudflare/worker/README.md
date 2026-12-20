@@ -41,7 +41,7 @@ Migrations are forward-only. Never rewrite migrations that may already have been
 - `POST /v1/admin/upload-requests/:id/confirm` — publish only after pending media rows exist.
 - `POST /v1/admin/upload-requests/:id/cancel` — cancel a pending request.
 
-Telegram integration routes are implemented in `src/telegram_routes.js`: `POST /v1/telegram/webhook`, `GET /v1/admin/telegram/status`, and `POST /v1/admin/telegram/webhook/register`. The bot posts upload requests and ingests media replies into pending D1 rows. Confirmation fails safely when no media file has been registered for the request. See `docs/TELEGRAM_BOT_SETUP.md` for the later setup sequence.
+Telegram integration routes are implemented in `src/telegram_routes.js`: `POST /v1/telegram/webhook`, `GET /v1/admin/telegram/status`, `POST /v1/admin/telegram/webhook/register`, and owner-only `GET /v1/admin/telegram/approved-requests`. The request message includes an authorized **Done** callback; approval is mandatory before TDLib pull. See `docs/TELEGRAM_BOT_SETUP.md`. The bot posts upload requests and ingests media replies into pending D1 rows. Confirmation fails safely when no media file has been registered for the request. See `docs/TELEGRAM_BOT_SETUP.md` for the later setup sequence.
 
 ## Security and operational notes
 - Never commit credentials, Telegram bot tokens, Telegram API hashes, owner session files or Cloudflare secrets.
