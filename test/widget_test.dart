@@ -16,24 +16,26 @@ void main() {
   }
 
   Future<void> scrollTo(WidgetTester tester, Finder finder) async {
-    // Reference content is loaded asynchronously from bundled JSON. Wait for
-    // the target to enter the tree before asking Flutter to reveal it.
-    for (var attempt = 0; attempt < 20 && finder.evaluate().isEmpty; attempt++) {
+    // Wait for asynchronously loaded reference content and resolve the first
+    // matching widget only after confirming that at least one exists.
+    for (var attempt = 0; attempt < 24; attempt++) {
+      final matches = finder.evaluate().toList(growable: false);
+      if (matches.isNotEmpty) {
+        await tester.ensureVisible(finder.first);
+        await tester.pump(const Duration(milliseconds: 300));
+        return;
+      }
       await tester.pump(const Duration(milliseconds: 250));
     }
-    expect(finder, findsWidgets);
-    // ensureVisible locates the actual scrollable ancestor of the target.
-    // This avoids assuming the first Scrollable belongs to the active page.
-    await tester.ensureVisible(finder);
-    await tester.pump(const Duration(milliseconds: 300));
+    fail('Timed out waiting for widget: $finder');
   }
 
   Future<void> openSection(WidgetTester tester, String title) async {
     await tester.pumpWidget(const LittleDetectiveApp());
     await settlePage(tester);
-    final target = find.text(title).first;
+    final target = find.text(title);
     await scrollTo(tester, target);
-    await tester.tap(target);
+    await tester.tap(target.first);
     await settlePage(tester);
   }
 
@@ -63,7 +65,7 @@ void main() {
 
     final episode = find.text('جريمة في قطار الموت');
     await scrollTo(tester, episode);
-    await tester.tap(episode);
+    await tester.tap(episode.first);
     await settlePage(tester);
 
     expect(find.text('360p'), findsOneWidget);
@@ -76,9 +78,9 @@ void main() {
     await tester.pumpWidget(const LittleDetectiveApp());
     await settlePage(tester);
 
-    final searchTile = find.text('البحث').first;
+    final searchTile = find.text('البحث');
     await scrollTo(tester, searchTile);
-    await tester.tap(searchTile);
+    await tester.tap(searchTile.first);
     await settlePage(tester);
 
     final field = find.byType(TextField);
@@ -93,9 +95,9 @@ void main() {
       (tester) async {
     await openSection(tester, 'الحلقات');
 
-    final favorite = find.byTooltip('إضافة للمفضلة').first;
+    final favorite = find.byTooltip('إضافة للمفضلة');
     await scrollTo(tester, favorite);
-    await tester.tap(favorite);
+    await tester.tap(favorite.first);
     await tester.pump(const Duration(milliseconds: 250));
 
     await tester.tap(find.byTooltip('رجوع'));
