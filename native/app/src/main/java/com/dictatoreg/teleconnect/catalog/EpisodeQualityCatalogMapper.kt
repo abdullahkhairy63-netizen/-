@@ -37,7 +37,7 @@ object EpisodeQualityCatalogMapper {
         }
         return result.sortedBy { it.height }
     }
-    /** Ready rows returned by the anonymous Worker catalog; no playback URL is inferred. */
+    /** Maps imported/ready public metadata without inventing a playback URI. */
     fun fromPublicCatalog(mediaRows: JSONArray): List<EpisodeQuality> {
         val result = ArrayList<EpisodeQuality>(mediaRows.length())
         for (index in 0 until mediaRows.length()) {
@@ -47,6 +47,7 @@ object EpisodeQualityCatalogMapper {
             val size = row.optLong("file_size_bytes", 0L).takeIf { it > 0L }
             val height = Regex("(2160|1440|1080|720|540|480|360)")
                 .find(label)?.value?.toIntOrNull() ?: 0
+            val ready = row.optString("status") == "ready"
             result += EpisodeQuality(
                 id = id,
                 label = label,
@@ -54,7 +55,7 @@ object EpisodeQualityCatalogMapper {
                 fileSizeBytes = size,
                 playbackUri = null,
                 isApproved = true,
-                isReady = true
+                isReady = ready
             )
         }
         return result.sortedWith(compareBy<EpisodeQuality> { it.height }.thenBy { it.label })
