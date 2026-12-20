@@ -92,10 +92,15 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
             try {
                 val state = api.call("/v1/admin/telegram/status", token = current.token)
                 val connected = state.optBoolean("url_configured")
+                val matches = state.optBoolean("webhook_matches_expected_url")
                 val pending = state.optInt("pending_update_count", 0)
                 val lastError = state.optString("last_error_message").takeIf { it.isNotBlank() && it != "null" }
                 botStatus = buildString {
-                    append(if (connected) "Webhook البوت مسجل." else "البوت لم يسجل Webhook حتى الآن.")
+                    append(when {
+                        matches -> "Webhook البوت متصل بعنوان Worker الصحيح."
+                        connected -> "Webhook مسجل، لكنه يشير إلى عنوان Worker مختلف. اضغط تصحيح الربط."
+                        else -> "البوت لم يسجل Webhook حتى الآن."
+                    })
                     append("\nالتحديثات المعلقة: $pending")
                     if (lastError != null) append("\nآخر خطأ من Telegram: $lastError")
                 }
@@ -114,10 +119,12 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
             try {
                 api.call("/v1/admin/telegram/webhook/register", "POST", current.token, JSONObject())
                 val state = api.call("/v1/admin/telegram/status", token = current.token)
-                botStatus = if (state.optBoolean("url_configured")) {
-                    "تم تسجيل Webhook البوت بنجاح. التحديثات المعلقة: ${state.optInt("pending_update_count", 0)}"
-                } else {
-                    "تم إرسال طلب التسجيل، لكن Telegram لم يؤكد وجود Webhook بعد."
+                botStatus = when {
+                    state.optBoolean("webhook_matches_expected_url") ->
+                        "تم تسجيل Webhook والتحقق من عنوان Worker الصحيح. التحديثات المعلقة: ${state.optInt("pending_update_count", 0)}"
+                    state.optBoolean("url_configured") ->
+                        "Telegram ما زال يشير إلى عنوان مختلف. أعد الفحص أو راجع إعدادات Worker."
+                    else -> "تم إرسال طلب التسجيل، لكن Telegram لم يؤكد وجود Webhook بعد."
                 }
             } catch (e: Exception) {
                 botStatus = e.message ?: "تعذر تسجيل Webhook البوت."
@@ -235,7 +242,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                         Text("فحص الاتصال")
                                     }
                                     Button(onClick = { registerBot(current) }, enabled = !botBusy) {
-                                        Text(if (botBusy) "جارٍ الفحص…" else "تسجيل Webhook")
+                                        Text(if (botBusy) "جارٍ التنفيذ…" else "تسجيل / تصحيح Webhook")
                                     }
                                 }
                             }
