@@ -1,10 +1,12 @@
-# TeleConnect
+# كونان المتحري الصغير
 
-An Android-first media library and streaming app built around a Telegram-backed storage workflow.
+An Android-first Conan media app with a private, shared TeleDrive-derived library.
 
-**Product direction:** integrate a TeleDrive-derived storage client, a Telegram bot and a private storage channel, a staff publishing console, and an in-app media player.
+**User experience:** viewers see a normal Conan app: episodes, manga, news, movies and specials. They browse and watch without signing in. The TeleDrive-derived shared library is an implementation detail behind the app, not a generic cloud-drive screen.
 
-The former Little Detective website-linked app direction is retired. This repository is being rebuilt on a separate feature branch; the existing `main` branch is preserved.
+**Central ownership:** only the owner can sign in to initialize the shared Telegram/TeleDrive account and connect the private storage channel. The owner appoints one administrator (manager). The administrator can approve/invite staff within delegated permissions; staff can submit episodes, manga and news through the app's bot-mediated publishing workflow. The owner remains the highest authority and sole controller of the central account.
+
+The Android implementation is internally named TeleConnect while the product identity and launcher experience are **كونان المتحري الصغير**.
 
 ## Project documents
 - [Product specification](docs/TELECONNECT_SPEC.md)
@@ -20,4 +22,4 @@ The former Little Detective website-linked app direction is retired. This reposi
 ## Development workflow
 SPEC → PLAN → BUILD → TEST → REVIEW → SHIP.
 
-No credentials are committed. No production backend, bot, or Telegram owner session is considered configured until explicitly deployed and tested.
+All work stays on `feature/teleconnect-rebuild` until reviewed. No credentials are committed. No production backend, bot, or Telegram owner session is configured until explicitly deployed and tested.
