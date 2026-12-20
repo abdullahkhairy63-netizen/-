@@ -13,6 +13,7 @@ The former Little Detective website-linked app direction is retired. This reposi
 - [Cloudflare Worker and D1 audit](docs/CLOUDFLARE_BACKEND_AUDIT.md)
 - [Cloudflare deployment checklist (not deployed)](docs/CLOUDFLARE_DEPLOYMENT_CHECKLIST.md)
 - [TDLib storage port plan](docs/TDLIB_STORAGE_PORT_PLAN.md)
+- [Public playback delivery decision](docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md)
 - [Telegram bot setup (not needed yet)](docs/TELEGRAM_BOT_SETUP.md)
 - [Dictator engineering standards](docs/DICTATOR_ENGINEERING.md)
 
