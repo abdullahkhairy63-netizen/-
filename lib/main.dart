@@ -179,6 +179,7 @@ class _HomeContent extends StatelessWidget {
     const news = _Section('آخر الأخبار', Icons.newspaper_rounded);
 
     return ListView(
+      key: const ValueKey('home-scroll'),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
       children: [
         Container(
@@ -515,6 +516,7 @@ class _CatalogSectionPage extends StatelessWidget {
     String label,
   ) {
     return ListView(
+      key: const ValueKey('catalog-scroll'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
       children: [
         _sourceNote(
