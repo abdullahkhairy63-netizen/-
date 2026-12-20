@@ -219,24 +219,47 @@ test("indexing rejects mismatched Telegram file size before changing readiness",
   assert.equal(batchCalled, false);
 });
 
-test("owner webhook status reports when Telegram points to a different Worker URL", async () => {
+test("owner webhook status reports channel and webhook readiness without exposing invite links", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({
-    ok: true,
-    result: {
-      url: "https://old-worker.example.workers.dev/v1/telegram/webhook",
-      pending_update_count: 3,
-      last_error_message: "wrong endpoint"
-    }
-  }), { status: 200, headers: { "content-type": "application/json" } });
+  globalThis.fetch = async url => {
+    const method = String(url).split("/").pop();
+    const result = method === "getMe"
+      ? { id: 42 }
+      : method === "getChatMember"
+        ? { status: "administrator" }
+        : {
+            url: "https://old-worker.example.workers.dev/v1/telegram/webhook",
+            pending_update_count: 3,
+            last_error_message: "wrong endpoint"
+          };
+    return new Response(JSON.stringify({ ok: true, result }), {
+      status: 200, headers: { "content-type": "application/json" }
+    });
+  };
   try {
     const request = new Request("https://teleconnect.example.workers.dev/v1/admin/telegram/status");
     const response = await handleTelegramRoute(request, {
       TELEGRAM_BOT_TOKEN: "test-token",
-      TELEGRAM_WEBHOOK_URL: "https://teleconnect.example.workers.dev/v1/telegram/webhook"
+      TELEGRAM_WEBHOOK_URL: "https://teleconnect.example.workers.dev/v1/telegram/webhook",
+      DB: {
+        prepare(sql) {
+          assert.match(sql, /FROM platform_owner/);
+          return { first: async () => ({
+            telegram_user_id: "123456789",
+            storage_chat_id: "-100123456",
+            created_at: "2026-12-20T00:00:00.000Z",
+            storage_invite_link: "must-not-be-returned"
+          }) };
+        }
+      }
     }, { role: "owner" });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
+      owner_channel_configured: true,
+      owner_telegram_id: "123456789",
+      storage_chat_id: "-100123456",
+      owner_created_at: "2026-12-20T00:00:00.000Z",
+      bot_is_channel_admin: true,
       url_configured: true,
       webhook_matches_expected_url: false,
       pending_update_count: 3,
