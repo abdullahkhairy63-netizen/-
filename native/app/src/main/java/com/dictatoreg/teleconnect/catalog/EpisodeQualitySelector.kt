@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * A quality is selectable only after the backend reports a ready, approved media asset.
- * [playbackUri] must be a short-lived playback URL or an app-local content URI, never a
- * Telegram bot token or a raw Bot API file path.
+ * [playbackUri] must be a Worker-issued public byte-range URL or app-local content URI,
+ * never a Telegram bot token, session credential or raw Telegram file path.
  */
 data class EpisodeQuality(
     val id: String,
