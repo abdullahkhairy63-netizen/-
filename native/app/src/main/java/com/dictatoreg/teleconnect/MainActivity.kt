@@ -368,8 +368,7 @@ private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (
                     Surface(color = Blue.copy(alpha = .2f), shape = RoundedCornerShape(50.dp)) {
                         Text("عالم المحقق كونان", Modifier.padding(horizontal = 11.dp, vertical = 6.dp), color = Color(0xFF9CC0FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("كل لغز وراه
-حكاية.", color = Color.White, fontSize = 29.sp, lineHeight = 37.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("كل لغز وراه\nحكاية.", color = Color.White, fontSize = 29.sp, lineHeight = 37.sp, fontWeight = FontWeight.ExtraBold)
                     Text("حلقات • أفلام • مانجا • شخصيات", color = Color(0xFFD1D9E7), fontSize = 12.sp)
                     Button(onClick = { onOpen(sections[0]) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
                         Text("تصفح الحلقات  ←", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -627,20 +626,6 @@ private fun BottomNavigation(current: String, onSelect: (String) -> Unit) {
                     Text(glyph, color = if (selected) Color(0xFF8BB4FF) else Muted, fontSize = 21.sp, fontWeight = FontWeight.Medium)
                     Text(label, color = if (selected) InkText else Muted, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                     if (selected) Surface(Modifier.width(18.dp).height(2.dp), color = Red, shape = RoundedCornerShape(2.dp)) {}
-                }
-            }
-        }
-    }
-}
-
-}.padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(label, color = if (current == key) Blue else Muted, fontSize = 12.sp, fontWeight = if (current == key) FontWeight.Bold else FontWeight.Medium)
-                    if (current == key) {
-                        Spacer(Modifier.height(3.dp))
-                        Surface(Modifier.width(22.dp).height(3.dp), color = Red, shape = RoundedCornerShape(2.dp)) {}
-                    }
                 }
             }
         }
