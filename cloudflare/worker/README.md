@@ -26,7 +26,10 @@ Migrations are forward-only. Never rewrite migrations that may already have been
 
 ### Authenticated staff
 - `POST /v1/auth/login`, `GET /v1/auth/me`, `POST /v1/staff-requests` (staff chooses their own username/password; owner approval is required), plus owner staff-management routes.
+- `GET /v1/admin/catalog/items` — list catalog items (20 per page) for staff.
 - `POST /v1/admin/catalog/items` — create a draft catalog item.
+- `PATCH /v1/admin/catalog/items/:id` — edit title, synopsis, artwork URLs and year.
+- `POST /v1/admin/catalog/items/:id/publish` or `/archive` — publish eligible content or archive it.
 - `POST /v1/admin/catalog/items/:id/entries` — create a season, episode, chapter or part.
 - `POST /v1/admin/upload-requests` — create a pending media collection request.
 - `GET /v1/admin/upload-requests` — list pending/collecting requests.
