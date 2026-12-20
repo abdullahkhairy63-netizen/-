@@ -62,3 +62,15 @@ LibVLC remains the broad-format local-file playback engine. Telegram range strea
 - Test download, interrupted download resume, random offset reads and seeking near beginning/middle/end.
 - Verify unauthorized staff cannot access the owner's TDLib session or local database.
 - Repeat on Android 13 low-memory hardware and record ABI, app size, memory and latency.
+
+
+## Implemented native bridge (feature branch)
+The TeleConnect Android module now uses the upstream TDLibX Android artifact `com.github.tdlibx:td:1.8.56` from JitPack, as used by the reviewed TeleDrive Android project. The app contains:
+- `TelegramCredentialsStore`: AES-GCM encryption backed by Android Keystore for API credentials and the TDLib database key.
+- `TelegramOwnerSession`: TDLib lifecycle and phone/code/2FA authorization, exact channel/message resolution, and full-file download.
+- `ApprovedTelegramQueueClient`: HTTPS client for the owner-only Cloudflare approved queue.
+- `ApprovedMediaPullCoordinator`: checks the exact approved message and imports the resolved media into app-private storage.
+
+The owner setup screen asks for Telegram API ID/hash from `my.telegram.org`, then phone, login code and optional 2FA password. All values remain on the Android device. Do not send them to the Worker or commit them.
+
+Important implementation boundary: this first port downloads an approved file completely before importing it locally. The byte-range helper calls are only a low-level starting point; progressive range streaming into LibVLC still needs a tested byte-source adapter and local playback bridge. No anonymous public streaming is implemented by this milestone.
