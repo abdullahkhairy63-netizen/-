@@ -6,7 +6,9 @@ This Worker is the trusted backend for staff authentication and role enforcement
 
 - Cloudflare Workers (Workers Free plan).
 - Cloudflare D1 (SQLite database).
-- No R2, VPS, paid storage, or third-party auth service is required for this phase.
+- No R2, VPS, or third-party auth service is required for this phase.
+- Published Workers Free allowances currently include 100,000 Worker requests/day and 10 ms CPU per invocation. D1 Free includes 5 million rows read/day, 100,000 rows written/day, and 5 GB total storage. Limits are shared at account level and can stop operations when exceeded.
+- The PBKDF2 login/bootstrap path must be benchmarked on the deployed Free Worker. If CPU usage exceeds the 10 ms allowance, do not weaken password hashing silently; revise the auth design or obtain explicit approval before any paid-plan change.
 
 ## 1. Create the D1 database
 
