@@ -1,0 +1,25 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+coverage/
+*.lock.tmp
+
+# Android local files
+/android/local.properties
+/android/key.properties
+/android/.gradle/
+/android/captures/
+/android/.cxx/
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# IDE
+.idea/
+.vscode/
+*.iml
