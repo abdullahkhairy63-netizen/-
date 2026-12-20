@@ -350,3 +350,5 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - Follow-up: modeled OVA/ONA as a separate collection so it does not get mixed into the Specials section; both collections are now represented independently in the viewer catalog.
 
 - Playback detail lookup now treats movie, special, OVA and ONA catalog records as standalone media when requesting approved quality variants; episode/chapter records retain entry-based lookup.
+
+- Follow-up: ONA items now open the same in-app video detail and quality-selection path as episodes, movies, specials and OVA.
