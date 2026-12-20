@@ -5,6 +5,11 @@ plugins {
 
 val teleconnectApiBaseUrl = providers.gradleProperty("TELECONNECT_API_BASE_URL").orNull ?: ""
 
+val telegramApiId = providers.gradleProperty("TELEGRAM_API_ID")
+    .orElse(providers.environmentVariable("TELEGRAM_API_ID")).getOrElse("")
+val telegramApiHash = providers.gradleProperty("TELEGRAM_API_HASH")
+    .orElse(providers.environmentVariable("TELEGRAM_API_HASH")).getOrElse("")
+
 android {
     namespace = "com.dictatoreg.teleconnect"
     compileSdk {
@@ -18,6 +23,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "TELECONNECT_API_BASE_URL", "\"$teleconnectApiBaseUrl\"")
+        buildConfigField("String", "TELEGRAM_API_ID", "\"$telegramApiId\"")
+        buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
     }
 
     compileOptions {
