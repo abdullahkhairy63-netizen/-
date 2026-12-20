@@ -2,10 +2,14 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'data/local_library.dart';
 
 import 'data/reference_content_repository.dart';
+import 'models/episode.dart';
+import 'models/platform_config.dart';
+import 'services/episode_route_resolver.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -532,6 +536,7 @@ class _CatalogSectionPage extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: _FavoriteButton(contentId: _string(item, 'id')),
+                onTap: () => _openEpisodeRoute(context, item),
               ),
             ),
         const SizedBox(height: 4),
@@ -541,6 +546,108 @@ class _CatalogSectionPage extends StatelessWidget {
           style: const TextStyle(color: Colors.white54, fontSize: 12),
         ),
       ],
+    );
+  }
+
+  void _openEpisodeRoute(BuildContext context, Map<String, dynamic> item) {
+    List<EpisodeMediaLink> readLinks(String key) {
+      final raw = item[key];
+      if (raw is! List) return const [];
+      return raw
+          .whereType<Map>()
+          .map((value) => EpisodeMediaLink.fromJson(Map<String, dynamic>.from(value)))
+          .toList(growable: false);
+    }
+
+    final episode = Episode(
+      number: _number(item, 'episodeNumber'),
+      title: _string(item, 'title', 'الحلقة'),
+      season: _number(item, 'seasonNumber'),
+      synopsis: _string(item, 'description'),
+      legacyLinks: readLinks('watchLinks'),
+      videoSources: readLinks('videoSources'),
+    );
+
+    // Until the app's own remote admin configuration is provisioned, this is
+    // only the documented bootstrap cutoff. The resolver itself remains
+    // configuration-driven and does not guess any opaque Telegram start token.
+    final config = PlatformConfig.fromMap(null);
+    final route = EpisodeRouteResolver(
+      legacyCutoff: config.legacyEpisodeCutoff,
+    ).resolve(episode);
+
+    if (route.kind == EpisodeRouteKind.unavailable) {
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('المشاهدة غير متاحة'),
+          content: Text(route.message ?? 'لم يضف الأدمن رابط مشاهدة لهذه الحلقة بعد.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('حسنًا'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF121A2B),
+      builder: (sheetContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(episode.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 6),
+                const Text(
+                  'اختر الجودة المتاحة. سيتم فتح الرابط الدقيق الذي أضافه صاحب المحتوى.',
+                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                for (final link in route.options)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.play_circle_fill_rounded, color: Color(0xFF8CB9FF)),
+                      title: Text(link.quality),
+                      subtitle: Text(link.label ?? (route.kind == EpisodeRouteKind.telegram ? 'فتح عبر Telegram' : 'مصدر فيديو')),
+                      onTap: () async {
+                        Navigator.pop(sheetContext);
+                        if (route.kind == EpisodeRouteKind.telegram) {
+                          final opened = await launchUrl(
+                            link.uri,
+                            mode: LaunchMode.externalApplication,
+                          );
+                          if (!opened && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('تعذر فتح الرابط. تأكد من تثبيت Telegram.')),
+                            );
+                          }
+                        } else if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('مصدر الفيديو محفوظ، وسيُفعّل المشغل الداخلي بعد ربط إعدادات الخادم.')),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                if (route.message != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(route.message!, style: const TextStyle(color: Colors.white60)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
