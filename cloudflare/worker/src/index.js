@@ -243,14 +243,14 @@ async function handle(request, env) {
     return response(request, env, { items: result.results || [] });
   }
   if (method === "POST" && path.startsWith("/v1/admin/staff-requests/") && path.endsWith("/decision")) {
-    if (user.role !== "owner") return response(request, env, { error: "forbidden" }, 403);
+    if (!["owner", "administrator"].includes(user.role)) return response(request, env, { error: "forbidden" }, 403);
     const id = path.split("/")[4];
     if (!id) return response(request, env, { error: "request_id_required" }, 400);
     let body;
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     const approve = body.approve === true;
     const role = body.role;
-    if (approve && !ROLES.has(role)) return response(request, env, { error: "invalid_role" }, 400);
+    if (approve && (!ROLES.has(role) || (user.role === "administrator" && role === "administrator"))) return response(request, env, { error: "invalid_role" }, 400);
     const requestRow = await env.DB.prepare(
       "SELECT id, username, username_lower, password_hash, password_salt, status FROM staff_requests WHERE id = ? LIMIT 1"
     ).bind(id).first();
@@ -272,20 +272,20 @@ async function handle(request, env) {
     return response(request, env, { ok: true, status: approve ? "approved" : "rejected" });
   }
   if (method === "GET" && path === "/v1/admin/staff") {
-    if (user.role !== "owner") return response(request, env, { error: "forbidden" }, 403);
+    if (!["owner", "administrator"].includes(user.role)) return response(request, env, { error: "forbidden" }, 403);
     const result = await env.DB.prepare(
       "SELECT id, username, role, active, created_at FROM staff ORDER BY created_at DESC LIMIT 100"
     ).all();
     return response(request, env, { items: result.results || [] });
   }
   if (method === "PATCH" && path.startsWith("/v1/admin/staff/")) {
-    if (user.role !== "owner") return response(request, env, { error: "forbidden" }, 403);
+    if (!["owner", "administrator"].includes(user.role)) return response(request, env, { error: "forbidden" }, 403);
     const id = path.split("/")[4];
     let body;
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     const target = await env.DB.prepare("SELECT id, role FROM staff WHERE id = ? LIMIT 1").bind(id).first();
-    if (!target || target.role === "owner") return response(request, env, { error: "staff_not_found_or_protected" }, 404);
-    if (body.role !== undefined && !ROLES.has(body.role)) return response(request, env, { error: "invalid_role" }, 400);
+    if (!target || target.role === "owner" || (user.role === "administrator" && target.role === "administrator")) return response(request, env, { error: "staff_not_found_or_protected" }, 404);
+    if (body.role !== undefined && (!ROLES.has(body.role) || (user.role === "administrator" && body.role === "administrator"))) return response(request, env, { error: "invalid_role" }, 400);
     if (body.active !== undefined && typeof body.active !== "boolean") return response(request, env, { error: "invalid_active_value" }, 400);
     await env.DB.prepare(
       "UPDATE staff SET role = COALESCE(?, role), active = COALESCE(?, active), session_version = session_version + 1 WHERE id = ?"
