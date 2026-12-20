@@ -7,7 +7,7 @@ Status: **implementation scaffold added; runtime validation and deployment remai
 - Original media stays in the private Telegram storage channel.
 - The Conan app is the only viewer UI. Viewers browse anonymously and never sign in to Telegram.
 - One owner TDLib session resolves the approved channel message and reads requested byte ranges.
-- The owner device keeps one outbound authenticated WebSocket to a Cloudflare Durable Object.
+- After bot approval, the owner device indexes the Telegram message by metadata and a small 64 KiB range probe; it does not download or store the complete video locally.\n- The owner device keeps one outbound authenticated WebSocket to a Cloudflare Durable Object.
 - Anonymous viewers request an HTTPS media URL. The Worker checks that the media asset is published and imported, then the Durable Object requests only the needed byte window from the owner's TDLib session.
 - The relay forwards transient chunks only. It does not persist video files, create a second media library, or expose Telegram session credentials.
 - Bot approval and content organization remain separate from ingestion and publication.
@@ -25,12 +25,12 @@ Status: **implementation scaffold added; runtime validation and deployment remai
    - Owner WebSocket endpoint: `GET /v1/owner/stream-relay`.
    - Anonymous viewer endpoint: `GET|HEAD /v1/media/{assetId}/stream`.
    - Only assets with `status='ready'` and `ingestion_status='imported'` are relayed. Telegram chat/message identifiers are never returned in public catalog JSON.
-3. `native/app/.../OwnerStreamRelayService.kt`
+3. `native/app/.../ApprovedMediaPullCoordinator.kt` (class `ApprovedMediaIndexCoordinator`) verifies approved Telegram message metadata and a 64 KiB byte-range probe, then marks the item ready. It does not create local media files.\n4. `native/app/.../OwnerStreamRelayService.kt`
    - Foreground Android service connects outbound to the Worker using the scoped ticket.
    - Resolves the Telegram channel message through the existing owner TDLib session and reads only the requested byte range.
    - Serializes TDLib reads to avoid concurrent range-download cancellation races.
    - The ticket is stored encrypted using Android Keystore-backed AES-GCM.
-4. The public catalog now returns a playback URL only for ready, imported assets; the quality mapper enables playback only when that URL is present.
+5. The public catalog now returns a playback URL only for ready, imported assets; the quality mapper enables playback only when that URL is present.\n6. `GET /v1/news` returns published news in pages of 20 and marks items as `is_new` for 72 hours. The app refreshes news on launch and whenever the news section is opened; new items display the Arabic label “خبر جديد”.
 
 ## Operational constraints
 
@@ -42,7 +42,7 @@ Status: **implementation scaffold added; runtime validation and deployment remai
 
 ## Verification status
 
-Automated Worker tests cover byte-range slicing, suffix ranges, HEAD, invalid/multipart ranges, concurrent viewer request correlation, owner-offline behavior, ticket scope, public publication gating and forwarding of the requested Range header. These tests simulate the owner socket; they do not prove Telegram network playback.
+Automated Worker tests cover byte-range slicing, suffix ranges, HEAD, invalid/multipart ranges, concurrent viewer request correlation, owner-offline behavior, ticket scope, public publication gating, metadata-only indexing, replacement activation, news new-badge expiry and forwarding of the requested Range header. These tests simulate the owner socket; they do not prove Telegram network playback.
 
 Do not claim end-to-end playback is complete until all of the following pass on a real owner Telegram session and at least two viewer devices:
 
