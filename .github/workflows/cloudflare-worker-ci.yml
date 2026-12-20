@@ -2,7 +2,7 @@ name: Cloudflare Worker CI
 
 on:
   push:
-    branches: [main, "feature/teleconnect-rebuild"]
+    branches: [main, "feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild"]
     paths:
       - "cloudflare/worker/**"
       - ".github/workflows/cloudflare-worker-ci.yml"
