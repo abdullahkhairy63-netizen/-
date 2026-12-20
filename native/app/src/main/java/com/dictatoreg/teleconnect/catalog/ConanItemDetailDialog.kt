@@ -42,6 +42,7 @@ private val DetailMuted = Color(0xFFA9B7CC)
 fun ConanItemDetailDialog(
     item: ConanCatalogItem,
     qualities: List<EpisodeQuality>,
+    qualityMessage: String? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -75,7 +76,7 @@ fun ConanItemDetailDialog(
                     Surface(Modifier.fillMaxWidth(), color = DetailPanel) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             EpisodeQualitySelector(
-                                qualities = qualities.filter { it.isPlayable },
+                                qualities = qualities,
                                 onPlay = { quality ->
                                     val uri = quality.playbackUri ?: return@EpisodeQualitySelector
                                     context.startActivity(
@@ -84,13 +85,7 @@ fun ConanItemDetailDialog(
                                     )
                                 }
                             )
-                            if (qualities.none { it.isPlayable }) {
-                                Text(
-                                    "لم تُفهرس أي جودة جاهزة للتشغيل لهذه الحلقة بعد.",
-                                    color = DetailMuted,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                            qualityMessage?.let { Text(it, color = DetailMuted, style = MaterialTheme.typography.bodySmall) }
                         }
                     }
                 }
