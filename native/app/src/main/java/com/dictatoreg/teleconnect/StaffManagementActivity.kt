@@ -58,6 +58,7 @@ private class StaffApi {
                         "too_many_attempts" -> "محاولات كثيرة. انتظر قليلًا."
                         "request_not_pending" -> "الطلب لم يعد معلّقًا."
                         "invalid_role" -> "الدور المختار غير مسموح."
+                        "manager_already_assigned" -> "تم تعيين المدير بالفعل. لا يمكن إضافة مدير ثانٍ."
                         else -> "تعذر تنفيذ الطلب ($code)."
                     }
                     error(message)
