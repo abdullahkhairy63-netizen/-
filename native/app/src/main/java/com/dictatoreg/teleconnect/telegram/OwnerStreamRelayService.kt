@@ -38,7 +38,9 @@ import java.util.concurrent.TimeUnit
 class OwnerStreamRelayService : Service() {
     private val credentials by lazy { TelegramCredentialsStore(this) }
     private val session by lazy { TelegramSessionProvider.get(this) }
-    private val readMutex = Mutex()\n    private data class CachedSource(val source: MediaByteSource, var lastAccessMs: Long)\n    private val mediaSources = LinkedHashMap<Pair<Long, Long>, CachedSource>(8, 0.75f, true)
+    private val readMutex = Mutex()
+    private data class CachedSource(val source: MediaByteSource, var lastAccessMs: Long)
+    private val mediaSources = LinkedHashMap<Pair<Long, Long>, CachedSource>(8, 0.75f, true)
     private var serviceScope: CoroutineScope? = null
     private var socket: WebSocket? = null
     private var client: OkHttpClient? = null
@@ -243,6 +245,8 @@ class OwnerStreamRelayService : Service() {
         const val ACTION_START = "com.dictatoreg.teleconnect.STREAM_RELAY_START"
         const val ACTION_STOP = "com.dictatoreg.teleconnect.STREAM_RELAY_STOP"
         private const val CHANNEL_ID = "telegram_stream_relay"
-        private const val NOTIFICATION_ID = 7402\n        private const val MAX_CACHED_MEDIA_SOURCES = 4\n        private const val SOURCE_IDLE_TTL_MS = 3 * 60 * 1000L
+        private const val NOTIFICATION_ID = 7402
+        private const val MAX_CACHED_MEDIA_SOURCES = 4
+        private const val SOURCE_IDLE_TTL_MS = 3 * 60 * 1000L
     }
 }
