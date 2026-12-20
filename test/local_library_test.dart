@@ -54,17 +54,17 @@ void main() {
 
   test('rejects invalid IDs and negative progress', () async {
     expect(
-      () => library.setFavorite(' ', true),
-      throwsArgumentError,
+      library.setFavorite(' ', true),
+      throwsA(isA<ArgumentError>()),
     );
     expect(
-      () => library.saveProgress(
+      library.saveProgress(
         contentId: 'episode-1',
         title: 'الحلقة',
         positionMs: -1,
         durationMs: 100,
       ),
-      throwsArgumentError,
+      throwsA(isA<ArgumentError>()),
     );
   });
 
