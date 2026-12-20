@@ -145,7 +145,6 @@ async function handle(request, env) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
 
-  if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   if (method === "OPTIONS" && path.startsWith("/v1/media/")) {
     return new Response(null, { status: 204, headers: {
       ...corsHeaders(request, env),
@@ -155,6 +154,7 @@ async function handle(request, env) {
       "access-control-expose-headers": "Accept-Ranges,Content-Length,Content-Range"
     }});
   }
+  if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
 
   if (method === "GET" && path === "/v1/owner/stream-relay") {
     const owner = await authenticate(request, env);
