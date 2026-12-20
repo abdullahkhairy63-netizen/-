@@ -3,6 +3,7 @@ package com.dictatoreg.teleconnect.player
 import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -44,36 +45,81 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.videolan.libvlc.util.VLCVideoLayout
+import androidx.lifecycle.lifecycleScope
+import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
+import com.dictatoreg.teleconnect.telegram.TelegramUserSession
+import com.dictatoreg.teleconnect.player.stream.TelegramLocalMediaServer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PlayerActivity : ComponentActivity() {
+    private var telegramMediaServer: TelegramLocalMediaServer? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val chatId = intent.getLongExtra(EXTRA_TELEGRAM_CHAT_ID, 0L)
+        val messageId = intent.getLongExtra(EXTRA_TELEGRAM_MESSAGE_ID, 0L)
         val rawUri = intent.getStringExtra(EXTRA_MEDIA_URI)
-        if (rawUri.isNullOrBlank()) {
-            finish()
-            return
-        }
-        setContent {
-            MaterialTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = Color.Black,
-                    contentColor = Color.White
-                ) {
-                    LibVlcPlayerScreen(Uri.parse(rawUri))
+        if (chatId != 0L && messageId > 0L) {
+            val session = TelegramSessionProvider.get(this)
+            if (session.status.state != TelegramUserSession.AuthState.READY) {
+                Toast.makeText(this, "سجّل الدخول بحساب تيليجرام أولًا", Toast.LENGTH_LONG).show()
+                finish()
+                return
+            }
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { TelegramLocalMediaServer(session, chatId, messageId) }
+                }
+                result.onSuccess { server ->
+                    telegramMediaServer = server
+                    setContent {
+                        MaterialTheme {
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = Color.Black,
+                                contentColor = Color.White
+                            ) {
+                                LibVlcPlayerScreen(Uri.parse(server.playbackUrl))
+                            }
+                        }
+                    }
+                }.onFailure { error ->
+                    Toast.makeText(this@PlayerActivity, "تعذر فتح الحلقة من تيليجرام: ${error.message ?: "خطأ"}", Toast.LENGTH_LONG).show()
+                    finish()
                 }
             }
+        } else if (!rawUri.isNullOrBlank()) {
+            setContent {
+                MaterialTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = Color.Black,
+                        contentColor = Color.White
+                    ) {
+                        LibVlcPlayerScreen(Uri.parse(rawUri))
+                    }
+                }
+            }
+        } else {
+            finish()
+            return
         }
     }
 
     override fun onDestroy() {
+        telegramMediaServer?.close()
+        telegramMediaServer = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
 
     companion object {
         const val EXTRA_MEDIA_URI = "com.dictatoreg.teleconnect.player.MEDIA_URI"
+        const val EXTRA_TELEGRAM_CHAT_ID = "com.dictatoreg.teleconnect.player.TELEGRAM_CHAT_ID"
+        const val EXTRA_TELEGRAM_MESSAGE_ID = "com.dictatoreg.teleconnect.player.TELEGRAM_MESSAGE_ID"
+        const val EXTRA_MEDIA_TITLE = "com.dictatoreg.teleconnect.player.MEDIA_TITLE"
     }
 }
 
