@@ -116,10 +116,15 @@ service cloud.firestore {
 )
         && request.resource.data.keys().hasOnly(['uid', 'username', 'usernameLower', 'status', 'createdAt', 'updatedAt']);
       allow read: if (signedIn() && requestId == request.auth.uid) || canApproveStaff();
-      allow update: if canApproveStaff()
-        && resource.data.status == 'pending'
-        && request.resource.data.status in ['approved', 'rejected']
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role', 'approvedBy', 'decidedAt']);
+      allow update: if (signedIn()
+          && requestId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'usernameLower', 'updatedAt']))
+        || (canApproveStaff()
+          && resource.data.status == 'pending'
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role', 'approvedBy', 'decidedAt']));
       allow delete: if owner();
     }
 
