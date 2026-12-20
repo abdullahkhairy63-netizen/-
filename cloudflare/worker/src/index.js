@@ -166,6 +166,7 @@ async function handle(request, env) {
   }
 
   if (method === "POST" && path === "/v1/staff-requests") {
+    if (!await rateLimit(request, env)) return response(request, env, { error: "too_many_attempts" }, 429);
     let body;
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     if (!validUsername(body.username) || !validPassword(body.password)) {
