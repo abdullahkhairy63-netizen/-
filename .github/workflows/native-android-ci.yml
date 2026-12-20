@@ -2,7 +2,7 @@ name: TeleConnect Native Android CI
 
 on:
   push:
-    branches: ["feature/teleconnect-rebuild"]
+    branches: ["feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild"]
     paths:
       - "native/**"
       - ".github/workflows/native-android-ci.yml"
