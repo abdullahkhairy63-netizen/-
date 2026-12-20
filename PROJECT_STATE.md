@@ -43,6 +43,7 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [x] Honest empty states prevent placeholder/demo catalog data from appearing as real content.
 - [x] Local favorites and bounded watch history/progress persistence implemented with unit tests.
 - [x] Staff role/capability model added with identity matching and least-privilege tests; UI hints only, not a security boundary.
+- [x] Legacy episode resolver supports an optional explicitly admin-approved Telegram fallback and rejects non-Telegram fallback destinations; tests cover both paths.
 - [x] CI analyzer configured so informational notices do not fail the run; warnings/errors remain fatal.
 
 ## Verification status
