@@ -59,5 +59,9 @@ dependencies {
     // VideoLAN's official Android VLC engine. Keep this isolated behind our player controller.
     implementation("org.videolan.android:libvlc-all:3.7.8")
 
+    // TeleDrive-derived Telegram storage engine. TDLib session stays on-device.
+    implementation("com.github.tdlibx:td:1.8.56")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
