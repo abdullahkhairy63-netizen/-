@@ -144,30 +144,77 @@ async function handle(request, env) {
     return handleCatalogRoute(request, env, null);
   }
 
+  if (method === "GET" && path === "/v1/setup/status") {
+    const owner = await env.DB.prepare("SELECT staff_id FROM platform_owner WHERE singleton = 1 LIMIT 1").first();
+    const legacyOwner = owner ? null : await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
+    return response(request, env, {
+      owner_initialized: Boolean(owner || legacyOwner),
+      owner_setup_available: !owner && !legacyOwner && Boolean(env.BOOTSTRAP_TOKEN && env.TELEGRAM_BOT_TOKEN)
+    });
+  }
+
   if (method === "POST" && path === "/v1/setup/owner") {
     if (!await rateLimit(request, env)) return response(request, env, { error: "too_many_attempts" }, 429);
-    if (!env.BOOTSTRAP_TOKEN) return response(request, env, { error: "bootstrap_disabled" }, 404);
+    if (!env.BOOTSTRAP_TOKEN || !env.TELEGRAM_BOT_TOKEN) return response(request, env, { error: "bootstrap_disabled" }, 404);
     const supplied = request.headers.get("x-bootstrap-token") || "";
     const a = await sha256(supplied), b = await sha256(env.BOOTSTRAP_TOKEN);
     if (!equalBytes(a, b)) return response(request, env, { error: "unauthorized" }, 401);
     let body;
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
-    if (!validUsername(body.username) || !validPassword(body.password)) {
-      return response(request, env, { error: "username_or_password_invalid", password_min_length: 12 }, 400);
+    if (!validUsername(body.username) || !validPassword(body.password) ||
+        !/^\\d{5,16}$/.test(String(body.telegram_user_id || "")) ||
+        !/^-100\\d{5,16}$/.test(String(body.storage_chat_id || ""))) {
+      return response(request, env, { error: "owner_setup_fields_invalid", password_min_length: 12 }, 400);
     }
-    const existing = await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
-    if (existing) return response(request, env, { error: "owner_already_initialized" }, 409);
+    const existing = await env.DB.prepare("SELECT staff_id FROM platform_owner WHERE singleton = 1 LIMIT 1").first();
+    const legacyOwner = await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
+    if (existing || legacyOwner) return response(request, env, { error: "owner_already_initialized" }, 409);
+
+    // The Bot API verifies the Telegram account is the actual creator of this channel.
+    // Client-supplied Telegram IDs alone are never trusted.
+    let chat, creator, bot, botInfo;
+    try {
+      const callBot = async (method, payload) => {
+        const result = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
+        });
+        const data = await result.json().catch(() => null);
+        if (!result.ok || data?.ok !== true) throw new Error("TELEGRAM_API_ERROR");
+        return data.result;
+      };
+      [chat, creator, botInfo] = await Promise.all([
+        callBot("getChat", { chat_id: body.storage_chat_id }),
+        callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: body.telegram_user_id }),
+        callBot("getMe", {})
+      ]);
+      bot = await callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: botInfo.id });
+    } catch {
+      return response(request, env, { error: "telegram_channel_verification_failed" }, 422);
+    }
+    if (chat?.type !== "channel" || creator?.status !== "creator" ||
+        !["administrator", "creator"].includes(bot?.status)) {
+      return response(request, env, { error: "telegram_channel_ownership_not_verified" }, 403);
+    }
+
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const hash = await passwordHash(body.password, salt);
     const id = crypto.randomUUID();
+    const now = new Date().toISOString();
     try {
-      await env.DB.prepare(
-        "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?)"
-      ).bind(id, body.username, body.username.toLowerCase(), b64url(hash), b64url(salt), new Date().toISOString()).run();
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?)"
+        ).bind(id, body.username, body.username.toLowerCase(), b64url(hash), b64url(salt), now),
+        env.DB.prepare(
+          "INSERT INTO platform_owner (singleton, staff_id, telegram_user_id, storage_chat_id, created_at) VALUES (1, ?, ?, ?, ?)"
+        ).bind(id, String(body.telegram_user_id), String(body.storage_chat_id), now)
+      ]);
     } catch {
-      return response(request, env, { error: "username_unavailable" }, 409);
+      return response(request, env, { error: "owner_already_initialized_or_username_unavailable" }, 409);
     }
-    await writeAudit(env, id, "staff.owner.initialized", "staff", id);
+    await writeAudit(env, id, "staff.owner.initialized", "staff", id, {
+      telegram_user_id: String(body.telegram_user_id), storage_chat_id: String(body.storage_chat_id)
+    });
     return response(request, env, { ok: true, message: "owner_initialized" }, 201);
   }
 
