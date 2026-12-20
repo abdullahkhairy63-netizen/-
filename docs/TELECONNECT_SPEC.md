@@ -18,10 +18,10 @@ The former Little Detective website-linked app is retired as a product direction
 ## VLC-class in-app media player
 - Player is a first-class TeleConnect component with its own interface and engine abstraction, not an external-player shortcut.
 - Target broad VLC-class compatibility across containers, video/audio codecs, subtitles and network sources. "All formats" is a compatibility goal, not a promise that every codec works on every Android device.
-- Evaluate LibVLC against AndroidX Media3/ExoPlayer with optional FFmpeg decoder support. Choose a single engine or hybrid fallback only after measuring APK size, ABI coverage, codec support, license obligations and low-memory performance.
+- LibVLC Android 3.7.8 is now the primary compatibility-engine spike because VLC-class broad format support is a core requirement. It is wrapped behind `LibVlcPlaybackController`. Media3/ExoPlayer remains optional for adaptive streaming or Android media-session needs; do not bundle both engines in release until APK size, ABI coverage, licensing and low-memory performance are measured.
 - Required capabilities include local files, app downloads, supported HTTPS streams, HLS/DASH, multiple audio tracks, SRT/ASS/SSA and embedded subtitles where supported, subtitle delay/style, speed control, gestures, lock controls, PiP, fullscreen, seeking, resume and offline playback.
 - Exact device/codec pass-fail evidence is required before claiming compatibility. Test low-end hardware including Infinix Smart 8 when available.
-- See [player engine decision and acceptance matrix](PLAYER_ENGINE_DECISION.md).
+- Initial embedded player screen and basic controls are in `native/app/src/main/java/com/dictatoreg/teleconnect/player/`. See [player engine decision and acceptance matrix](PLAYER_ENGINE_DECISION.md).
 
 ## Channel workflow
 1. Staff choose a title, content type, season/episode or chapter identifier and optionally expected qualities in the app.
