@@ -168,7 +168,7 @@ async function handle(request, env) {
     return env.STREAM_RELAY.get(id).fetch(new Request("https://relay/owner", request));
   }
 
-  const publicStreamMatch = path.match(/^\\/v1\\/media\\/([a-f0-9-]{36})\\/stream$/i);
+  const publicStreamMatch = path.match(/^\/v1\/media\/([a-f0-9-]{36})\/stream$/i);
   if ((method === "GET" || method === "HEAD") && publicStreamMatch) {
     if (!env.STREAM_RELAY) return response(request, env, { error: "stream_relay_not_configured" }, 503);
     const assetId = publicStreamMatch[1];
