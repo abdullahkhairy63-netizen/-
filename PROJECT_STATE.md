@@ -348,3 +348,5 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - Build verification is pending for the latest commit. No live Worker/D1 migration, bot bootstrap, Telegram viewer login, media playback, notifications delivery, or device install has been claimed or tested yet.
 
 - Follow-up: modeled OVA/ONA as a separate collection so it does not get mixed into the Specials section; both collections are now represented independently in the viewer catalog.
+
+- Playback detail lookup now treats movie, special, OVA and ONA catalog records as standalone media when requesting approved quality variants; episode/chapter records retain entry-based lookup.
