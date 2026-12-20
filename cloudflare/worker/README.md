@@ -33,6 +33,7 @@ Migrations are forward-only. Never rewrite migrations that may already have been
 - `GET /v1/admin/upload-requests/:id` — inspect files received for a request.
 - `POST /v1/admin/upload-requests/:id/notify` — retry a channel notification when a bot is configured.
 - `POST /v1/admin/media/:id/quality` — correct an automatically detected quality label.
+- `POST /v1/admin/media/:id/replace` — replace a published variant with a pending upload of the same item/episode and quality, with an audit event.
 - `POST /v1/admin/upload-requests/:id/confirm` — publish only after pending media rows exist.
 - `POST /v1/admin/upload-requests/:id/cancel` — cancel a pending request.
 
