@@ -189,3 +189,11 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [ ] Configure Worker secrets `BOOTSTRAP_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SESSION_SECRET`, plus the bot webhook URL/approver settings. Never put these secrets in the APK or chat.
 - [ ] Apply D1 migration `0009_platform_owner_bootstrap.sql` only after explicit deployment approval.
 - [ ] No Worker deployment, remote D1 migration, main merge, release signing or APK publication has occurred.
+
+
+### Latest validation update
+
+- [x] Worker CI passed after the owner bootstrap, approval-only episode catalog, and single-manager restriction changes (runs 50630611104, 50630644918, 50630648197).
+- [x] Added a unique D1 index limiting the platform to one administrator/manager; the owner receives a clear conflict if trying to approve a second manager.
+- [x] Viewer Telegram login now fetches the stored private invite link from the Worker and attempts automatic channel joining after login.
+- [ ] Android CI for the latest owner setup/channel creation/automatic join changes is still pending; no APK is ready to share from these commits.
