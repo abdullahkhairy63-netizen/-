@@ -150,6 +150,7 @@ private fun ConanApp(resumeCounter: Int) {
         favorites = updated
         userPreferences.edit().putStringSet("favorites", updated).apply()
     }
+    val historyIds = remember(resumeCounter) { userPreferences.getStringSet("watch_history", emptySet())?.toSet() ?: emptySet() }
     var selected by remember { mutableStateOf<ConanCatalogItem?>(null) }
     var selectedQualities by remember { mutableStateOf(emptyList<com.dictatoreg.teleconnect.catalog.EpisodeQuality>()) }
     var qualityMessage by remember { mutableStateOf<String?>(null) }
@@ -281,6 +282,7 @@ private fun ConanApp(resumeCounter: Int) {
                 tab == "home" -> HomeScreen(catalog, loadError, { section = it })
                 tab == "search" -> SearchScreen(catalog, query, { query = it }, { selected = it })
                 tab == "favorites" -> FavoritesScreen(catalog, favorites, { id -> toggleFavorite(id) }, { selected = it })
+                tab == "history" -> HistoryScreen(catalog, historyIds) { selected = it }
                 else -> SettingsScreen(
                     onTelegramLogin = { context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java)) },
                     onStaffAccess = { context.startActivity(Intent(context, StaffManagementActivity::class.java)) }
@@ -570,6 +572,21 @@ private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (St
     }
 }
 
+
+@Composable
+private fun HistoryScreen(catalog: ConanCatalogData?, ids: Set<String>, onOpen: (ConanCatalogItem) -> Unit) {
+    val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.manga + it.trivia + it.news + it.posts }.orEmpty()
+    val watched = all.filter { it.id in ids }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Text("سجل المشاهدة", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp))
+        Text("المحتوى الذي بدأت تشغيله على هذا الجهاز", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+        if (watched.isEmpty()) EmptyMessage("الحلقات والأفلام التي تشاهدها ستظهر هنا.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(watched, key = { it.id }) { CatalogRow(it, false, {}) { onOpen(it) } }
+        }
+    }
+}
+
 @Composable
 private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onToggleFavorite: (String) -> Unit, onOpen: (ConanCatalogItem) -> Unit) {
     val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news }.orEmpty()
@@ -660,7 +677,7 @@ private fun EmptyMessage(message: String) {
 private fun BottomNavigation(current: String, onSelect: (String) -> Unit) {
     Surface(color = Panel, shadowElevation = 14.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-            listOf(Triple("home", "⌂", "الرئيسية"), Triple("favorites", "♡", "المفضلة"), Triple("search", "⌕", "بحث"), Triple("settings", "⚙", "حسابي")).forEach { item ->
+            listOf(Triple("home", "⌂", "الرئيسية"), Triple("history", "◷", "المشاهدة"), Triple("favorites", "♡", "المفضلة"), Triple("search", "⌕", "بحث"), Triple("settings", "⚙", "حسابي")).forEach { item ->
                 val key = item.first
                 val glyph = item.second
                 val label = item.third
