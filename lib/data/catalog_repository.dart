@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/catalog_models.dart';
+import '../models/episode.dart';
 import 'catalog_page.dart';
 
 abstract interface class CatalogRepository {
