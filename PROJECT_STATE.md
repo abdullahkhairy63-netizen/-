@@ -41,3 +41,11 @@ This section supersedes the old Little Detective product scope and legacy episod
 - [ ] Implement the native TDLib owner session and prove channel media indexing/streaming against the bot-upload path.
 - [ ] Build the staff app UI and connect it to the Worker API.
 - No bot has been created or configured, no Worker/D1 remote deployment has occurred, and `main` remains untouched.
+
+
+### Native build result and packaging adjustment (2026-12-20)
+- [x] First native debug APK build succeeded on GitHub Actions run `50584471187` (commit `75bc56561b51136ae0468de0397d7e3426709ab8`). The uploaded universal artifact archive was 106.6 MB, confirming the need to avoid shipping all VLC native ABIs in one APK.
+- [x] Added ABI-specific APK splits for `arm64-v8a` and `armeabi-v7a`; the next native CI run validates the split outputs.
+- [ ] Inspect the individual APK sizes and confirm the arm64 package is the correct choice for the user's device before sharing a test APK.
+- [ ] Add audio/subtitle track menus, playback speed, PiP, lock/gesture controls and persisted resume.
+- The successful build proves the Kotlin/Compose shell and initial LibVLC player compile; it does not yet prove playback of every codec or Telegram storage streaming.
