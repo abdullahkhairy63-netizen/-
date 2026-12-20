@@ -1,41 +1,57 @@
-# PROJECT_STATE — المتحري الصغير
+# PROJECT_STATE — المتحري الصغير | The Little Detective
 
 ## Identity
-- Arabic name: المتحري الصغير
-- English name: The Little Detective
-- Platform: Android (Flutter)
-- Repository: https://github.com/abdullahkhairy63-netizen/-
-- Visual direction: dark cinematic mystery; supplied Conan-inspired reference image is the app-icon direction.
+- Arabic: المتحري الصغير
+- English: The Little Detective
+- Android-first Flutter app.
+- Target repo: https://github.com/abdullahkhairy63-netizen/-
+- Reference (read-only): https://github.com/wacs25732-hub/little--detective--mothari
+- User-supplied rainy Conan image is the selected app-icon artwork; binary asset still needs to be added and launcher-size checked.
 
-## Accepted scope
-- Full catalog: home, episodes/seasons, movies, OVA, specials, characters, news, manga, quizzes, search, favorites, watch history, settings, notifications.
-- Legacy episodes (default cutoff 1122): admin-managed Telegram deep links and quality choices. The cutoff is configurable; never hardcode it in app behavior. Never invent opaque Telegram start tokens.
-- Episode 1123 onward: admin-managed external/direct video sources and qualities; in-app playback where the source supports streaming and HTTP Range.
-- Admin CMS: catalog/media/link/news/comment management and configurable legacy cutoff.
-- Dynamic content updates must not require an APK update.
-- App releases are separate from catalog/content updates.
-- Admin authentication must not collect Telegram passwords or login codes.
-- No paid storage service or Cloudflare R2 dependency.
-
-## Engineering rules
+## Engineering contract
 SPEC → PLAN → BUILD → TEST → REVIEW → SHIP.
-- Keep existing agreed features; no unapproved scope cuts.
-- Optimize for low-memory Android devices.
-- Lazy-load images and paginate catalogs (20 items + Load More).
-- Avoid N+1 queries and SELECT *.
-- Do not claim tests/builds passed until CI or a local build confirms them.
-- Do not create new signing keys. Signed release delivery will use owner-provided signing configuration when available.
+See docs/DICTATOR_ENGINEERING.md. No unapproved paid services, no R2, no VPS requirement, no feature cuts, no invented media URLs/tokens, no secrets in source, no success claims without evidence.
 
-## Current status
-- [x] Repository access verified (push permission).
-- [x] Initial README committed.
-- [ ] Flutter application foundation.
-- [ ] Catalog/data layer and admin backend integration.
-- [ ] Telegram deep-link routing and configurable cutoff.
-- [ ] Video player and source validation.
-- [ ] Admin CMS and secure authentication.
-- [ ] Notifications, favorites, history, search, and remaining catalog sections.
-- [ ] CI build, tests, review, and release verification.
+## Approved product scope
+All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons, movies, OVA, Specials, characters, news, manga, quizzes, search, favorites, watch history/progress, bookmarks/notes, ratings, settings, notifications, user profile, admin CMS, content/image/news/trivia management, staff RBAC, dynamic updates.
 
-## Important integration notes
-The reference website is a source of product requirements, not a replacement for the native Android app. Backend credentials/configuration and actual media URLs must be supplied by the project owner/admin; do not fabricate them.
+### Episode routing
+- Bootstrap cutoff: 1122, only a temporary default.
+- Trusted remote/admin config must supply the actual cutoff and optional fallback.
+- At/below cutoff: exact admin-managed Telegram deep links, per-quality; opaque start tokens are never guessed.
+- Above cutoff: admin-managed sources and quality choices; in-app playback only for compatible streaming/HTTP Range/HLS sources.
+- Missing links produce an explicit unavailable state.
+
+### Admin and security
+- Do not collect Telegram passwords, Telegram login codes, or 2FA passwords.
+- Use verified identity + server-side RBAC/allowlist.
+- Default-deny security rules, owner isolation, staff-only notes, strict payload validation.
+- Reference owner credentials/email are not automatically this app's owner.
+
+## Repository work completed
+- [x] Verified target repository exists and integration has push permission.
+- [x] README and Flutter scaffold created.
+- [x] PROJECT_STATE, Android CI workflow, ignore file and widget test created.
+- [x] Episode/MediaLink model and configurable-cutoff route resolver created.
+- [x] Route tests created for cutoff, missing token, and newer source routing.
+- [x] Reference parity, Dictator engineering standards, and implementation plan documented.
+- [x] Typed catalog models and page container created.
+- [x] Firestore repository uses page size 20 for shows, episodes, and news.
+- [x] App identity/about/bootstrap constants recorded.
+- [x] Firebase, auth, secure storage, local notifications, cache, playback, and local DB dependencies added.
+
+## Verification status
+- GitHub Actions is enabled and has started Android CI runs.
+- An early run failed at dependency installation before the expanded dependency manifest was committed; analysis/tests/build were skipped on that run.
+- Newer runs were queued after subsequent commits; their final status must be checked before claiming a successful build.
+- No verified APK artifact yet.
+- No Firebase project config has been connected yet; do not fabricate `google-services.json`, API keys, project IDs, or security rules.
+- Supplied icon image is not yet committed as an asset.
+
+## Current next steps
+1. Check latest Android CI run and fix any dependency/analyzer/build failures.
+2. Add a reproducible Firebase initialization path once the app's actual Firebase project configuration is available.
+3. Implement remote admin settings (cutoff/fallback) and secure staff access.
+4. Complete native sections, player, admin CMS, and reference parity.
+5. Add supplied icon image and verify launcher rendering.
+6. Run full regression and release gates before producing APK.
