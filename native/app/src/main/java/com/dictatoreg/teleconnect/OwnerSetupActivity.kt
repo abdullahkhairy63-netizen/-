@@ -56,7 +56,8 @@ private class OwnerSetupApi {
                         "owner_already_initialized" -> "تم تأسيس المنصة بالفعل. لا يمكن إنشاء مالك آخر."
                         "bootstrap_disabled" -> "إعدادات Cloudflare ناقصة: تأكد من BOOTSTRAP_TOKEN وTELEGRAM_BOT_TOKEN وTELEGRAM_WEBHOOK_URL وTELEGRAM_WEBHOOK_SECRET."
                         "unauthorized" -> "رمز التأسيس غير صحيح."
-                        "telegram_channel_verification_failed" -> "البوت لم يستطع التحقق من القناة. تأكد أنه مشرف فيها."
+                        "telegram_channel_verification_failed" -> "تعذر الوصول إلى بيانات القناة من تيليجرام. تأكد أن القناة موجودة وأن البوت مضاف، ثم أعد التحقق."
+                        "owner_already_initialized_or_username_unavailable" -> "تم تسجيل المالك بالفعل أو اسم المستخدم مستخدم. حدّث حالة التأسيس قبل إعادة المحاولة."
                         "telegram_webhook_registration_failed" -> "القناة اتجهزت لكن تسجيل Webhook البوت فشل. راجع TELEGRAM_WEBHOOK_URL وTELEGRAM_WEBHOOK_SECRET في Cloudflare ثم أعد المحاولة."
                         "telegram_channel_ownership_not_verified" -> "الحساب ليس مالك القناة أو البوت ليس مشرفًا فيها."
                         "owner_setup_fields_invalid" -> "راجع اسم المستخدم وكلمة المرور وبيانات القناة."
@@ -86,7 +87,8 @@ private fun OwnerSetupScreen(
     var ownerSetupAvailable by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var channel by remember { mutableStateOf<TelegramUserSession.StorageChannel?>(null) }
+    // Encrypted pending channel metadata survives closing/reopening this screen and app updates.
+    var channel by remember { mutableStateOf(session.loadPendingStorageChannel()) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -130,6 +132,8 @@ private fun OwnerSetupScreen(
                 )
                 password = ""
                 bootstrapToken = ""
+                session.clearPendingStorageChannel()
+                channel = null
                 ownerSetupAvailable = false
                 message = "تم تأسيس المالك والقناة الخاصة بنجاح. سجّل الدخول من شاشة الإدارة."
             } catch (e: Exception) {
@@ -150,7 +154,15 @@ private fun OwnerSetupScreen(
             false -> Text("المنصة لها مالك بالفعل. تسجيل مالك إضافي غير متاح.")
             null -> Text("جارٍ التحقق من حالة المنصة…")
             true -> {
-                Text("العملية دي لأول مرة فقط. هنستخدم حساب Telegram الحالي لإنشاء قناة خاصة وإضافة البوت كمشرف.")
+                Text(
+                    if (channel == null)
+                        "العملية دي لأول مرة فقط. هنستخدم حساب Telegram الحالي لإنشاء قناة خاصة وحفظها قبل التحقق."
+                    else
+                        "تم حفظ قناة التأسيس على الجهاز. لن ننشئ قناة أخرى؛ أضف البوت مشرفًا في القناة المحفوظة ثم اضغط إعادة التحقق."
+                )
+                if (channel != null) {
+                    Text("قناة التأسيس المحفوظة: " + channel!!.chatId, style = MaterialTheme.typography.bodySmall)
+                }
                 Text(
                     if (status.state == TelegramUserSession.AuthState.READY)
                         "حساب Telegram متصل وجاهز."
@@ -171,7 +183,15 @@ private fun OwnerSetupScreen(
                     onClick = { createOwner() },
                     enabled = !busy && status.state == TelegramUserSession.AuthState.READY,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (busy) "جارٍ إنشاء القناة وتأكيد الملكية…" else "إنشاء القناة وتأسيس المالك") }
+                ) {
+                    Text(
+                        when {
+                            busy -> if (channel == null) "جارٍ إنشاء القناة وحفظها…" else "جارٍ إعادة التحقق وتأسيس المالك…"
+                            channel != null -> "إعادة التحقق وإكمال تأسيس المالك"
+                            else -> "إنشاء القناة وتأسيس المالك"
+                        }
+                    )
+                }
             }
         }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)

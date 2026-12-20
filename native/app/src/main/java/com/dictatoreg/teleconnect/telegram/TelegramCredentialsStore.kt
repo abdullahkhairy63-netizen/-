@@ -34,6 +34,27 @@ class TelegramCredentialsStore(context: Context) {
         return generated
     }
 
+    /** Pending channel metadata is encrypted with the Android Keystore AES-GCM key. */
+    fun savePendingStorageChannel(channel: TelegramUserSession.StorageChannel) {
+        val payload = listOf(
+            channel.chatId.toString(),
+            channel.telegramUserId.toString(),
+            channel.inviteLink
+        ).joinToString("\n").toByteArray(Charsets.UTF_8)
+        preferences.edit().putString("pending_owner_storage_channel", encrypt(payload)).apply()
+    }
+
+    fun loadPendingStorageChannel(): TelegramUserSession.StorageChannel? = runCatching {
+        val encoded = preferences.getString("pending_owner_storage_channel", null) ?: return null
+        val parts = decrypt(encoded).toString(Charsets.UTF_8).split("\n", limit = 3)
+        require(parts.size == 3 && parts[2].startsWith("https://t.me/"))
+        TelegramUserSession.StorageChannel(parts[0].toLong(), parts[1].toLong(), parts[2])
+    }.getOrNull()
+
+    fun clearPendingStorageChannel() {
+        preferences.edit().remove("pending_owner_storage_channel").apply()
+    }
+
     fun clearCredentials() { preferences.edit().remove("credentials").apply() }
 
     fun clearDatabaseKey() { preferences.edit().remove("database_key").apply() }
