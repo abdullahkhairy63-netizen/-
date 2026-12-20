@@ -268,3 +268,16 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [ ] Validate Worker CI and Android CI for the latest link/dashboard changes.
 - [ ] Verify live owner dashboard links, automatic viewer join, and bot channel-admin status after Cloudflare configuration and deployment.
 - [ ] Note: automatic join still requires the app to receive the invite internally; hiding it from the UI does not make it inaccessible to a technically inspecting device. Per-viewer invite generation/revocation remains a future security hardening step.
+
+
+## First-launch setup and role routing — 2026-12-20
+
+- [x] Confirmed the previous debug APK was built from the native Android branch and that its home screen explicitly used Dictator personal branding. This visual issue is acknowledged and the full visual redesign is deferred to a later update as requested.
+- [x] Added a first-launch backend status check to the native app. Before owner bootstrap, the app routes to the one-time owner setup screen; it does not expose viewer or staff entry first.
+- [x] After owner initialization, the app presents two entry paths: ordinary viewing or staff/manager login and access request.
+- [x] Removed the owner-bootstrap shortcut from ordinary Settings; owner bootstrap is only offered by the first-run gate.
+- [x] Added local cache of successful owner initialization so an already initialized app can still open while temporarily offline.
+- [x] Added Arabic one-time setup runbook at `docs/ONE_TIME_PLATFORM_SETUP_AR.md`, covering GitHub secrets/variables, Cloudflare D1/Worker, deploy, owner channel bootstrap, webhook registration, bot test and viewer playback test.
+- [ ] Latest Android CI for first-launch routing: run 50646963291; queued/in progress at time of update. Do not claim build success until completed.
+- [ ] Cloudflare D1, Worker secrets, API base URL, Telegram API ID/hash, bot webhook and owner channel remain unconfigured. No deployment or remote migration has been performed.
+- [ ] After CI passes, configure the required GitHub and Cloudflare values, deploy via the manual workflow only after reviewing the D1 ID, rebuild APK with the final Worker URL, then run the owner/viewer end-to-end test.
