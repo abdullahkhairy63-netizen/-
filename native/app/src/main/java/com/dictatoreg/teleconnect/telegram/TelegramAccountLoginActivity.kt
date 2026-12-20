@@ -75,7 +75,7 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                             Button(onClick = { runCatching { session.submitCode(code.trim()) }.onFailure { message = it.message ?: "خطأ" } }, modifier = Modifier.fillMaxWidth()) { Text("تأكيد الكود") }
                         }
                         if (status.state == TelegramUserSession.AuthState.WAITING_FOR_PASSWORD) {
-                            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة مرور التحقق بخطوتين"), visualTransformation = PasswordVisualTransformation() })
+                            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة مرور التحقق بخطوتين") }, visualTransformation = PasswordVisualTransformation())
                             Button(onClick = { runCatching { session.submitPassword(password) }.onFailure { message = it.message ?: "خطأ" } }, modifier = Modifier.fillMaxWidth()) { Text("تأكيد كلمة المرور") }
                         }
                         if (status.state == TelegramUserSession.AuthState.READY) {
