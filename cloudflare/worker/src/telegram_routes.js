@@ -115,9 +115,14 @@ async function processApprovalCallback(update, env) {
       ).bind(requestId).first();
       if ((assets?.count || 0) > 0) {
         const now = new Date().toISOString();
-        await env.DB.prepare(
+        const inserted = await env.DB.prepare(
           "INSERT OR IGNORE INTO telegram_upload_approvals (upload_request_id, telegram_user_id, telegram_username, telegram_message_id, approved_at, telegram_update_id) VALUES (?, ?, ?, ?, ?, ?)"
         ).bind(requestId, senderId, query.from.username || null, messageId, now, update.update_id).run();
+        if ((inserted.meta?.changes ?? 0) > 0) {
+          await env.DB.prepare(
+            "INSERT INTO audit_events (id, actor_staff_id, action, entity_type, entity_id, metadata_json, created_at) VALUES (?, NULL, 'telegram.upload_request.approved', 'upload_request', ?, ?, ?)"
+          ).bind(crypto.randomUUID(), requestId, JSON.stringify({ telegram_user_id: senderId, telegram_username: query.from.username || null }), now).run();
+        }
         const approval = await env.DB.prepare(
           "SELECT upload_request_id FROM telegram_upload_approvals WHERE upload_request_id = ? LIMIT 1"
         ).bind(requestId).first();
@@ -303,10 +308,13 @@ export async function handleTelegramRoute(request, env, user = null) {
   if (method === "GET" && path === "/v1/admin/telegram/approved-requests") {
     if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
     const result = await env.DB.prepare(
-      "SELECT r.id, r.catalog_item_id, r.catalog_entry_id, r.telegram_chat_id, r.telegram_request_message_id, " +
-      "r.created_at, a.telegram_user_id AS approved_by_telegram_id, a.telegram_username, a.approved_at " +
+      "SELECT r.id AS upload_request_id, r.catalog_item_id, r.catalog_entry_id, r.telegram_chat_id, " +
+      "r.telegram_request_message_id, r.created_at, a.telegram_user_id AS approved_by_telegram_id, " +
+      "a.telegram_username, a.approved_at, m.id AS media_asset_id, m.quality_label, m.telegram_message_id, " +
+      "m.file_name, m.mime_type, m.file_size_bytes " +
       "FROM upload_requests r JOIN telegram_upload_approvals a ON a.upload_request_id = r.id " +
-      "ORDER BY a.approved_at ASC LIMIT 50"
+      "JOIN media_assets m ON m.upload_request_id = r.id AND m.status = 'pending' " +
+      "ORDER BY a.approved_at ASC, m.quality_label ASC LIMIT 100"
     ).all();
     return corsJson(request, env, { items: result.results || [] });
   }
