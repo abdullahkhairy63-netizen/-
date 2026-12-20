@@ -65,7 +65,11 @@ function cursorDecode(value) {
     const decoded = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
     const splitAt = decoded.indexOf("~");
     if (splitAt <= 0) return null;
-    return { timestamp: decoded.slice(0, splitAt), id: decoded.slice(splitAt + 1) };
+    const timestamp = decoded.slice(0, splitAt);
+    const id = decoded.slice(splitAt + 1);
+    if (!Number.isFinite(Date.parse(timestamp)) || !id || id.length > 128 ||
+        /[\\u0000-\\u001f\\u007f]/.test(id)) return null;
+    return { timestamp, id };
   } catch {
     return null;
   }
