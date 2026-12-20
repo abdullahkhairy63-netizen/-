@@ -50,6 +50,9 @@ function envFor(user, overrides = {}) {
         if (sql.startsWith("UPDATE staff SET")) {
           return { bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) };
         }
+        if (sql.startsWith("INSERT INTO staff (") || sql.startsWith("UPDATE staff_requests SET")) {
+          return { sql, bind: () => ({ sql }) };
+        }
         if (sql.startsWith("SELECT id, role FROM staff")) {
           return { bind: () => ({ first: async () => ({ id: "staff-1", role: "editor" }) }) };
         }
