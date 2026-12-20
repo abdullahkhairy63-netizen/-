@@ -11,7 +11,7 @@ test("public news returns published posts with automatic 72-hour new badges", as
       prepare(statement) {
         sql = statement;
         return {
-          bind: (...args) {
+          bind: (...args) => {
             assert.equal(args.at(-1), 21);
             return { all: async () => ({ results: [
               { id: "news-new", slug: "new-story", title: "خبر جديد", synopsis: "تفاصيل", published_at: recent },
