@@ -359,7 +359,6 @@ export async function handleTelegramRoute(request, env, user = null) {
     await env.DB.prepare(
       "UPDATE media_assets SET ingestion_status = 'imported', ingested_at = ?, ingested_file_size_bytes = ?, ingested_sha256 = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND ingestion_status = 'queued'"
     ).bind(now, size, digest.toLowerCase(), now, assetId).run();
-    await corsJson(request, env, { id: assetId, ingestion_status: "imported", public_ready: false });
     return corsJson(request, env, { id: assetId, ingestion_status: "imported", public_ready: false });
   }
 
