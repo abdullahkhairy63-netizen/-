@@ -1,4 +1,5 @@
 import { handleCatalogRoute } from "./catalog_routes.js";
+import { handleTelegramRoute } from "./telegram_routes.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const ROLES = new Set(["administrator", "editor", "moderator", "viewer"]);
 const PBKDF2_ITERATIONS = 210000;
@@ -119,6 +120,7 @@ async function handle(request, env) {
   const method = request.method.toUpperCase();
 
   if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+  if (method === "POST" && path === "/v1/telegram/webhook") return handleTelegramRoute(request, env, null);
   if (method === "GET" && path === "/health") return response(request, env, { ok: true, service: "little-detective-api" });
 
   if (method === "GET" && (path === "/v1/catalog" || path.startsWith("/v1/catalog/"))) {
@@ -213,6 +215,9 @@ async function handle(request, env) {
 
   if (path.startsWith("/v1/admin/catalog") || path.startsWith("/v1/admin/upload-requests")) {
     return handleCatalogRoute(request, env, user);
+  }
+  if (path.startsWith("/v1/admin/telegram/")) {
+    return handleTelegramRoute(request, env, user);
   }
 
   if (method === "GET" && path === "/v1/auth/me") {
