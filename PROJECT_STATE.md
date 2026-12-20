@@ -93,3 +93,15 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 4. Add the app's own backend configuration and secure dynamic catalog/news once the owner provisions it.
 5. Complete playback, CMS, notifications, remaining reference parity, and image optimization.
 6. Add the supplied app icon and run full regression/release gates before producing the APK.
+
+## Live content delivery groundwork (2026-12-20)
+- [x] Added typed manga chapter catalog records with per-chapter route mode (bot or app), bot URL, reader page list, publication state, and ordering metadata.
+- [x] Added Firestore snapshot stream APIs for the latest 20 published episodes, news items, and manga chapters. New publications, edits, and removals in those first-page feeds are observable without an APK update.
+- [x] Added publication filters to paginated catalog reads so drafts are not exposed to users.
+- [x] Kept page size at 20; older records continue through cursor pagination rather than an unbounded listener.
+- [x] Adjusted widget tests to avoid waiting forever on intentionally repeating image placeholder animations and to scroll the search tile into view.
+- [ ] Connect these stream APIs to native screens and a local offline cache.
+- [ ] Configure the app-owned Firebase project, initialize Firebase at startup, and deploy reviewed security rules/indexes before enabling live access.
+- [ ] Implement admin CMS publishing, notification opt-in controls, and push delivery for selected announcements.
+- [ ] Verify end-to-end: publish a news item, episode, and manga chapter from the admin account and confirm they appear on a second device.
+- Note: these are repository-level foundations only. No Firebase credentials/configuration are present, so live syncing and push notifications are not active yet.
