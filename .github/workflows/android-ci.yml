@@ -47,14 +47,14 @@ jobs:
           if "com.google.gms.google-services" not in settings_text:
               if "plugins {" not in settings_text:
                   raise SystemExit("Gradle settings plugins block not found")
-              settings_text = settings_text.replace("plugins {", "plugins {\\n" + settings_plugin, 1)
+              settings_text = settings_text.replace("plugins {", "plugins {\n" + settings_plugin, 1)
               settings.write_text(settings_text)
 
           app_text = app.read_text()
           if "com.google.gms.google-services" not in app_text:
               if "plugins {" not in app_text:
                   raise SystemExit("App Gradle plugins block not found")
-              app_text = app_text.replace("plugins {", "plugins {\\n" + app_plugin, 1)
+              app_text = app_text.replace("plugins {", "plugins {\n" + app_plugin, 1)
               app.write_text(app_text)
 
           config = Path("android/app/google-services.json")
@@ -71,16 +71,16 @@ jobs:
               raise SystemExit("Generated Android app Gradle file not found")
           s = app.read_text()
           if app.suffix == ".kts":
-              s = s.replace("compileOptions {", "compileOptions {\\n        isCoreLibraryDesugaringEnabled = true", 1)
+              s = s.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
               dependency = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
           else:
-              s = s.replace("compileOptions {", "compileOptions {\\n        coreLibraryDesugaringEnabled true", 1)
+              s = s.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
               dependency = "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
           if "desugar_jdk_libs" not in s:
               if "dependencies {" in s:
-                  s = s.replace("dependencies {", "dependencies {\\n" + dependency, 1)
+                  s = s.replace("dependencies {", "dependencies {\n" + dependency, 1)
               else:
-                  s += "\\ndependencies {\\n" + dependency + "\\n}\\n"
+                  s += "\ndependencies {\n" + dependency + "\n}\n"
           app.write_text(s)
           PY
       - name: Install dependencies
