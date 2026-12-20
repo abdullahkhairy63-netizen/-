@@ -354,3 +354,5 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - Follow-up: ONA items now open the same in-app video detail and quality-selection path as episodes, movies, specials and OVA.
 
 - Catalog connection failures now set a visible load-error state instead of being silently presented as an ordinary empty library.
+
+- Added device-local watch history and periodic playback-position/duration/completion persistence; the new History tab lists items actually opened in the in-app player. This is local-only and does not yet sync across devices or implement server-side progress.
