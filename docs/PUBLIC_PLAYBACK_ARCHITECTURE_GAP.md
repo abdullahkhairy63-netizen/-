@@ -30,7 +30,7 @@ Status: direct-viewer playback path implemented in source; Android CI, real Tele
 - A private channel still requires each viewer's Telegram account to be a member. The login screen accepts an invite link and asks TDLib to join. No hidden access to private messages is claimed.
 - Telegram may impose per-account rate limits, flood waits, file availability restrictions or concurrent download constraints. Test with multiple independent viewer accounts; do not promise unlimited scale.
 - The local byte-range bridge is implemented but not yet proven against live TDLib on Android. Verify MP4/MKV, start/middle/end seeking, interrupted network, large files and multiple viewer devices.
-- The app must never fall back to the owner-origin relay. The old owner relay service is no longer registered in the Android manifest. Legacy Worker relay code is unused and should be retired after direct playback passes CI and device tests.
+- The app must never fall back to the owner-origin relay. The old owner relay service is no longer registered in the Android manifest. The owner relay classes, Worker endpoints, Durable Object binding and relay tests have been removed. The Worker does not proxy video bytes.
 - No production Worker deployment, remote D1 migration, bot token, owner session, paid service or billing change has been performed.
 
 ## Acceptance tests
