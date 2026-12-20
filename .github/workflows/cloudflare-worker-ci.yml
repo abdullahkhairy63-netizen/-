@@ -62,6 +62,9 @@ jobs:
           columns = {row[1] for row in db.execute("PRAGMA table_info(staff)")}
           if "shared_password" not in columns:
               raise SystemExit("Missing historical shared_password column")
+          owner_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_owner)")}
+          if "storage_invite_is_join_request" not in owner_columns:
+              raise SystemExit("Missing approval-gated storage invite marker")
           media_columns = {row[1] for row in db.execute("PRAGMA table_info(media_assets)")}
           required_media_columns = {"file_name", "mime_type", "source_kind"}
           if required_media_columns - media_columns:
