@@ -158,6 +158,16 @@ async function handle(request, env) {
   }
   if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
 
+  if (method === "POST" && path === "/v1/owner/stream-relay-ticket") {
+    const owner = await authenticate(request, env);
+    if (!owner || owner.role !== "owner") return response(request, env, { error: "owner_only" }, 403);
+    return response(request, env, {
+      token: await issueOwnerStreamToken(owner, env),
+      token_type: "Bearer",
+      expires_in: 30 * 24 * 60 * 60
+    });
+  }
+
   if (method === "GET" && path === "/v1/owner/stream-relay") {
     const owner = await authenticate(request, env);
     if (!owner || owner.role !== "owner") {
