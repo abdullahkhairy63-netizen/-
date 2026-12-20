@@ -188,6 +188,23 @@ async function processApprovalCallback(update, env) {
   return json({ ok: true, approved });
 }
 
+async function processStorageJoinRequest(update, env, storageId) {
+  const joinRequest = update.chat_join_request;
+  const chatId = String(joinRequest?.chat?.id || "");
+  const userId = Number(joinRequest?.from?.id);
+  if (chatId !== storageId || !Number.isSafeInteger(userId) || userId <= 0) {
+    await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
+      .bind(new Date().toISOString(), update.update_id).run();
+    return json({ ok: true, ignored: true });
+  }
+  // The owner explicitly chose automatic approval: accept only requests for the
+  // configured private storage channel, never requests for other chats.
+  await telegramApi(env, "approveChatJoinRequest", { chat_id: chatId, user_id: userId });
+  await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?")
+    .bind(new Date().toISOString(), update.update_id).run();
+  return json({ ok: true, approved: true });
+}
+
 async function webhook(request, env) {
   const storageId = await getStorageChatId(env);
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET || !storageId) {
@@ -210,7 +227,7 @@ async function webhook(request, env) {
 
   const insert = await env.DB.prepare(
     "INSERT OR IGNORE INTO telegram_updates (update_id, update_type, processing_status, received_at) VALUES (?, ?, 'received', ?)"
-  ).bind(update.update_id, update.callback_query ? "callback_query" : update.channel_post ? "channel_post" : update.edited_channel_post ? "edited_channel_post" : "other", new Date().toISOString()).run();
+  ).bind(update.update_id, update.chat_join_request ? "chat_join_request" : update.callback_query ? "callback_query" : update.channel_post ? "channel_post" : update.edited_channel_post ? "edited_channel_post" : "other", new Date().toISOString()).run();
   if ((insert.meta?.changes ?? 0) === 0) {
     const prior = await env.DB.prepare(
       "SELECT processing_status FROM telegram_updates WHERE update_id = ? LIMIT 1"
@@ -222,7 +239,7 @@ async function webhook(request, env) {
   }
 
   try {
-    if (update.callback_query) return await processApprovalCallback(update, env);
+    if (update.chat_join_request) return await processStorageJoinRequest(update, env, storageId);\n    if (update.callback_query) return await processApprovalCallback(update, env);
     const message = update.channel_post || update.edited_channel_post;
     if (!message || String(message.chat?.id) !== storageId) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
@@ -520,7 +537,7 @@ export async function handleTelegramRoute(request, env, user = null) {
         const result = await telegramApi(env, "setWebhook", {
           url: env.TELEGRAM_WEBHOOK_URL,
           secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-          allowed_updates: ["channel_post", "edited_channel_post", "callback_query"]
+          allowed_updates: ["channel_post", "edited_channel_post", "callback_query", "chat_join_request"]
         });
         return corsJson(request, env, { ok: result === true });
       } catch {
