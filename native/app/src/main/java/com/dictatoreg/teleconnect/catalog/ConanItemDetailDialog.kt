@@ -51,7 +51,7 @@ fun ConanItemDetailDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val video = item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video")
+    val video = item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "ona", "video")
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
