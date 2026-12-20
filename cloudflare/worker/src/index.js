@@ -181,7 +181,7 @@ async function handle(request, env) {
           body.storage_invite_link.startsWith("https://t.me/joinchat/") ||
           body.storage_invite_link.startsWith("https://telegram.me/+") ||
           body.storage_invite_link.startsWith("https://telegram.me/joinchat/")) ||
-        body.storage_invite_link.length > 256)
+        body.storage_invite_link.length > 256) {
       return response(request, env, { error: "owner_setup_fields_invalid", password_min_length: 12 }, 400);
     }
     const existing = await env.DB.prepare("SELECT staff_id FROM platform_owner WHERE singleton = 1 LIMIT 1").first();
