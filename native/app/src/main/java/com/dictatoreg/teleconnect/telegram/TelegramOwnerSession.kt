@@ -6,8 +6,11 @@ import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import com.dictatoreg.teleconnect.player.stream.BufferedMediaByteSource
+import com.dictatoreg.teleconnect.player.stream.MediaByteSource
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
@@ -96,6 +99,84 @@ class TelegramOwnerSession(context: Context) {
             },
             file.size
         )
+    }
+
+    /**
+     * Opens an approved Telegram media file as a bounded, random-access source.
+     * TDLib downloads only the requested window; it does not copy the whole video
+     * into the app's media folder before playback.
+     */
+    fun openApprovedMediaByteSource(media: RemoteMedia): MediaByteSource {
+        check(status.state == AuthState.READY) { "Owner Telegram session is not authorized" }
+        val delegate = object : MediaByteSource {
+            @Volatile private var closed = false
+            private var totalSize = -1L
+
+            override suspend fun size(): Long {
+                check(!closed) { "Telegram media source is closed" }
+                if (totalSize > 0L) return totalSize
+                val file = sendAwait<TdApi.File>(TdApi.GetFile(media.fileId))
+                totalSize = file.size.takeIf { it > 0L } ?: file.expectedSize
+                check(totalSize > 0L) { "Telegram did not report a valid media size" }
+                return totalSize
+            }
+
+            override suspend fun read(position: Long, count: Int): ByteArray {
+                check(!closed) { "Telegram media source is closed" }
+                require(position >= 0L && count >= 0)
+                if (count == 0) return ByteArray(0)
+                val length = size()
+                if (position >= length) return ByteArray(0)
+                val wanted = minOf(count.toLong(), length - position)
+                val end = position + wanted
+
+                suspend fun currentFile(): TdApi.File =
+                    sendAwait(TdApi.GetFile(media.fileId))
+
+                fun containsRequestedRange(file: TdApi.File): Boolean {
+                    val local = file.local ?: return false
+                    if (local.isDownloadingCompleted) return true
+                    val availableStart = local.downloadOffset
+                    val availableEnd = availableStart + local.downloadedPrefixSize
+                    return position >= availableStart && end <= availableEnd
+                }
+
+                var state = currentFile()
+                if (!containsRequestedRange(state)) {
+                    sendAwait<TdApi.File>(
+                        TdApi.DownloadFile(media.fileId, 32, position, wanted, false)
+                    )
+                    withTimeout(30_000L) {
+                        while (true) {
+                            check(!closed) { "Telegram media source was closed during read" }
+                            state = currentFile()
+                            if (containsRequestedRange(state)) break
+                            if (state.local?.isDownloadingCompleted == true) {
+                                error("Telegram completed the download without the requested byte range")
+                            }
+                            delay(250L)
+                        }
+                    }
+                }
+
+                check(!closed) { "Telegram media source was closed during read" }
+                val part = sendAwait<TdApi.FilePart>(
+                    TdApi.ReadFilePart(media.fileId, position, wanted)
+                )
+                check(part.data.isNotEmpty()) { "Telegram returned an empty media range" }
+                check(part.data.size.toLong() <= wanted) { "Telegram returned more bytes than requested" }
+                return part.data
+            }
+
+            override fun close() {
+                if (closed) return
+                closed = true
+                runCatching {
+                    client?.send(TdApi.CancelDownloadFile(media.fileId, false)) { }
+                }
+            }
+        }
+        return BufferedMediaByteSource(delegate)
     }
 
     /** Full local import path; resumable byte-range streaming is the next adapter layer. */
