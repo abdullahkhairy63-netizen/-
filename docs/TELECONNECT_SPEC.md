@@ -59,7 +59,7 @@ Supported content includes episodes/qualities, movies, specials, manga volumes/c
 - Do not ask the user to paste secrets or login codes into chat.
 - No R2, VPS, paid services, production Worker deployment, remote D1 migration, main merge or release without explicit approval.
 - Keep the owner-controlled storage account separate from viewer accounts.
-- Follow SPEC → PLAN → BUILD → TEST → REVIEW → SHIP and keep `PROJECT_STATE.md) current.
+- Follow SPEC → PLAN → BUILD → TEST → REVIEW → SHIP and keep `PROJECT_STATE.md` current.
 
 ## 7. Acceptance tests
 
