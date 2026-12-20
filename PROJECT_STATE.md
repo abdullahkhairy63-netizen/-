@@ -39,6 +39,11 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [x] Firestore repository uses page size 20 for shows, episodes, and news.
 - [x] App identity/about/bootstrap constants recorded.
 - [x] Firebase, auth, secure storage, local notifications, cache, playback, and local DB dependencies added.
+- [x] Home discovery tiles now open dedicated section states instead of being inert.
+- [x] Honest empty states prevent placeholder/demo catalog data from appearing as real content.
+- [x] Local favorites and bounded watch history/progress persistence implemented with unit tests.
+- [x] Staff role/capability model added with identity matching and least-privilege tests; UI hints only, not a security boundary.
+- [x] CI analyzer configured so informational notices do not fail the run; warnings/errors remain fatal.
 
 ## Verification status
 - GitHub Actions is enabled and has started Android CI runs.
