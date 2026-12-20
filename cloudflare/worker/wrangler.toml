@@ -1,3 +1,4 @@
+
 name = "teleconnect-api"
 main = "src/index.js"
 compatibility_date = "2026-12-20"
@@ -14,7 +15,15 @@ migrations_dir = "migrations"
 ALLOWED_ORIGINS = ""
 TELEGRAM_STORAGE_CHAT_ID = ""
 TELEGRAM_BOT_USERNAME = ""
-# Set BOOTSTRAP_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and SESSION_SECRET as Worker secrets.
-TELEGRAM_WEBHOOK_URL = ""
+
+# Telegram webhook endpoint
+TELEGRAM_WEBHOOK_URL = "https://teleconnect-api.bndf1562.workers.dev/v1/telegram/webhook"
+
 # Comma-separated numeric Telegram user IDs allowed to press the approval button.
 TELEGRAM_APPROVER_IDS = ""
+
+# Set these as Worker secrets:
+# BOOTSTRAP_TOKEN
+# TELEGRAM_BOT_TOKEN
+# TELEGRAM_WEBHOOK_SECRET
+# SESSION_SECRET
