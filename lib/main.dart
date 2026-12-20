@@ -846,10 +846,6 @@ class _CatalogSectionPage extends StatelessWidget {
     return (item[key] as num?)?.toInt() ?? 0;
   }
 
-  static List<String> _stringList(Map<String, dynamic> item, String key) {
-    return (item[key] as List<dynamic>? ?? const []).whereType<String>().toList(growable: false);
-  }
-
 
 
 
