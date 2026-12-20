@@ -62,7 +62,6 @@ class PlayerActivity : ComponentActivity() {
         val messageId = intent.getLongExtra(EXTRA_TELEGRAM_MESSAGE_ID, 0L)
         val rawUri = intent.getStringExtra(EXTRA_MEDIA_URI)
         val catalogItemId = intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty()
-        com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this, catalogItemId)
         if (chatId != 0L && messageId > 0L) {
             val session = TelegramSessionProvider.get(this)
             if (session.status.state != TelegramUserSession.AuthState.READY) {
@@ -75,6 +74,7 @@ class PlayerActivity : ComponentActivity() {
                     runCatching { TelegramLocalMediaServer(session, chatId, messageId) }
                 }
                 result.onSuccess { server ->
+                    com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this@PlayerActivity, catalogItemId)
                     telegramMediaServer = server
                     setContent {
                         MaterialTheme {
@@ -93,6 +93,7 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
         } else if (!rawUri.isNullOrBlank()) {
+            com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this, catalogItemId)
             setContent {
                 MaterialTheme {
                     Surface(
