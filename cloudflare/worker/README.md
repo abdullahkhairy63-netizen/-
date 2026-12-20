@@ -21,7 +21,7 @@ Migrations are forward-only. Never rewrite migrations that may already have been
 
 ### Public
 - `GET /health`
-- `GET /v1/catalog?type=series&cursor=...` — published catalog, 20 rows per page.
+- `GET /v1/catalog?type=series&q=naruto&cursor=...` — published catalog, prefix search and 20 rows per page.
 - `GET /v1/catalog/:slug` — published item, entries and ready media variants.
 
 ### Authenticated staff
