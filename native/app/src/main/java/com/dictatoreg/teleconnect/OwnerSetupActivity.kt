@@ -54,9 +54,10 @@ private class OwnerSetupApi {
                 if (!response.isSuccessful) {
                     val reason = when (data.optString("error")) {
                         "owner_already_initialized" -> "تم تأسيس المنصة بالفعل. لا يمكن إنشاء مالك آخر."
-                        "bootstrap_disabled" -> "تأسيس المالك غير مفعّل على الخادم."
+                        "bootstrap_disabled" -> "إعدادات Cloudflare ناقصة: تأكد من BOOTSTRAP_TOKEN وTELEGRAM_BOT_TOKEN وTELEGRAM_WEBHOOK_URL وTELEGRAM_WEBHOOK_SECRET."
                         "unauthorized" -> "رمز التأسيس غير صحيح."
                         "telegram_channel_verification_failed" -> "البوت لم يستطع التحقق من القناة. تأكد أنه مشرف فيها."
+                        "telegram_webhook_registration_failed" -> "القناة اتجهزت لكن تسجيل Webhook البوت فشل. راجع TELEGRAM_WEBHOOK_URL وTELEGRAM_WEBHOOK_SECRET في Cloudflare ثم أعد المحاولة."
                         "telegram_channel_ownership_not_verified" -> "الحساب ليس مالك القناة أو البوت ليس مشرفًا فيها."
                         "owner_setup_fields_invalid" -> "راجع اسم المستخدم وكلمة المرور وبيانات القناة."
                         "too_many_attempts" -> "محاولات كثيرة. انتظر قليلًا."
@@ -163,7 +164,7 @@ private fun OwnerSetupScreen(
 
                 OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("اسم دخول المالك") }, singleLine = true)
                 OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة مرور الإدارة — 12 حرفًا على الأقل") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                OutlinedTextField(botUsername, { botUsername = it.removePrefix("@") }, Modifier.fillMaxWidth(), label = { Text("اسم البوت بدون @") }, singleLine = true)
+                Text("البوت المكتشف تلقائيًا: @$botUsername", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(bootstrapToken, { bootstrapToken = it }, Modifier.fillMaxWidth(), label = { Text("رمز التأسيس من Cloudflare") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
 
                 Button(
