@@ -24,4 +24,4 @@ The Android implementation is internally named TeleConnect while the product ide
 ## Development workflow
 SPEC → PLAN → BUILD → TEST → REVIEW → SHIP.
 
-All work stays on `feature/teleconnect-rebuild` until reviewed. No credentials are committed. No production backend, bot, or Telegram owner session is configured until explicitly deployed and tested.
+All rebuild work stays on `feature/detective-conan-mega-rebuild` until reviewed. The reference website is design-only; it is not embedded in the Android app. No credentials are committed. No production backend, bot, or Telegram owner session is configured until explicitly deployed and tested.
