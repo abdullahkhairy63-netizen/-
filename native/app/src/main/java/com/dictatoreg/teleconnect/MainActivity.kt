@@ -503,7 +503,7 @@ private fun SectionScreen(
 private fun CatalogRow(item: ConanCatalogItem, favorite: Boolean, onFavorite: () -> Unit, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
         border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)
     ) {
@@ -511,11 +511,11 @@ private fun CatalogRow(item: ConanCatalogItem, favorite: Boolean, onFavorite: ()
             if (item.imageUrl.isNotBlank()) {
                 AsyncImage(
                     model = item.imageUrl, contentDescription = item.title,
-                    modifier = Modifier.size(width = 88.dp, height = 108.dp).clip(RoundedCornerShape(3.dp)),
+                    modifier = Modifier.size(width = 88.dp, height = 108.dp).clip(RoundedCornerShape(11.dp)),
                     contentScale = ContentScale.Crop
                 )
             } else {
-                Surface(Modifier.size(width = 88.dp, height = 108.dp), color = Raised, shape = RoundedCornerShape(3.dp)) {
+                Surface(Modifier.size(width = 88.dp, height = 108.dp), color = Raised, shape = RoundedCornerShape(11.dp)) {
                     Box(contentAlignment = Alignment.Center) { Text("DC", color = Blue, fontWeight = FontWeight.Black, fontSize = 22.sp) }
                 }
             }
@@ -532,9 +532,11 @@ private fun CatalogRow(item: ConanCatalogItem, favorite: Boolean, onFavorite: ()
 
 @Composable
 private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (String) -> Unit, onOpen: (ConanCatalogItem) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Text("البحث", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(vertical = 9.dp), label = { Text("حلقة أو فيلم أو شخصية أو مانجا") }, singleLine = true)
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Text("ابحث في عالم كونان", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp))
+        Text("حلقات، أفلام، شخصيات ومانجا", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(vertical = 14.dp), label = { Text("اكتب اسم الحلقة أو الشخصية") }, singleLine = true, shape = RoundedCornerShape(15.dp),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Blue, unfocusedBorderColor = Hairline, focusedTextColor = InkText, unfocusedTextColor = InkText, focusedLabelColor = Blue, unfocusedLabelColor = Muted, cursorColor = Blue))
         val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news }.orEmpty()
         val results = if (query.isBlank()) emptyList() else all.filter {
             it.title.contains(query, true) || it.description.contains(query, true)
@@ -551,9 +553,9 @@ private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (St
 private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onToggleFavorite: (String) -> Unit, onOpen: (ConanCatalogItem) -> Unit) {
     val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news }.orEmpty()
     val saved = all.filter { it.id in ids }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Text("المفضلة", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(10.dp))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Text("قائمتك المفضلة", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp))
+        Text("كل اللي حفظته هتلاقيه هنا", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
         if (saved.isEmpty()) EmptyMessage("العناصر التي تضيفها للمفضلة ستظهر هنا.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(saved, key = { it.id }) { CatalogRow(it, true, { onToggleFavorite(it.id) }) { onOpen(it) } }
@@ -563,30 +565,39 @@ private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onTogg
 
 @Composable
 private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ink).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("الإعدادات", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Text("حساب المشاهدة", color = InkText, fontWeight = FontWeight.Bold)
-                val telegramStatus = TelegramSessionProvider.get(LocalContext.current).status
-                Text(
-                    if (telegramStatus.state == TelegramUserSession.AuthState.READY) "حساب تيليجرام متصل على هذا الجهاز."
-                    else "سجّل الدخول بحسابك لتشغيل الحلقات مباشرة من قناة التخزين.",
-                    color = Muted,
-                    fontSize = 12.sp
-                )
-                Button(onClick = onTelegramLogin, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (telegramStatus.state == TelegramUserSession.AuthState.READY) "إدارة اتصال تيليجرام" else "تسجيل الدخول بتليجرام")
+    Column(Modifier.fillMaxSize().background(Ink).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Text("حسابك وإعداداتك", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text("إدارة الاتصال والوصول للمنصة", color = Muted, fontSize = 11.sp)
+        val telegramStatus = TelegramSessionProvider.get(LocalContext.current).status
+        Surface(Modifier.fillMaxWidth(), color = Panel, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(color = Blue.copy(alpha = .16f), shape = RoundedCornerShape(12.dp)) {
+                        Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Text("✈", color = Color(0xFF8BB4FF), fontSize = 20.sp) }
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("حساب تيليجرام", color = InkText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(if (telegramStatus.state == TelegramUserSession.AuthState.READY) "متصل على هذا الجهاز" else "مطلوب لتشغيل الحلقات من التخزين الخاص", color = Muted, fontSize = 11.sp)
+                    }
+                    Text(if (telegramStatus.state == TelegramUserSession.AuthState.READY) "متصل" else "غير متصل", color = if (telegramStatus.state == TelegramUserSession.AuthState.READY) Color(0xFF54C58A) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(onClick = onTelegramLogin, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(13.dp)) {
+                    Text(if (telegramStatus.state == TelegramUserSession.AuthState.READY) "إدارة اتصال تيليجرام" else "ربط حساب تيليجرام", fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("فريق الإدارة", color = InkText, fontWeight = FontWeight.Bold)
-                Text("دخول منفصل للمالك والمدير والمشرفين، مع طلب انضمام وموافقة وصلاحيات حسب الدور.", color = Muted, fontSize = 12.sp)
-                Button(onClick = onStaffAccess, modifier = Modifier.fillMaxWidth()) { Text("دخول الإدارة / طلب انضمام") }
+        Surface(Modifier.fillMaxWidth(), color = Panel, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("مساحة الإدارة", color = InkText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("دخول المالك والمدير والمشرفين وإدارة طلبات الانضمام حسب الصلاحيات.", color = Muted, fontSize = 12.sp, lineHeight = 19.sp)
+                OutlinedButton(onClick = onStaffAccess, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftText)) {
+                    Text("دخول الإدارة", fontWeight = FontWeight.Bold)
+                }
             }
         }
+        Spacer(Modifier.weight(1f))
+        Text("المتحري الصغير  •  إصدار تجريبي", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }
 
@@ -599,11 +610,30 @@ private fun EmptyMessage(message: String) {
 
 @Composable
 private fun BottomNavigation(current: String, onSelect: (String) -> Unit) {
-    Surface(color = Panel, shadowElevation = 8.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("home" to "الرئيسية", "favorites" to "المفضلة", "search" to "بحث", "settings" to "الإعدادات").forEach { (key, label) ->
+    Surface(color = Panel, shadowElevation = 14.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+            listOf(Triple("home", "⌂", "الرئيسية"), Triple("favorites", "♡", "المفضلة"), Triple("search", "⌕", "بحث"), Triple("settings", "⚙", "حسابي")).forEach { item ->
+                val key = item.first
+                val glyph = item.second
+                val label = item.third
+                val selected = current == key
                 Column(
-                    Modifier.clickable { onSelect(key) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onSelect(key) }
+                        .background(if (selected) Blue.copy(alpha = .14f) else Color.Transparent)
+                        .padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(glyph, color = if (selected) Color(0xFF8BB4FF) else Muted, fontSize = 21.sp, fontWeight = FontWeight.Medium)
+                    Text(label, color = if (selected) InkText else Muted, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                    if (selected) Surface(Modifier.width(18.dp).height(2.dp), color = Red, shape = RoundedCornerShape(2.dp)) {}
+                }
+            }
+        }
+    }
+}
+
+}.padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(label, color = if (current == key) Blue else Muted, fontSize = 12.sp, fontWeight = if (current == key) FontWeight.Bold else FontWeight.Medium)
