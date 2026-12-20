@@ -117,3 +117,12 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [ ] Verify CI analysis, tests, and APK build after Firebase Gradle integration.
 - [ ] Create the Firestore database and enable the required Authentication provider in Firebase Console.
 - [ ] Review and deploy restrictive Firestore security rules before enabling any live catalog or staff access. Never permit public role escalation or client-side owner self-promotion.
+
+## Visitor access and Firestore rules (2026-12-20)
+- [x] Confirmed product access model: ordinary viewers use the app without an account or sign-in screen; only staff enter the separate admin authentication flow.
+- [x] Added a restrictive Firestore rules draft at `firestore.rules`: published catalog records are readable publicly; unpublished records and catalog writes require active staff; staff roles are UID-keyed and only the owner can manage staff; unknown paths remain denied.
+- [ ] Do not publish `firestore.rules` yet. The current owner document contains `role: owner` only; add `active: true` (Boolean) before the owner can pass the rules' active-staff check.
+- [ ] Validate the rules against the final collection schema and test them in the Firebase Rules Playground/emulator before publishing.
+- [ ] Implement and test the admin-only email/password sign-in UI; keep normal visitor startup free of authentication.
+- [x] Updated the widget-test scroll helper to use the target's actual scrollable ancestor rather than assuming the first Scrollable belongs to the active page.
+- [ ] Confirm the new CI run passes all tests and produces a debug APK; the previous run failed 3 widget tests and skipped APK build.
