@@ -95,7 +95,14 @@ class TelegramUserSession(context: Context) {
     /** Resolve a Telegram message using this device's own signed-in account. The account must have access to the private storage channel. */
     suspend fun resolveApprovedMessage(chatId: Long, messageId: Long): RemoteMedia = withContext(Dispatchers.IO) {
         check(status.state == AuthState.READY) { "Telegram account is not authorized" }
-        val message = sendAwait<TdApi.Message>(TdApi.GetMessage(chatId, messageId))
+        val message = runCatching {
+            sendAwait<TdApi.Message>(TdApi.GetMessage(chatId, messageId))
+        }.getOrElse { cachedLookupError ->
+            // A fresh viewer session may not have this channel post in its local TDLib cache.
+            // Fetch the history window around the exact message ID before resolving media.
+            val history = sendAwait(TdApi.GetChatHistory(chatId, messageId, 0, 2, false))
+            history.messages.firstOrNull { it.id == messageId } ?: throw cachedLookupError
+        }
         val file = when (val content = message.content) {
             is TdApi.MessageVideo -> content.video.video
             is TdApi.MessageDocument -> content.document.document
