@@ -10,7 +10,8 @@ data class ConanCatalogItem(
     val description: String = "",
     val imageUrl: String = "",
     val subtitle: String = "",
-    val status: String = "published"
+    val status: String = "published",
+    val kind: String = ""
 )
 
 data class ConanCatalogData(
@@ -39,8 +40,7 @@ object ConanCatalogRepository {
             ).joinToString(" • ")
         }
         val publishedEpisodes = allEpisodes.filter { it.status == "published" }
-        val specials = publishedEpisodes.filter { it.subtitle.contains("special", ignoreCase = true) ||
-            it.subtitle.contains("خاص") }
+        val specials = publishedEpisodes.filter { it.kind == "special" }
         val episodes = publishedEpisodes.filterNot { it in specials }
 
         return ConanCatalogData(
@@ -104,7 +104,8 @@ object ConanCatalogRepository {
                         description = description,
                         imageUrl = image,
                         subtitle = subtitle(item),
-                        status = status
+                        status = status,
+                        kind = item.optString("type").clean()
                     )
                 )
             }
