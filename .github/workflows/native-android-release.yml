@@ -1,0 +1,89 @@
+name: TeleConnect Signed Release APK
+
+on:
+  push:
+    branches: ["feature/teleconnect-rebuild"]
+    paths:
+      - "native/**"
+      - ".github/workflows/native-android-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: teleconnect-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android SDK manager was not found under ANDROID_HOME"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-37.2" "build-tools;37.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.7.0"
+
+      - name: Create one-time release signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          STORE_PASSWORD="$(openssl rand -hex 24)"
+          KEY_PASSWORD="$(openssl rand -hex 24)"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/teleconnect-release.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=teleconnect-release" >> "$GITHUB_ENV"
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/teleconnect-release.jks" \
+            -storepass "$STORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -alias teleconnect-release \
+            -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=TeleConnect Release, OU=Android, O=DictatorEG"
+
+      - name: Build signed universal Release APK
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELECONNECT_API_BASE_URL: https://teleconnect-api.bndf1562.workers.dev
+        run: gradle -p native :app:assembleRelease --stacktrace
+
+      - name: Verify APK signature and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find native/app/build/outputs/apk/release -maxdepth 1 -type f -name '*universal*.apk' | head -n 1)"
+          test -n "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          sha256sum "$APK" | tee release-sha256.txt
+          aapt dump badging "$APK" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:"
+
+      - name: Upload signed Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: teleconnect-universal-release-apk
+          path: |
+            ${{ env.APK_PATH }}
+            release-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
