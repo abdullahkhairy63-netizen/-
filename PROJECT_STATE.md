@@ -39,7 +39,7 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [x] Firestore repository uses page size 20 for shows, episodes, and news.
 - [x] App identity/about/bootstrap constants recorded.
 - [x] Firebase, auth, secure storage, local notifications, cache, playback, and local DB dependencies added.
-- [x] Home discovery tiles now open dedicated section states instead of being inert.
+- [x] Home dashboard redesigned to reduce duplicated navigation: episodes and movies are prominent primary tiles, latest news is a featured card, and secondary sections use compact tiles. Bottom navigation is simplified to Home, Favorites, and Settings.
 - [x] Honest empty states prevent placeholder/demo catalog data from appearing as real content.
 - [x] Local favorites and bounded watch history/progress persistence implemented with unit tests.
 - [x] Staff role/capability model added with identity matching and least-privilege tests; UI hints only, not a security boundary.
@@ -56,6 +56,9 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - No verified APK artifact yet.
 - No Firebase project config has been connected yet; do not fabricate `google-services.json`, API keys, project IDs, or security rules.
 - Supplied icon image is not yet committed as an asset.
+
+- [ ] Replace placeholder latest-news panel and section empty states with live repository-backed data; do not invent sample content.
+- [ ] Implement the admin entry point and secure independent admin authentication / official Telegram identity verification. Never request Telegram account passwords, login codes, or 2FA secrets.
 
 ## Current next steps
 1. Verify the corrected Android core library desugaring configuration and complete debug APK build.
