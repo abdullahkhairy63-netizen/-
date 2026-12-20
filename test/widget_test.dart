@@ -16,6 +16,12 @@ void main() {
   }
 
   Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+    // Reference content is loaded asynchronously from bundled JSON. Wait for
+    // the target to enter the tree before asking Flutter to reveal it.
+    for (var attempt = 0; attempt < 20 && finder.evaluate().isEmpty; attempt++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(finder, findsWidgets);
     // ensureVisible locates the actual scrollable ancestor of the target.
     // This avoids assuming the first Scrollable belongs to the active page.
     await tester.ensureVisible(finder);
