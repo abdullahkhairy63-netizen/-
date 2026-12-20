@@ -1,43 +1,42 @@
 # TeleConnect Media Player — Engine Decision
 
-Status: approved product requirement; engine integration is not yet complete.
+Status: LibVLC Android integration spike added; build and device compatibility are pending.
 
 ## Goal
 
 Build an in-app player with VLC-class format coverage, a TeleConnect-owned interface, and no forced hand-off to an external player. "All formats" is a compatibility target, not a guarantee that every codec works on every Android device.
 
-## Candidate engines
+## Engine selection
 
-### LibVLC (VLC engine)
-- Strong candidate for broad container/codec/subtitle/protocol coverage.
-- Must be evaluated for Android AAR availability, native ABI size, license/notice obligations, hardware decoding, subtitle behavior, seeking and memory use on low-RAM phones.
-- Do not assume desktop VLC feature parity on Android without device tests.
+### Primary compatibility engine: official LibVLC for Android
+- The app now includes VideoLAN's official Android artifact `org.videolan.android:libvlc-all:3.7.8`.
+- The engine is wrapped in `LibVlcPlaybackController`; player UI must not depend directly on LibVLC APIs.
+- Official VideoLAN documentation describes LibVLC as supporting a broad range of media formats, codecs and streaming protocols. Actual compatibility still requires device testing.
+- Maven Central lists the artifact under LGPL 2.1. The current AAR is large (about 88 MB before APK packaging/compression), so measure final APK/AAB size and ABI splits before release.
+- The official VideoLAN Android app itself is GPLv2-or-later; do not copy its app code/assets. Use the separately licensed LibVLC engine only after meeting LGPL obligations and preserving notices/source access requirements.
 
-### AndroidX Media3 / ExoPlayer
-- Strong Android-native baseline for common formats and adaptive streaming such as HLS/DASH.
-- TeleDrive upstream currently uses Media3 ExoPlayer + HLS and has an optional FFmpeg decoder dependency. This is not equivalent to the full VLC codec matrix.
-- Better fit for Android lifecycle, media sessions and standard Android playback integrations.
+### Android-native streaming option: Media3
+- TeleDrive upstream uses AndroidX Media3 ExoPlayer 1.11.1, HLS, UI and session components, with FFmpeg decoder support optional at build time.
+- Media3 remains a possible specialized path for Android media sessions/adaptive streaming, but do not bundle both engines in release until measured.
+- Keep the player engine boundary so Media3 can be introduced only if real test cases require it.
 
-## Current direction
+## Implemented in this branch
+- Native Android player Activity using LibVLC.
+- Embedded VLC video surface, play/pause and ±10 second seek controls.
+- Network caching option and hardware-decoder preference.
+- Home-screen URL/URI field for development testing.
+- Supported URI schemes currently accepted by the test launcher: HTTPS, HTTP, RTSP, RTMP, content, file, SMB and FTP.
+- No media catalog or production stream source is connected yet.
 
-Run a small engine spike comparing LibVLC and Media3 + FFmpeg on real sample files. Prefer a hybrid abstraction if it proves materially better:
-- Media3 for common Android/adaptive streams and media-session integration.
-- LibVLC fallback for formats that Media3 cannot decode, if its Android build, license, size and performance are acceptable.
-- A single player UI and playback-state interface hides engine selection from the user.
-
-Do not add both engines to the release APK until APK size and runtime cost are measured. Avoid bundling a heavyweight FFmpeg stack without a demonstrated compatibility need.
-
-## Required player capabilities
-
-- Local files, app-managed downloads and supported network sources.
-- MP4, MKV, AVI, MOV, WebM, TS and other containers where the selected engine supports them.
+## Required capabilities before release
+- Local files, app downloads and supported network sources.
+- MP4, MKV, AVI, MOV, WebM, TS and other containers where the engine/device supports them.
 - H.264/AVC, H.265/HEVC, VP9, AV1 and other codecs where supported by engine/device/build.
 - AAC, MP3, FLAC, Opus, AC3/E-AC3 and DTS where supported by engine/device/build and legal distribution configuration.
 - SRT, ASS/SSA and embedded subtitle tracks where supported.
 - Audio-track selection, subtitle selection, subtitle delay and font/size controls.
 - Playback speed, seek, resume, orientation, brightness/volume gestures, lock controls, picture-in-picture and fullscreen.
-- HLS/DASH and HTTP sources where the backend provides valid streaming behavior.
-- Media3/LibVLC engine fallback without resetting position when switching is supported.
+- HLS/DASH and HTTP sources where the source server supports the required streaming behavior.
 - Low-memory handling, decoder error reporting, safe release on lifecycle changes and persistent watch progress.
 
 ## Acceptance matrix
@@ -46,10 +45,13 @@ Test on at least one low-end Android device (including the user's Infinix Smart 
 - H.264 MP4, HEVC MKV, VP9/AV1 samples, AVI, WebM, MPEG-TS.
 - AAC, MP3, FLAC, Opus, AC3/E-AC3 and DTS samples.
 - SRT and ASS subtitle files plus embedded subtitle tracks.
-- Local file, direct HTTPS file, HLS and DASH.
+- Local file, direct HTTPS file, HLS, DASH and at least one live/network protocol.
 - Seeking, resume, audio/subtitle switching, PiP, screen rotation, background/foreground, interrupted download and offline playback.
 - Record exact pass/fail by device, Android version, ABI and engine.
+- Measure APK size, memory use, startup time, battery and thermal behavior.
 
 ## Licensing and release gate
-
-Review LibVLC/VLC and every bundled codec/library license for the exact Android packaging choice. Preserve required notices and source/license offers where applicable. TeleDrive upstream is Apache-2.0, but that does not relicense its third-party dependencies. Do not ship an engine or codec package until its distribution terms are reviewed.
+- LibVLC Android 3.7.8 is published under LGPL 2.1 according to its Maven metadata. Review the exact packaging/distribution obligations, preserve notices and provide required source/relinking materials.
+- TeleDrive upstream is Apache-2.0, but that does not relicense its third-party dependencies.
+- Review every bundled native library and codec dependency independently.
+- Do not ship an engine or codec package until its distribution terms and APK size are reviewed.
