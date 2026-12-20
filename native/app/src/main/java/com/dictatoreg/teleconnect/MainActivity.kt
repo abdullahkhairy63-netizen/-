@@ -210,7 +210,10 @@ private fun ConanApp(resumeCounter: Int) {
 
     fun requestNextPage(sectionKey: String) {
         if (loadingMore) return
-        val cursor = nextCursors[sectionKey] ?: return
+        val cursorKey = if (sectionKey == "ova") {
+            if ("ova" in nextCursors) "ova" else "ona"
+        } else sectionKey
+        val cursor = nextCursors[cursorKey] ?: return
         val currentCatalog = catalog ?: return
         loadingMore = true
         catalogScope.launch {
@@ -223,7 +226,7 @@ private fun ConanApp(resumeCounter: Int) {
                         val type = when (sectionKey) {
                             "movies" -> "movie"
                             "specials" -> "special"
-                            "ova" -> "ova"
+                            "ova" -> cursorKey
                             "manga" -> "manga"
                             "news" -> "news"
                             "posts" -> "post"
@@ -244,8 +247,8 @@ private fun ConanApp(resumeCounter: Int) {
                     "posts" -> currentCatalog.copy(posts = currentCatalog.posts + page.items)
                     else -> currentCatalog
                 }
-                nextCursors = if (page.nextCursor == null) nextCursors - sectionKey
-                    else nextCursors + (sectionKey to page.nextCursor)
+                nextCursors = if (page.nextCursor == null) nextCursors - cursorKey
+                    else nextCursors + (cursorKey to page.nextCursor)
             }.onFailure { loadError = true }
             loadingMore = false
         }
@@ -336,7 +339,7 @@ private fun ConanApp(resumeCounter: Int) {
                     section = section!!, catalog = catalog, favorites = favorites,
                     onToggleFavorite = { id -> toggleFavorite(id) },
                     onOpenItem = { selected = it }, onBack = { section = null },
-                    canLoadMore = section!!.key in nextCursors,
+                    canLoadMore = if (section!!.key == "ova") ("ova" in nextCursors || "ona" in nextCursors) else section!!.key in nextCursors,
                     loadingMore = loadingMore,
                     onLoadMore = { requestNextPage(section!!.key) }
                 )
