@@ -523,14 +523,31 @@ async function adminUploads(request, env, user, path, method) {
 
   if (method === "GET" && path === "/v1/admin/upload-requests") {
     if (!allowed(user, "media.request")) return reply(request, env, { error: "forbidden" }, 403);
+    const url = new URL(request.url);
+    const cursorValue = url.searchParams.get("cursor");
+    const cursor = cursorValue ? cursorDecode(cursorValue) : null;
+    if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
     const rows = await env.DB.prepare(
       "SELECT r.id, r.catalog_item_id, r.catalog_entry_id, r.expected_qualities_json, r.status, r.notes, r.created_at, " +
       "i.title AS item_title, e.title AS entry_title " +
       "FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id " +
       "LEFT JOIN catalog_entries e ON e.id = r.catalog_entry_id " +
-      "WHERE r.status IN ('pending', 'collecting') ORDER BY r.created_at ASC LIMIT 20"
+      "WHERE r.status IN ('pending', 'collecting') " +
+      "AND (? IS NULL OR r.created_at > ? OR (r.created_at = ? AND r.id > ?)) " +
+      "ORDER BY r.created_at ASC, r.id ASC LIMIT ?"
+    ).bind(
+      cursor?.timestamp || null, cursor?.timestamp || null, cursor?.timestamp || null, cursor?.id || null,
+      PAGE_SIZE + 1
     ).all();
-    return reply(request, env, { items: rows.results || [] });
+    const items = rows.results || [];
+    const hasMore = items.length > PAGE_SIZE;
+    if (hasMore) items.pop();
+    const last = items[items.length - 1];
+    return reply(request, env, {
+      items,
+      next_cursor: hasMore && last ? cursorEncode(last.created_at, last.id) : null,
+      page_size: PAGE_SIZE
+    });
   }
 
   const match = path.match(/^\/v1\/admin\/upload-requests\/([a-f0-9-]{36})\/(confirm|cancel)$/i);
