@@ -41,9 +41,12 @@ async function telegramApi(env, method, payload = {}) {
 }
 
 async function getStorageChatId(env) {
-  const configured = await env.DB?.prepare?.(
-    "SELECT storage_chat_id FROM platform_owner WHERE singleton = 1 LIMIT 1"
-  )?.first?.().catch(() => null);
+  let configured = null;
+  try {
+    configured = await env.DB.prepare(
+      "SELECT storage_chat_id FROM platform_owner WHERE singleton = 1 LIMIT 1"
+    ).first();
+  } catch { /* The platform has no owner channel before bootstrap. */ }
   return String(configured?.storage_chat_id || env.TELEGRAM_STORAGE_CHAT_ID || "");
 }
 
