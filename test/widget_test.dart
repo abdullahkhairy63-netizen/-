@@ -16,13 +16,10 @@ void main() {
   }
 
   Future<void> scrollTo(WidgetTester tester, Finder finder) async {
-    final scrollable = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(
-      finder,
-      260,
-      scrollable: scrollable,
-      maxScrolls: 12,
-    );
+    // ensureVisible locates the actual scrollable ancestor of the target.
+    // This avoids assuming the first Scrollable belongs to the active page.
+    await tester.ensureVisible(finder);
+    await tester.pump(const Duration(milliseconds: 300));
   }
 
   Future<void> openSection(WidgetTester tester, String title) async {
