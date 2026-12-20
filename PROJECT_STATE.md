@@ -63,7 +63,10 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - CI generates the missing Android scaffold and patches the generated Gradle app file to enable core library desugaring and add `desugar_jdk_libs`. The dependency-presence check now specifically tests `desugar_jdk_libs`, avoiding a false positive from the enablement flag.
 - CI job now has a 30-minute timeout to prevent a stalled Gradle build from blocking the queue indefinitely.
 - No verified APK artifact yet.
-- No Firebase project config has been connected yet; do not fabricate `google-services.json`, API keys, project IDs, or security rules.
+- [x] Received and validated the owner-supplied Android Firebase client config: project `divc-9fe05`, package `com.dictatoreg.the_little_detective`.
+- [x] Stored the client config at `firebase/google-services.json`; CI copies it to `android/app/google-services.json` after generating the Android platform.
+- [x] Updated CI to generate Android with `--org com.dictatoreg` and apply Google Services Gradle plugin `4.4.2`.
+- [ ] Confirm the Firebase-enabled CI run passes; do not claim the APK is ready until the artifact is produced.
 - Supplied icon image is not yet committed as an asset.
 
 - [x] Replace the section-wide empty screen for reference-backed sections with native rendering of verified bundled seed records.
@@ -105,3 +108,12 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [ ] Implement admin CMS publishing, notification opt-in controls, and push delivery for selected announcements.
 - [ ] Verify end-to-end: publish a news item, episode, and manga chapter from the admin account and confirm they appear on a second device.
 - Note: these are repository-level foundations only. No Firebase credentials/configuration are present, so live syncing and push notifications are not active yet.
+
+
+## Firebase Android setup (2026-12-20)
+- [x] Validated the uploaded `google-services.json`: project ID `divc-9fe05`, project number `282995416378`, Android package `com.dictatoreg.the_little_detective`, app ID `1:282995416378:android:9ea2b51ba3de9347830403`.
+- [x] Added the standard Android client configuration at `firebase/google-services.json`. This is Firebase client configuration, not a service-account credential.
+- [x] Updated Android CI to generate the correct package namespace (`com.dictatoreg`), copy the config into `android/app`, and apply the Google Services Gradle plugin.
+- [ ] Verify CI analysis, tests, and APK build after Firebase Gradle integration.
+- [ ] Create the Firestore database and enable the required Authentication provider in Firebase Console.
+- [ ] Review and deploy restrictive Firestore security rules before enabling any live catalog or staff access. Never permit public role escalation or client-side owner self-promotion.
