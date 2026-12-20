@@ -182,3 +182,6 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 
 - [ ] Benchmark the 210,000-iteration PBKDF2 path against the Workers Free 10 ms CPU-per-request limit before production use; do not reduce password hashing cost or switch plans without review.
 - The old Firebase anonymous staff-request repository/rules are legacy migration artifacts only; the Flutter staff request screen now targets Cloudflare. Keep Firestore rules unpublished and do not rely on the old Firebase request path.
+
+- Authentication detail retained from the approved product decision: the owner has a separate bootstrap password; approved staff use the shared team password stored only as the Cloudflare `STAFF_SHARED_PASSWORD` secret. Staff requests require that shared secret and remain pending until owner approval. Rotating the Worker secret rotates all staff login credentials.
+- D1 migration `0002_shared_staff_password.sql` marks approved staff accounts as shared-password accounts; owner accounts remain individually PBKDF2-hashed.
