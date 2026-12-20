@@ -337,8 +337,8 @@ export async function handleTelegramRoute(request, env, user = null) {
     const fileName = typeof body.file_name === "string" ? body.file_name.trim() : "";
     const mimeType = typeof body.mime_type === "string" ? body.mime_type.trim().toLowerCase() : "";
     if (!Number.isSafeInteger(size) || size <= 0 ||
-        (fileName && (fileName.length > 255 || /[\\u0000-\\u001f]/.test(fileName))) ||
-        (mimeType && (mimeType.length > 128 || !/^[a-z0-9.+-]+\\/[a-z0-9.+-]+$/.test(mimeType)))) {
+        (fileName && (fileName.length > 255 || /[\x00-\x1f]/.test(fileName))) ||
+        (mimeType && (mimeType.length > 128 || !/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mimeType)))) {
       return corsJson(request, env, { error: "invalid_index_metadata" }, 400);
     }
 
