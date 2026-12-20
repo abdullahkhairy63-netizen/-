@@ -128,6 +128,7 @@ test("owner indexes an approved Telegram message without requiring a local full-
             file_size_bytes: 4096, replaces_media_asset_id: null
           }) }) };
         }
+        if (sql.startsWith("UPDATE media_assets")) return { sql, bind: () => ({}) };
         if (sql.startsWith("INSERT INTO audit_events")) {
           return { bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) };
         }
@@ -174,6 +175,7 @@ test("replacement indexing retires the old quality only after the new Telegram m
             quality_label: "1080p", status: "ready"
           }) }) };
         }
+        if (statement.startsWith("UPDATE media_assets")) return { sql: statement, bind: () => ({}) };
         if (statement.startsWith("INSERT INTO audit_events")) {
           return { bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) };
         }
