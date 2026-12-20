@@ -83,8 +83,14 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                             session.joinPrivateStorageChannel(link)
                         }
                         message = joined.fold(
-                            { "تم تسجيل الدخول والانضمام لقناة التخزين الخاصة تلقائيًا." },
-                            { it.message ?: "تعذر الانضمام التلقائي لقناة التخزين." }
+                            { "تم تسجيل الدخول وإرسال طلب الانضمام لقناة التخزين. انتظر موافقة المالك قبل المشاهدة." },
+                            {
+                                if (it.message?.contains("INVITE_REQUEST_SENT", ignoreCase = true) == true) {
+                                    "تم إرسال طلب الانضمام لقناة التخزين. انتظر موافقة المالك قبل المشاهدة."
+                                } else {
+                                    it.message ?: "تعذر إرسال طلب الانضمام لقناة التخزين."
+                                }
+                            }
                         )
                         joining = false
                     }
