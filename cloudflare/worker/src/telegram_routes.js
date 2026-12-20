@@ -85,6 +85,78 @@ function containerFrom(fileName) {
   return match ? match[1] : null;
 }
 
+
+function approvedTelegramUsers(env) {
+  return new Set(String(env.TELEGRAM_APPROVER_IDS || "").split(",").map(value => value.trim()).filter(Boolean));
+}
+
+async function processApprovalCallback(update, env) {
+  const query = update.callback_query;
+  const data = String(query?.data || "");
+  const match = data.match(/^tc_done:([a-f0-9-]{36})$/i);
+  const senderId = String(query?.from?.id || "");
+  const message = query?.message;
+  const chatId = String(message?.chat?.id || "");
+  const messageId = String(message?.message_id || "");
+  const allowedUsers = approvedTelegramUsers(env);
+
+  let answer = "الطلب غير صالح أو انتهت صلاحيته.";
+  let approved = false;
+  if (!allowedUsers.has(senderId)) {
+    answer = "غير مصرح لك باعتماد الطلب.";
+  } else if (match && chatId === String(env.TELEGRAM_STORAGE_CHAT_ID || "")) {
+    const requestId = match[1];
+    const requestRow = await env.DB.prepare(
+      "SELECT id, status FROM upload_requests WHERE id = ? AND telegram_chat_id = ? AND telegram_request_message_id = ? LIMIT 1"
+    ).bind(requestId, chatId, messageId).first();
+    if (requestRow && ["pending", "collecting"].includes(requestRow.status)) {
+      const assets = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM media_assets WHERE upload_request_id = ? AND status = 'pending'"
+      ).bind(requestId).first();
+      if ((assets?.count || 0) > 0) {
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          "INSERT OR IGNORE INTO telegram_upload_approvals (upload_request_id, telegram_user_id, telegram_username, telegram_message_id, approved_at, telegram_update_id) VALUES (?, ?, ?, ?, ?, ?)"
+        ).bind(requestId, senderId, query.from.username || null, messageId, now, update.update_id).run();
+        const approval = await env.DB.prepare(
+          "SELECT upload_request_id FROM telegram_upload_approvals WHERE upload_request_id = ? LIMIT 1"
+        ).bind(requestId).first();
+        approved = Boolean(approval);
+        answer = approved ? "تم اعتماد الطلب. أصبح متاحًا لأداة TeleDrive للسحب." : "تعذر اعتماد الطلب.";
+        if (approved) {
+          await telegramApi(env, "editMessageReplyMarkup", {
+            chat_id: chatId,
+            message_id: Number(messageId),
+            reply_markup: { inline_keyboard: [] }
+          }).catch(() => null);
+        }
+      } else {
+        answer = "ارفع ملفًا واحدًا على الأقل كرد على الطلب قبل الاعتماد.";
+      }
+    } else {
+      const prior = await env.DB.prepare(
+        "SELECT upload_request_id FROM telegram_upload_approvals WHERE upload_request_id = ? LIMIT 1"
+      ).bind(requestId).first();
+      if (prior) {
+        approved = true;
+        answer = "الطلب معتمد بالفعل.";
+      }
+    }
+  }
+
+  await telegramApi(env, "answerCallbackQuery", {
+    callback_query_id: query.id,
+    text: answer,
+    show_alert: !approved
+  }).catch(() => null);
+
+  await env.DB.prepare(
+    "UPDATE telegram_updates SET processing_status = ?, processed_at = ? WHERE update_id = ?"
+  ).bind(approved ? "processed" : "ignored", new Date().toISOString(), update.update_id).run();
+
+  return json({ ok: true, approved });
+}
+
 async function webhook(request, env) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET || !env.TELEGRAM_STORAGE_CHAT_ID) {
     return json({ error: "telegram_not_configured" }, 503);
@@ -106,7 +178,7 @@ async function webhook(request, env) {
 
   const insert = await env.DB.prepare(
     "INSERT OR IGNORE INTO telegram_updates (update_id, update_type, processing_status, received_at) VALUES (?, ?, 'received', ?)"
-  ).bind(update.update_id, update.channel_post ? "channel_post" : update.edited_channel_post ? "edited_channel_post" : "other", new Date().toISOString()).run();
+  ).bind(update.update_id, update.callback_query ? "callback_query" : update.channel_post ? "channel_post" : update.edited_channel_post ? "edited_channel_post" : "other", new Date().toISOString()).run();
   if ((insert.meta?.changes ?? 0) === 0) {
     const prior = await env.DB.prepare(
       "SELECT processing_status FROM telegram_updates WHERE update_id = ? LIMIT 1"
@@ -118,6 +190,7 @@ async function webhook(request, env) {
   }
 
   try {
+    if (update.callback_query) return await processApprovalCallback(update, env);
     const message = update.channel_post || update.edited_channel_post;
     if (!message || String(message.chat?.id) !== String(env.TELEGRAM_STORAGE_CHAT_ID)) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
@@ -207,7 +280,8 @@ export async function sendUploadRequestToTelegram(env, requestId) {
     const sent = await telegramApi(env, "sendMessage", {
       chat_id: env.TELEGRAM_STORAGE_CHAT_ID,
       text: lines.join("\n"),
-      disable_web_page_preview: true
+      disable_web_page_preview: true,
+      reply_markup: { inline_keyboard: [[{ text: "✅ تم — اعتماد الملفات والسماح بالسحب", callback_data: `tc_done:${requestId}` }]] }
     });
     const now = new Date().toISOString();
     await env.DB.prepare(
@@ -225,6 +299,17 @@ export async function handleTelegramRoute(request, env, user = null) {
   const method = request.method.toUpperCase();
 
   if (method === "POST" && path === "/v1/telegram/webhook") return webhook(request, env);
+
+  if (method === "GET" && path === "/v1/admin/telegram/approved-requests") {
+    if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
+    const result = await env.DB.prepare(
+      "SELECT r.id, r.catalog_item_id, r.catalog_entry_id, r.telegram_chat_id, r.telegram_request_message_id, " +
+      "r.created_at, a.telegram_user_id AS approved_by_telegram_id, a.telegram_username, a.approved_at " +
+      "FROM upload_requests r JOIN telegram_upload_approvals a ON a.upload_request_id = r.id " +
+      "ORDER BY a.approved_at ASC LIMIT 50"
+    ).all();
+    return corsJson(request, env, { items: result.results || [] });
+  }
 
   if (path === "/v1/admin/telegram/status" || path === "/v1/admin/telegram/webhook/register") {
     if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
@@ -252,7 +337,7 @@ export async function handleTelegramRoute(request, env, user = null) {
         const result = await telegramApi(env, "setWebhook", {
           url: env.TELEGRAM_WEBHOOK_URL,
           secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-          allowed_updates: ["channel_post", "edited_channel_post"]
+          allowed_updates: ["channel_post", "edited_channel_post", "callback_query"]
         });
         return corsJson(request, env, { ok: result === true });
       } catch {
