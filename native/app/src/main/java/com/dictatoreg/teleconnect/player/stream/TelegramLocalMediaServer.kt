@@ -85,6 +85,7 @@ class TelegramLocalMediaServer(
                     if (range != null) output.write("Content-Range: bytes $start-$end/$size\r\n".toByteArray())
                     output.write("Connection: close\r\n\r\n".toByteArray())
                     output.flush()
+                    responseHeadersSent = true
                     if (parts[0] == "HEAD") return
                     var position = start
                     while (position <= end && !closed.get()) {
