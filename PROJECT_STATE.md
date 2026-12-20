@@ -248,3 +248,12 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [x] Cloudflare Worker CI passed on commit `baee95dec91ec9be08beb7f8c4d0f3888e69ea8b` (including the owner channel/webhook status test).
 - [ ] Android CI for latest owner dashboard changes is running on commit `75932f33b136e6297f7713a8443bae3607535036`.
 - [ ] No live bot, Cloudflare D1, Worker secrets, webhook, owner account, or private channel have been configured. Deployment and remote migrations remain blocked pending explicit approval.
+
+
+## Local viewer preferences milestone — 2026-12-20
+
+- [x] Favorites are now persisted locally on the viewer device using app-private SharedPreferences; selections survive app restarts.
+- [x] The Favorites screen now supports removing saved items directly.
+- [x] No Telegram credentials, favorites or viewing preferences are sent to Cloudflare.
+- [ ] Android CI for commit `b2ef2c6199a8cd08213b948fff4fe9b5d1f2a50b` is queued (run 50643100739); inspect the build before treating this change as validated.
+- [ ] Watch history, playback progress and notes remain the next local-persistence tasks.
