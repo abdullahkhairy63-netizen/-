@@ -144,17 +144,22 @@ async function publicCatalog(request, env, path, url) {
     ).bind(item.id).all(),
     env.DB.prepare(
       "SELECT id, catalog_entry_id, quality_label, container, source_kind, mime_type, duration_ms, " +
-      "COALESCE(ingested_file_size_bytes, file_size_bytes) AS file_size_bytes, status, ingestion_status " +
-      "FROM media_assets WHERE catalog_item_id = ? AND (status = 'ready' OR (status = 'pending' AND ingestion_status = 'imported')) " +
+      "COALESCE(ingested_file_size_bytes, file_size_bytes) AS file_size_bytes, status, ingestion_status, " +
+      "telegram_chat_id, telegram_message_id " +
+      "FROM media_assets WHERE catalog_item_id = ? AND (" +
+      "(status = 'ready' AND ingestion_status = 'imported') OR EXISTS (" +
+      "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
+      "WHERE ur.id = media_assets.upload_request_id)) " +
       "ORDER BY catalog_entry_id, quality_label"
     ).bind(item.id).all()
   ]);
 
+  // Telegram message coordinates are public catalog metadata, not credentials.
+  // Each viewer resolves the message with their own TDLib session; no owner relay or
+  // Cloudflare media proxy participates in playback.
   const publicMedia = (mediaResult.results || []).map(asset => ({
     ...asset,
-    playback_url: asset.status === "ready" && asset.ingestion_status === "imported"
-      ? new URL("/v1/media/" + asset.id + "/stream", request.url).toString()
-      : null
+    playback_url: null
   }));
   return reply(request, env, {
     item,
