@@ -96,12 +96,15 @@ fun ConanItemDetailDialog(
                                                 .putExtra(PlayerActivity.EXTRA_TELEGRAM_CHAT_ID, chatId)
                                                 .putExtra(PlayerActivity.EXTRA_TELEGRAM_MESSAGE_ID, messageId)
                                                 .putExtra(PlayerActivity.EXTRA_MEDIA_TITLE, item.title + " — " + quality.label)
+                                                .putExtra(PlayerActivity.EXTRA_CATALOG_ITEM_ID, item.id)
                                         )
                                     } else {
                                         val uri = quality.playbackUri ?: return@EpisodeQualitySelector
                                         context.startActivity(
                                             Intent(context, PlayerActivity::class.java)
                                                 .putExtra(PlayerActivity.EXTRA_MEDIA_URI, uri)
+                                                .putExtra(PlayerActivity.EXTRA_CATALOG_ITEM_ID, item.id)
+                                                .putExtra(PlayerActivity.EXTRA_MEDIA_TITLE, item.title)
                                         )
                                     }
                                 }
