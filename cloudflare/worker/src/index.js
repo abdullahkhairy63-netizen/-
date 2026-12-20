@@ -328,6 +328,12 @@ async function handle(request, env) {
     const approve = body.approve === true;
     const role = body.role;
     if (approve && (!ROLES.has(role) || (user.role === "administrator" && role === "administrator"))) return response(request, env, { error: "invalid_role" }, 400);
+    if (approve && role === "administrator" && user.role === "owner") {
+      const currentManager = await env.DB.prepare(
+        "SELECT id FROM staff WHERE role = 'administrator' LIMIT 1"
+      ).first();
+      if (currentManager) return response(request, env, { error: "manager_already_assigned" }, 409);
+    }
     const requestRow = await env.DB.prepare(
       "SELECT id, username, username_lower, password_hash, password_salt, status FROM staff_requests WHERE id = ? LIMIT 1"
     ).bind(id).first();
