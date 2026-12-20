@@ -83,10 +83,10 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                             session.joinPrivateStorageChannel(link)
                         }
                         message = joined.fold(
-                            { "تم تسجيل الدخول وإرسال طلب الانضمام لقناة التخزين. انتظر موافقة المالك قبل المشاهدة." },
+                            { "تم تسجيل الدخول وإرسال طلب الانضمام. البوت هيوافق تلقائيًا على دخولك لقناة التخزين." },
                             {
                                 if (it.message?.contains("INVITE_REQUEST_SENT", ignoreCase = true) == true) {
-                                    "تم إرسال طلب الانضمام لقناة التخزين. انتظر موافقة المالك قبل المشاهدة."
+                                    "طلب الانضمام اتبعت، والبوت هيوافق تلقائيًا خلال لحظات."
                                 } else {
                                     it.message ?: "تعذر إرسال طلب الانضمام لقناة التخزين."
                                 }
@@ -136,7 +136,7 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                         }
                         if (status.state == TelegramUserSession.AuthState.READY) {
                             Text("تم تسجيل الدخول. جلسة تيليجرام محفوظة محليًا على جهازك.", color = Color(0xFF73D9A1))
-                            Text("التطبيق ينضم تلقائيًا لقناة التخزين الخاصة دون عرض رابط الدعوة أو طلب نسخه منك.", color = Color(0xFFB8BECA))
+                            Text("التطبيق يطلب الانضمام لقناة التخزين، والبوت يوافق تلقائيًا دون تدخل يدوي.", color = Color(0xFFB8BECA))
 
                             Button(onClick = { session.logout(); message = "تم تسجيل الخروج ومسح بيانات الاعتماد." }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
                         }
