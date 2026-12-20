@@ -46,6 +46,7 @@ class TelegramLocalMediaServer(
             client.soTimeout = 45_000
             val input = BufferedInputStream(client.getInputStream())
             val output = BufferedOutputStream(client.getOutputStream())
+            var responseHeadersSent = false
             try {
                 val requestLine = input.readAsciiLine() ?: return
                 val parts = requestLine.split(' ')
@@ -98,7 +99,12 @@ class TelegramLocalMediaServer(
                     source.close()
                 }
             } catch (_: Throwable) {
-                runCatching { respond(output, 502, "Bad Gateway", "") }
+                // Once media headers/body have started, never append a second HTTP response
+                // to the same socket. Closing the connection lets LibVLC detect a truncated
+                // range and retry instead of parsing a corrupt 502 response as media bytes.
+                if (!responseHeadersSent) {
+                    runCatching { respond(output, 502, "Bad Gateway", "") }
+                }
             }
         }
     }
