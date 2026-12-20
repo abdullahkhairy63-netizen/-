@@ -213,3 +213,16 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [x] Added the missing least-privilege Boolean argument in `TelegramOwnerSession.kt`; the bot still receives only the channel posting/editing permissions intended by this setup.
 - [ ] Re-run Android CI on the repaired commit and inspect the complete Gradle result before declaring the APK build successful.
 - [ ] Real-device test owner bootstrap, bot admin assignment, private channel invite, viewer auto-join and playback. No production Worker deployment, D1 migration or APK release has been performed.
+
+
+## Cloudflare + Telegram bot preparation — 2026-12-20
+
+- [x] Reviewed the current Worker, Telegram webhook, first-owner bootstrap, D1 migrations, Wrangler config and deployment workflow.
+- [x] Confirmed the bot workflow is implemented in `cloudflare/worker/src/telegram_routes.js`; it sends upload requests, indexes channel replies, checks authorized approver IDs and records immutable approvals. This is Worker-hosted bot logic, not a separate VPS process.
+- [x] Completed the local secret template with `SESSION_SECRET`, one-time `BOOTSTRAP_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`; no actual credentials were added to Git.
+- [x] Updated Cloudflare setup docs for repository/branch linking, D1, Worker variables/secrets, bot setup and safe deployment order.
+- [x] Fixed manual deployment workflow to target `teleconnect-db`, matching `wrangler.toml` (previously it referenced a different D1 database name).
+- [x] Worker CI passed after these changes (run 50635711474; commit 9ae1162011a7f2c949c294b67096033cc46eb925).
+- [ ] Owner must create/select D1 database `teleconnect-db` and replace the Wrangler placeholder with its actual database ID.
+- [ ] Owner must configure Cloudflare Worker Secrets and Variables; bot token has not been entered and webhook has not been registered or tested with the live bot.
+- [ ] No Cloudflare GitHub production build, Worker deployment, remote D1 migration, or live Telegram bot test has been run.
