@@ -13,7 +13,7 @@ object ViewerLocalState {
     fun markWatched(context: Context, catalogItemId: String) {
         if (catalogItemId.isBlank()) return
         val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val ordered = readHistory(preferences.getString(HISTORY, null)).toMutableList()
+        val ordered = readHistory(preferences).toMutableList()
         ordered.remove(catalogItemId)
         ordered.add(0, catalogItemId)
         val bounded = ordered.take(MAX_HISTORY_ITEMS)
@@ -24,7 +24,7 @@ object ViewerLocalState {
 
     fun history(context: Context): List<String> {
         val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return readHistory(preferences.getString(HISTORY, null))
+        return readHistory(preferences)
     }
 
     fun clearHistory(context: Context) {
@@ -50,19 +50,21 @@ object ViewerLocalState {
         return if (duration > 0L && position > 0L) position to duration else null
     }
 
-    private fun readHistory(raw: String?): List<String> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (index in 0 until array.length()) {
-                    val id = array.optString(index).takeIf { it.isNotBlank() } ?: continue
-                    if (id !in this) add(id)
-                }
-            }.take(MAX_HISTORY_ITEMS)
-        }.getOrElse {
-            // Migrate the previous SharedPreferences StringSet representation safely.
-            emptyList()
+    private fun readHistory(preferences: android.content.SharedPreferences): List<String> {
+        val raw = runCatching { preferences.getString(HISTORY, null) }.getOrNull()
+        if (!raw.isNullOrBlank()) {
+            return runCatching {
+                val array = JSONArray(raw)
+                buildList {
+                    for (index in 0 until array.length()) {
+                        val id = array.optString(index).takeIf { it.isNotBlank() } ?: continue
+                        if (id !in this) add(id)
+                    }
+                }.take(MAX_HISTORY_ITEMS)
+            }.getOrDefault(emptyList())
         }
+        // Migrate the previous SharedPreferences StringSet representation.
+        val legacy = runCatching { preferences.getStringSet(HISTORY, emptySet()) }.getOrNull().orEmpty()
+        return legacy.take(MAX_HISTORY_ITEMS).toList()
     }
 }
