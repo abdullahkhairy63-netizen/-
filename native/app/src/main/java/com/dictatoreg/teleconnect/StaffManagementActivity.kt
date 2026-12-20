@@ -59,6 +59,10 @@ private class StaffApi {
                         "request_not_pending" -> "الطلب لم يعد معلّقًا."
                         "invalid_role" -> "الدور المختار غير مسموح."
                         "manager_already_assigned" -> "تم تعيين المدير بالفعل. لا يمكن إضافة مدير ثانٍ."
+                        "telegram_bot_not_configured" -> "توكن البوت غير مضاف في Cloudflare Secrets."
+                        "telegram_webhook_configuration_missing" -> "أضف عنوان Webhook وسر Webhook في إعدادات Worker."
+                        "telegram_api_unavailable" -> "تعذر الوصول إلى Telegram Bot API. راجع حالة البوت والتوكن."
+                        "telegram_webhook_registration_failed" -> "فشل تسجيل Webhook لدى Telegram. راجع العنوان والسر."
                         else -> "تعذر تنفيذ الطلب ($code)."
                     }
                     error(message)
