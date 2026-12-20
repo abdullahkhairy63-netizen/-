@@ -53,7 +53,8 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 ## Verification status
 - GitHub Actions is enabled and runs on pushes.
 - Run #61 (`a473314`) passed analysis, tests, debug APK build, and artifact upload for the reference content sections.
-- Run #65 (`33889bc`) contains interactive trivia, character details, search, local favorites, and expanded widget tests; it is pending at the last check. Verify this run before claiming those changes have a successful APK artifact.
+- Run #61 (`a473314`) passed analysis, tests, debug APK build, and artifact upload for the imported reference sections.
+- Run #65 (`33889bc`) and subsequent CI attempts cover interactive trivia, character details, search, local favorites, and legacy quality routing; check the newest run before claiming these latest changes have a successful APK artifact.
 - CI generates the missing Android scaffold and patches the generated Gradle app file to enable core library desugaring and add `desugar_jdk_libs`. The dependency-presence check now specifically tests `desugar_jdk_libs`, avoiding a false positive from the enablement flag.
 - CI job now has a 30-minute timeout to prevent a stalled Gradle build from blocking the queue indefinitely.
 - No verified APK artifact yet.
@@ -63,17 +64,18 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [x] Replace the section-wide empty screen for reference-backed sections with native rendering of verified bundled seed records.
 - [ ] Replace the latest-news placeholder with live app-backend news; no static news records exist in the reference seed.
 - [ ] Implement the admin entry point and secure independent app-specific admin authentication (username/password), owner bootstrap, password reset, and server-enforced RBAC. Telegram sign-in is out of scope.
-- [x] Import a versioned local seed from the reference repository: 2 shows, 8 episode records (one draft), 6 movies, 14 characters, 12 trivia questions, and 5 manga chapter metadata entries. No news records or playable links were present in the static seed.
+- [x] Import a versioned local seed from the reference repository: 2 shows, 11 episode records (one draft; 4 episodes have user-confirmed links), 6 movies, 14 characters, 12 trivia questions, and 5 manga chapter metadata entries. No news records or playable links were present in the static seed.
 - [x] Add native section rendering for imported episodes, movies, Specials, characters, trivia, and manga metadata. Clearly label the limited seed and do not represent it as the complete archive.
 - [x] Add character detail sheets with biography, role, aliases, and portrait.
 - [x] Add interactive trivia answers with result feedback and explanation.
 - [x] Add catalog search across episode/movie/character/manga records.
 - [x] Connect the Favorites tab and item controls to the existing on-device LocalLibrary store.
 - [x] Add widget tests for reference episodes, catalog search, and locally persisted favorites.
+- [x] Add a quality chooser for the four legacy episodes with exact user-provided Telegram links (episodes 1, 2, 3, and 6); other episodes remain unavailable unless an admin supplies their real links.
 - [ ] Connect dynamic news and full catalog data to this app's own backend; do not reuse reference credentials or private Firebase configuration.
 
 ## Reference content audit (2026-12-20)
-- The reference repository contains a small static seed: 2 show records (episodes and movies), 8 episode records (one draft), and 6 movie records. This is not a complete episode archive.
+- The reference repository contains a small static seed: 2 show records (episodes and movies), 8 episode records (one draft), and 6 movie records. The app seed additionally includes 3 minimal episode entries solely to attach the user's exact supplied Telegram links for episodes 2, 3, and 6. This is not a complete episode archive.
 - Static reference files also contain 14 character profiles, 12 trivia questions, and 5 manga chapter metadata entries.
 - No static news seed was found in `initialData.ts`; news is handled through the site's dynamic store/catalog. Do not invent news items.
 - The reference includes 22 named character/brand image assets in `public/assets/aistudio`; migrate only assets that are actually used and keep the APK lightweight.
