@@ -4,8 +4,8 @@ This matrix records what exists in `main` and how the TeleConnect rebuild should
 
 | Existing area | Current state observed | TeleConnect treatment |
 |---|---|---|
-| Flutter UI and Dart screens | Existing Little Detective app shell, content sections, admin pages, notifications | Retire old product UI on the feature branch; preserve history. Rebuild native Android UI after confirming the Kotlin/Compose route. |
-| Episode routing and Telegram legacy links | Old configurable episode/manga route logic | Retire from the new product experience; do not carry the old episode cutoff or legacy routing rules into TeleConnect. |
+| Flutter UI and Dart screens | Existing Conan app shell, content sections, admin pages, notifications | Preserve the Conan product identity and approved content workflows. Rebuild the viewer experience natively in Kotlin/Compose; do not turn the product into a generic TeleDrive client. Port required behavior after feature-parity review. |
+| Episode routing and Telegram legacy links | Existing configurable episode/manga route logic | Preserve and review useful Conan-specific episode/manga behavior; migrate required functionality and configurable routing rather than discarding it by default. |
 | Cloudflare Worker + D1 | Existing staff authentication, role, request, and session foundations | Keep as candidate backend foundation; audit every endpoint and migrate/extend schema for catalog, upload jobs, qualities, publish state, bot webhook, and audit log. |
 | Cloudflare deployment configuration | Existing Wrangler and CI files; live deployment not verified | Preserve config as reference; do not deploy or change account resources until reviewed. |
 | Firebase client config and Firestore rules | Legacy Firebase setup and draft rules | Do not copy into the new product or deploy rules. Keep in repository history until backend migration is verified; remove from the new app build only after dependency audit. |
