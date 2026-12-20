@@ -11,6 +11,8 @@ import org.videolan.libvlc.util.VLCVideoLayout
  * VLC engine adapter. UI code talks to this controller instead of depending
  * directly on LibVLC, so another playback engine can be added later.
  */
+data class PlayerTrack(val id: Int, val name: String)
+
 class LibVlcPlaybackController(context: Context) {
     private val libVlc = LibVLC(
         context.applicationContext,
@@ -65,6 +67,40 @@ class LibVlcPlaybackController(context: Context) {
             mediaPlayer.time = positionMs.coerceIn(0L, durationMs())
         }
     }
+
+    fun audioTracks(): List<PlayerTrack> {
+        if (released) return emptyList()
+        return mediaPlayer.audioTracks?.map {
+            PlayerTrack(it.id, it.name?.takeIf(String::isNotBlank) ?: "Audio ${it.id}")
+        }.orEmpty()
+    }
+
+    fun subtitleTracks(): List<PlayerTrack> {
+        if (released) return emptyList()
+        return mediaPlayer.spuTracks?.map {
+            PlayerTrack(it.id, it.name?.takeIf(String::isNotBlank) ?: "Subtitle ${it.id}")
+        }.orEmpty()
+    }
+
+    fun selectAudioTrack(trackId: Int) {
+        if (!released) mediaPlayer.setAudioTrack(trackId)
+    }
+
+    fun selectSubtitleTrack(trackId: Int) {
+        if (!released) mediaPlayer.setSpuTrack(trackId)
+    }
+
+    fun setPlaybackRate(rate: Float) {
+        if (!released && rate in 0.25f..4f) mediaPlayer.setRate(rate)
+    }
+
+    fun playbackRate(): Float = if (released) 1f else mediaPlayer.rate
+
+    fun setSubtitleDelayMs(delayMs: Long) {
+        if (!released) mediaPlayer.setSpuDelay(delayMs * 1000L)
+    }
+
+    fun subtitleDelayMs(): Long = if (released) 0L else mediaPlayer.spuDelay / 1000L
 
     fun release() {
         if (released) return
