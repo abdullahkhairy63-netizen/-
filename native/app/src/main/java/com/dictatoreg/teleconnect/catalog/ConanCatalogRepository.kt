@@ -96,7 +96,7 @@ object ConanCatalogRepository {
                     item.optString("portraitImage"),
                     item.optString("image")
                 )
-                val status = item.optString("status", "published").clean()
+                val status = if (item.has("isActive") && !item.optBoolean("isActive", true)) "inactive" else item.optString("status", "published").clean()
                 add(
                     ConanCatalogItem(
                         id = id.ifBlank { "reference-$index" },
