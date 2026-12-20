@@ -41,7 +41,7 @@ import com.dictatoreg.teleconnect.catalog.PublicCatalogClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// The Little Detective — cinematic navy, cobalt and restrained crimson.
+// Detective Conan — cinematic navy, cobalt and restrained crimson.
 private val Ink = Color(0xFF080D18)
 private val Panel = Color(0xFF111A2A)
 private val Raised = Color(0xFF1A2940)
