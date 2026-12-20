@@ -1,6 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'data/local_library.dart';
 
 import 'data/reference_content_repository.dart';
 
@@ -111,8 +114,11 @@ class _DetectiveHomePageState extends State<DetectiveHomePage> {
           duration: const Duration(milliseconds: 180),
           child: _openedSection != null
               ? _CatalogSectionPage(key: ValueKey(_openedSection!.title), section: _openedSection!)
-              : _selectedIndex == 0
-                  ? _HomeContent(
+               : _selectedIndex == 1
+                  ? const _FavoritesPage()
+                  : _selectedIndex == 2
+                      ? _emptySettings(context)
+                      : _HomeContent(
                       key: const ValueKey('home'),
                       sections: _smallSections,
                       onOpen: _openSection,
@@ -444,6 +450,9 @@ class _CatalogSectionPage extends StatelessWidget {
     if (section.title == 'الشخصيات') {
       return _characterList(context, content.characters);
     }
+    if (section.title == 'البحث') {
+      return _SearchPage(content: content);
+    }
     if (section.title == 'المسابقات') {
       return _triviaList(context, content.trivia);
     }
@@ -520,7 +529,7 @@ class _CatalogSectionPage extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                trailing: const Icon(Icons.link_off_rounded, color: Colors.white54, size: 19),
+                trailing: _FavoriteButton(contentId: _string(item, 'id')),
               ),
             ),
         const SizedBox(height: 4),
@@ -556,9 +565,50 @@ class _CatalogSectionPage extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               isThreeLine: true,
+              onTap: () => _showCharacterDetails(context, item),
             ),
           ),
       ],
+    );
+  }
+
+  void _showCharacterDetails(BuildContext context, Map<String, dynamic> item) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF121A2B),
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(child: _portrait(_string(item, 'portraitImage'))),
+                const SizedBox(height: 14),
+                Text(_string(item, 'nameAr'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                Text(_string(item, 'nameEn'), style: const TextStyle(color: Colors.white60)),
+                const SizedBox(height: 12),
+                if (_string(item, 'aliasAr').isNotEmpty)
+                  Text('الاسم المستعار: ${_string(item, 'aliasAr')}'),
+                if (_string(item, 'roleAr').isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: Text(_string(item, 'roleAr'), style: const TextStyle(color: Color(0xFFB9D7FF))),
+                  ),
+                const SizedBox(height: 14),
+                Text(_string(item, 'bioAr'), style: const TextStyle(height: 1.65)),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _FavoriteButton(contentId: _string(item, 'id')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -569,30 +619,7 @@ class _CatalogSectionPage extends StatelessWidget {
         _sourceNote('اختبارات المعلومات', 'أسئلة الموقع المرجعي مع خياراتها. افتح السؤال لإظهار الإجابة والتفسير.'),
         const SizedBox(height: 8),
         for (final item in items.where((entry) => entry['isActive'] == true))
-          Card(
-            margin: const EdgeInsets.only(bottom: 9),
-            child: ExpansionTile(
-              title: Text(_string(item, 'questionAr'), style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('المستوى: ${_difficulty(_string(item, 'difficulty'))}'),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              children: [
-                for (var i = 0; i < _stringList(item, 'optionsAr').length; i++)
-                  ListTile(
-                    dense: true,
-                    leading: Icon(
-                      i == _number(item, 'correctIndex') ? Icons.check_circle_rounded : Icons.circle_outlined,
-                      color: i == _number(item, 'correctIndex') ? const Color(0xFF61C995) : Colors.white38,
-                    ),
-                    title: Text(_stringList(item, 'optionsAr')[i]),
-                  ),
-                if (_string(item, 'explanationAr').isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(_string(item, 'explanationAr')),
-                  ),
-              ],
-            ),
-          ),
+          _TriviaCard(item: item),
       ],
     );
   }
@@ -722,6 +749,273 @@ class _CatalogSectionPage extends StatelessWidget {
         return 'صعب';
       default:
         return 'متوسط';
+    }
+  }
+}
+
+
+class _FavoriteButton extends StatefulWidget {
+  const _FavoriteButton({required this.contentId});
+  final String contentId;
+
+  @override
+  State<_FavoriteButton> createState() => _FavoriteButtonState();
+}
+
+class _FavoriteButtonState extends State<_FavoriteButton> {
+  bool _favorite = false;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final preferences = await SharedPreferences.getInstance();
+    final value = LocalLibrary(preferences).isFavorite(widget.contentId);
+    if (mounted) setState(() { _favorite = value; _ready = true; });
+  }
+
+  Future<void> _toggle() async {
+    if (widget.contentId.isEmpty) return;
+    final preferences = await SharedPreferences.getInstance();
+    final next = !_favorite;
+    await LocalLibrary(preferences).setFavorite(widget.contentId, next);
+    if (mounted) setState(() => _favorite = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: _favorite ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
+      onPressed: _ready ? _toggle : null,
+      icon: Icon(
+        _favorite ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+        color: _favorite ? const Color(0xFF8CB9FF) : Colors.white60,
+      ),
+    );
+  }
+}
+
+class _FavoritesPage extends StatelessWidget {
+  const _FavoritesPage();
+
+  Future<List<Map<String, dynamic>>> _loadFavorites() async {
+    final preferences = await SharedPreferences.getInstance();
+    final ids = LocalLibrary(preferences).favoriteIds;
+    final content = await ReferenceContentRepository.load();
+    final all = <Map<String, dynamic>>[
+      ...content.episodes,
+      ...content.movies,
+      ...content.characters,
+      ...content.manga,
+    ];
+    return all.where((item) => ids.contains(item['id'])).toList(growable: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _loadFavorites(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          if (snapshot.hasError) {
+            return const Center(child: Text('تعذر تحميل المفضلة'));
+          }
+          return const Center(child: CircularProgressIndicator());
+        }
+        final items = snapshot.data!;
+        if (items.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.bookmark_border_rounded, size: 48, color: Color(0xFF8CB9FF)),
+                  SizedBox(height: 12),
+                  Text('قائمتك فارغة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  SizedBox(height: 6),
+                  Text('أضف الحلقات أو الأفلام أو الشخصيات إلى المفضلة لتجدها هنا.', textAlign: TextAlign.center),
+                ],
+              ),
+            ),
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            for (final item in items)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  title: Text((item['title'] as String?) ?? (item['nameAr'] as String?) ?? 'عنصر محفوظ'),
+                  subtitle: Text((item['nameEn'] as String?) ?? (item['arc'] as String?) ?? ''),
+                  trailing: _FavoriteButton(contentId: (item['id'] as String?) ?? ''),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SearchPage extends StatefulWidget {
+  const _SearchPage({required this.content});
+  final ReferenceContent content;
+
+  @override
+  State<_SearchPage> createState() => _SearchPageState();
+}
+
+class _SearchPageState extends State<_SearchPage> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = <Map<String, dynamic>>[
+      ...widget.content.episodes.map((item) => {...item, '_kind': 'حلقة'}),
+      ...widget.content.movies.map((item) => {...item, '_kind': 'فيلم'}),
+      ...widget.content.characters.map((item) => {...item, '_kind': 'شخصية'}),
+      ...widget.content.manga.map((item) => {...item, '_kind': 'مانجا'}),
+    ];
+    final q = _query.trim().toLowerCase();
+    final results = q.isEmpty
+        ? <Map<String, dynamic>>[]
+        : entries.where((item) {
+            final searchable = [
+              item['title'],
+              item['nameAr'],
+              item['nameEn'],
+              item['aliasAr'],
+              item['arc'],
+              item['arcAr'],
+              item['fileNumber'],
+            ].whereType<String>().join(' ').toLowerCase();
+            return searchable.contains(q);
+          }).take(50).toList(growable: false);
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+          child: TextField(
+            autofocus: false,
+            onChanged: (value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              hintText: 'ابحث عن حلقة أو فيلم أو شخصية أو فصل...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(onPressed: () => setState(() => _query = ''), icon: const Icon(Icons.close_rounded)),
+              filled: true,
+              fillColor: const Color(0xFF172642),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+            ),
+          ),
+        ),
+        Expanded(
+          child: q.isEmpty
+              ? const Center(child: Text('اكتب كلمة للبحث داخل المحتوى المستورد.'))
+              : results.isEmpty
+                  ? const Center(child: Text('لا توجد نتائج مطابقة في المحتوى المتاح.'))
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(14),
+                      itemCount: results.length,
+                      itemBuilder: (context, index) {
+                        final item = results[index];
+                        final title = (item['title'] as String?) ?? (item['nameAr'] as String?) ?? '';
+                        final subtitle = (item['_kind'] as String?) ?? '';
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: ListTile(
+                            title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(subtitle),
+                            trailing: _FavoriteButton(contentId: (item['id'] as String?) ?? ''),
+                          ),
+                        );
+                      },
+                    ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TriviaCard extends StatefulWidget {
+  const _TriviaCard({required this.item});
+  final Map<String, dynamic> item;
+
+  @override
+  State<_TriviaCard> createState() => _TriviaCardState();
+}
+
+class _TriviaCardState extends State<_TriviaCard> {
+  int? _selected;
+  bool _submitted = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = (widget.item['optionsAr'] as List<dynamic>? ?? const []).whereType<String>().toList();
+    final correct = (widget.item['correctIndex'] as num?)?.toInt() ?? -1;
+    final isCorrect = _selected == correct;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text((widget.item['questionAr'] as String?) ?? '', style: const TextStyle(fontWeight: FontWeight.w800, height: 1.5)),
+            const SizedBox(height: 5),
+            Text('المستوى: ${_difficulty((widget.item['difficulty'] as String?) ?? '')}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+            const SizedBox(height: 8),
+            for (var i = 0; i < options.length; i++)
+              RadioListTile<int>(
+                value: i,
+                groupValue: _selected,
+                onChanged: _submitted ? null : (value) => setState(() => _selected = value),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(options[i]),
+              ),
+            if (!_submitted)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton(
+                  onPressed: _selected == null ? null : () => setState(() => _submitted = true),
+                  child: const Text('تحقق من الإجابة'),
+                ),
+              )
+            else ...[
+              Text(
+                isCorrect ? 'إجابة صحيحة!' : 'ليست الإجابة الصحيحة.',
+                style: TextStyle(fontWeight: FontWeight.w800, color: isCorrect ? const Color(0xFF61C995) : const Color(0xFFFF9B9B)),
+              ),
+              if (((widget.item['explanationAr'] as String?) ?? '').isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 7),
+                  child: Text((widget.item['explanationAr'] as String), style: const TextStyle(height: 1.5)),
+                ),
+              TextButton(
+                onPressed: () => setState(() { _selected = null; _submitted = false; }),
+                child: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _difficulty(String value) {
+    switch (value) {
+      case 'easy': return 'سهل';
+      case 'hard': return 'صعب';
+      default: return 'متوسط';
     }
   }
 }
