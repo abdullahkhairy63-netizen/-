@@ -1,12 +1,30 @@
-name: Android CI
+name: Legacy Flutter CI
 on:
   push:
     branches: [main, "feature/**"]
+    paths:
+      - "lib/**"
+      - "test/**"
+      - "assets/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - "firebase/**"
+      - "android/**"
+      - ".github/workflows/android-ci.yml"
   pull_request:
     branches: [main]
+    paths:
+      - "lib/**"
+      - "test/**"
+      - "assets/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - "firebase/**"
+      - "android/**"
+      - ".github/workflows/android-ci.yml"
   workflow_dispatch:
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: legacy-flutter-ci-${{ github.ref }}
   cancel-in-progress: false
 permissions:
   contents: read
@@ -94,6 +112,6 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: the-little-detective-debug-apk
+          name: legacy-flutter-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
