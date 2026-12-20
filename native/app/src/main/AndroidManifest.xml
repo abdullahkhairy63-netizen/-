@@ -10,6 +10,7 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".telegram.TelegramAccountLoginActivity" android:exported="false" />
+        <activity android:name=".StaffManagementActivity" android:exported="false" />
         <activity
             android:name=".player.PlayerActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
