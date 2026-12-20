@@ -169,7 +169,7 @@ async function handle(request, env) {
   }
 
   if (method === "GET" && path === "/v1/owner/stream-relay") {
-    const owner = await authenticate(request, env);
+    const owner = await authenticate(request, env, true);
     if (!owner || owner.role !== "owner") {
       return response(request, env, { error: "owner_only" }, 403);
     }
