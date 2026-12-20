@@ -23,9 +23,34 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.dictatoreg.teleconnect.BuildConfig
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Viewer-owned Telegram login. All TDLib credentials and session data stay on this device. */
+private fun fetchPlatformStorageInvite(baseUrl: String): String {
+    require(baseUrl.startsWith("https://")) { "Storage API must use HTTPS" }
+    val connection = (URL(baseUrl.trimEnd('/') + "/v1/telegram/storage").openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 12_000
+        readTimeout = 20_000
+        setRequestProperty("Accept", "application/json")
+    }
+    try {
+        val status = connection.responseCode
+        val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+        check(status in 200..299) {
+            if (status == 404) "قناة التخزين لم يتم تأسيسها بعد." else "تعذر جلب دعوة قناة التخزين (HTTP $status)."
+        }
+        return JSONObject(body).getString("invite_link")
+    } finally {
+        connection.disconnect()
+    }
+}
+
 class TelegramAccountLoginActivity : ComponentActivity() {
     private val session by lazy { TelegramSessionProvider.get(this) }
 
@@ -48,6 +73,24 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                 var joining by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
                 session.onStatusChanged = { next -> runOnUiThread { status = next } }
+
+                LaunchedEffect(status.state) {
+                    if (status.state == TelegramUserSession.AuthState.READY && !joining) {
+                        joining = true
+                        val joined = runCatching {
+                            val link = withContext(Dispatchers.IO) {
+                                fetchPlatformStorageInvite(BuildConfig.TELECONNECT_API_BASE_URL)
+                            }
+                            inviteLink = link
+                            session.joinPrivateStorageChannel(link)
+                        }
+                        message = joined.fold(
+                            { "تم تسجيل الدخول والانضمام لقناة التخزين الخاصة تلقائيًا." },
+                            { it.message ?: "تعذر الانضمام التلقائي لقناة التخزين." }
+                        )
+                        joining = false
+                    }
+                }
 
                 Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D12)) {
                     Column(
@@ -89,7 +132,7 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                         }
                         if (status.state == TelegramUserSession.AuthState.READY) {
                             Text("تم تسجيل الدخول. جلسة تيليجرام محفوظة محليًا على جهازك.", color = Color(0xFF73D9A1))
-                            Text("لو قناة التخزين خاصة، انضم إليها مرة واحدة من هنا.", color = Color(0xFFB8BECA))
+                            Text("التطبيق يجلب دعوة القناة الخاصة من المنصة وينضم إليها تلقائيًا بعد تسجيل الدخول.", color = Color(0xFFB8BECA))
                             OutlinedTextField(inviteLink, { inviteLink = it.trim() }, Modifier.fillMaxWidth(), label = { Text("رابط دعوة قناة التخزين الخاصة") })
                             Button(
                                 onClick = {
