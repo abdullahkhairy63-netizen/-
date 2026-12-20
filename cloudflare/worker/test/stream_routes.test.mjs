@@ -133,7 +133,7 @@ test("scoped relay ticket is accepted only for the owner WebSocket route", async
   const ticket = (await issued.json()).token;
   let forwarded = false;
   const response = await worker.fetch(new Request("https://api.example/v1/owner/stream-relay", {
-    headers: { authorization: "Bearer " + ticket, upgrade: "websocket" }
+    headers: { authorization: "Bearer " + ticket }
   }), {
     DB: ownerDb(),
     SESSION_SECRET: secret,
