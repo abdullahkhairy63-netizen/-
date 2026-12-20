@@ -1,51 +1,58 @@
-# Public playback delivery — no-R2 constraint and architecture blocker
+# Shared Telegram library — owner-origin relay
 
-Status: unresolved blocker for production playback. R2 is not approved and must not be introduced. No paid service has been created.
+Status: **implementation scaffold added; runtime validation and deployment remain pending.**
 
-## The mismatch
-TeleConnect's viewer requirement is public browsing/playback without a TeleConnect account. Telegram is currently the planned upload/archive channel.
+## Product contract
 
-The Telegram Bot API webhook can receive file metadata and message identifiers, but the standard Bot API `getFile` download path is limited to 20 MB. Telegram documents unlimited downloads only when running a Local Bot API Server, which requires hosting that server. A Cloudflare Worker calling the standard Bot API cannot bypass this limit.
+- Original media stays in the private Telegram storage channel.
+- The Conan app is the only viewer UI. Viewers browse anonymously and never sign in to Telegram.
+- One owner TDLib session resolves the approved channel message and reads requested byte ranges.
+- The owner device keeps one outbound authenticated WebSocket to a Cloudflare Durable Object.
+- Anonymous viewers request an HTTPS media URL. The Worker checks that the media asset is published and imported, then the Durable Object requests only the needed byte window from the owner's TDLib session.
+- The relay forwards transient chunks only. It does not persist video files, create a second media library, or expose Telegram session credentials.
+- Bot approval and content organization remain separate from ingestion and publication.
 
-The owner's TDLib session can access the same channel messages and download larger media, but that session is local to the owner's Android device. It cannot act as a reliable public streaming origin for every viewer.
+## Implemented code path
 
-Therefore, the current bot + local TDLib design does not yet satisfy large-file public playback for anonymous viewers.
+1. `cloudflare/worker/src/stream_relay.js`
+   - One SQLite-backed Durable Object holds the owner's WebSocket.
+   - Supports GET, HEAD, standard single HTTP byte ranges, suffix ranges, seek and chunked streaming.
+   - Multiplexes independent viewer range reads with request IDs.
+   - Rejects invalid/multipart ranges, bounds chunk size and in-flight reads, times out stalled owner reads.
+2. `cloudflare/worker/src/index.js`
+   - Owner-only ticket exchange endpoint: `POST /v1/owner/stream-relay-ticket`.
+   - Ticket is scoped to the owner relay route, expires after 30 days and is invalidated when the owner's staff session version changes.
+   - Owner WebSocket endpoint: `GET /v1/owner/stream-relay`.
+   - Anonymous viewer endpoint: `GET|HEAD /v1/media/{assetId}/stream`.
+   - Only assets with `status='ready'` and `ingestion_status='imported'` are relayed. Telegram chat/message identifiers are never returned in public catalog JSON.
+3. `native/app/.../OwnerStreamRelayService.kt`
+   - Foreground Android service connects outbound to the Worker using the scoped ticket.
+   - Resolves the Telegram channel message through the existing owner TDLib session and reads only the requested byte range.
+   - Serializes TDLib reads to avoid concurrent range-download cancellation races.
+   - The ticket is stored encrypted using Android Keystore-backed AES-GCM.
+4. The public catalog now returns a playback URL only for ready, imported assets; the quality mapper enables playback only when that URL is present.
 
-## Viable paths
+## Operational constraints
 
-### A. Telegram archive + public media mirror (not approved; requires a separate decision)
-- Staff continue uploading originals to the private Telegram storage channel.
-- Owner's TDLib client resolves each channel message and transfers approved media to a public-delivery object store.
-- Worker stores object keys and metadata; viewers receive byte-range capable media URLs without signing into Telegram.
-- R2 Standard currently includes 10 GB-month storage, 1 million Class A operations and 10 million Class B operations per month, with no egress charge. Storage above the free allowance is billable; Cloudflare's published new-subscription Standard rate changes to $0.0185/GB-month from 2027-01-01.
-- We can enforce a strict 10 GB cap and block further mirror uploads before any overage. No paid overage or billing activation without explicit approval.
-- Telegram remains the private original/archive and upload workflow; R2 is only the public delivery cache.
+- The owner's Android device is the origin. It must be powered, online, signed in to Telegram and running the relay service. If it disconnects, public playback returns an unavailable response; there is no hidden fallback host.
+- Android battery optimization, manufacturer background limits, mobile data/Wi-Fi stability and foreground-service restrictions can interrupt availability. The owner should keep the app unrestricted and the relay service running.
+- Cloudflare Durable Objects are available on Workers Free with SQLite storage, but free usage quotas apply (including daily request and active-duration limits). This is not unlimited hosting. Do not upgrade or enable billing without explicit approval.
+- Telegram remains the only persistent media store. The relay does not use R2, Tunnel, a VPS, Bot API file downloads or a second file archive.
+- A 30-day scoped relay ticket is separate from the owner's normal login token. It cannot access staff/admin endpoints and can be revoked by changing the owner's session version.
 
-### B. Telegram-only storage
-- Keep files only in Telegram and use the owner's TDLib session for playback.
-- This requires every viewer device to authenticate with its own Telegram account and have channel access, or accept playback handoff into Telegram.
-- It does not satisfy the current anonymous in-app playback requirement.
+## Verification status
 
-### C. Self-host a Local Bot API Server or MTProto relay
-- Can remove the standard Bot API download limit, but needs an always-on server/VPS or equivalent compute.
-- This conflicts with the current no-VPS/no-paid-infrastructure constraint and is not recommended without a separate approval.
+Automated Worker tests cover byte-range slicing, suffix ranges, HEAD, invalid/multipart ranges, concurrent viewer request correlation, owner-offline behavior, ticket scope, public publication gating and forwarding of the requested Range header. These tests simulate the owner socket; they do not prove Telegram network playback.
 
-## Hard release gate
-Do not claim public streaming of large Telegram files works until the selected path is implemented and tested with:
-- a file larger than 20 MB,
-- HTTP byte-range requests and seek near beginning/middle/end,
-- interrupted transfer and resume,
-- multiple viewers,
-- and a low-end Android device.
+Do not claim end-to-end playback is complete until all of the following pass on a real owner Telegram session and at least two viewer devices:
 
-Do not create the Telegram bot or configure production storage until the public-delivery decision is approved.
+- A Telegram channel video larger than 20 MB streams without a full-file pre-download.
+- HEAD and byte-range requests return correct Content-Length / Content-Range.
+- Seeking near the beginning, middle and end works.
+- Two or more viewers can seek and play without mixing bytes.
+- Owner disconnect/reconnect and Telegram session recovery work.
+- Viewer disconnect cancels work cleanly and stalled reads time out.
+- Playback continues on the low-end Android device without memory growth or excessive battery drain.
+- Free-tier quotas are monitored; no paid plan or paid service is activated.
 
-
-## No-R2 investigation update — 2026-12-20
-
-- Cloudflare Worker + standard Telegram Bot API remains insufficient for large-file anonymous delivery: the documented Bot API download route is limited to 20 MB.
-- A Cloudflare Tunnel from the owner's Android phone is not a valid public video-delivery workaround. Cloudflare explicitly subjects public-hostname Tunnel traffic to its video/large-file delivery restriction; video delivery is permitted through specific paid products such as Stream or Enterprise Stream Delivery. Do not route public playback through a Worker or public Tunnel to evade this restriction.
-- A Termux tunnel binary or Android wrapper may make a local service reachable, but does not change Cloudflare's service terms, phone uptime, battery, bandwidth or concurrency constraints.
-- A private network route is not an anonymous public viewer route and therefore does not satisfy the product requirement.
-- Consequently, under the simultaneous constraints of anonymous viewers, Telegram-only media storage, no R2, no paid video delivery, and no always-on external origin, there is currently no proven architecture for public large-file playback. Keep the catalog and quality metadata integration moving, but do not expose fake playable links or claim public streaming.
-- Revisit only if a compliant external origin/delivery option is explicitly approved, or if the product requirement changes to authenticated Telegram viewers / owner-device-only playback.
+No production Worker deployment, D1 migration, bot token, owner session or billing change is performed by this branch.
