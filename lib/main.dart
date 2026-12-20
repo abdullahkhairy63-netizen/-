@@ -743,17 +743,7 @@ class _CatalogSectionPage extends StatelessWidget {
     return (item[key] as List<dynamic>? ?? const []).whereType<String>().toList(growable: false);
   }
 
-  static String _difficulty(String value) {
-    switch (value) {
-      case 'easy':
-        return 'سهل';
-      case 'hard':
-        return 'صعب';
-      default:
-        return 'متوسط';
-    }
-  }
-}
+
 
 
 class _FavoriteButton extends StatefulWidget {
