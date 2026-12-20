@@ -34,11 +34,11 @@ Positive foundations:
 
 1. **Bootstrap rate limiting:** owner setup currently relies on the bootstrap secret but has no attempt counter or explicit request-size/IP throttling specific to bootstrap.
 2. **Rate-limit storage growth:** old `login_attempts` windows are indexed but never pruned; add bounded cleanup.
-3. **Shared staff password model:** the current request flow asks each applicant for the shared password and then stores a password hash which is discarded on approval in favor of a Worker-wide shared password. This is not a suitable final individual staff credential design. Replace with owner-issued invitation/approval and individual credentials or another reviewed model; do not silently preserve the shared-password mechanism.
+3. **Staff credentials:** fixed on the feature branch. New applicants choose their own password, the Worker stores a salted PBKDF2 hash, and owner approval creates an individual staff login. The historical shared-password flag remains only for legacy row compatibility.
 4. **CORS:** responses to disallowed origins omit allow-origin, which is acceptable for browsers, but non-browser clients are not origin-protected. CORS is not authentication. Keep server-side auth mandatory.
 5. **Role granularity:** current capabilities cover only staff, catalog, news, comments and dashboard. Add explicit content, media-upload, media-confirm, bot-configuration, storage-configuration and audit permissions.
-6. **Audit trail:** staff approval and role changes are not recorded in a dedicated immutable audit-events table.
-7. **Content API absent:** no catalog, media, upload-request, bot webhook, Telegram channel ingestion, publication, player-source or download APIs exist yet.
+6. **Audit trail:** added in migration 0003; staff, catalog and upload workflow actions are now written to append-only audit_events.
+7. **Content API:** public catalog, item detail, staff catalog creation, entries, upload requests, media quality correction and publish/cancel routes are now present. Media player-source delivery and download APIs remain unimplemented.
 8. **Bot webhook absent:** no Telegram webhook secret validation, update de-duplication, channel/chat allowlist, or reply-to-request correlation exists.
 9. **Request validation:** add strict per-route schemas, maximum lengths, content-type enforcement, idempotency keys and consistent error handling before exposing new routes.
 10. **Owner protection:** current owner row is protected from staff patching, but multi-owner policy and owner recovery need an explicit decision before implementation.
