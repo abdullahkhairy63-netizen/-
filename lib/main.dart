@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'data/local_library.dart';
 import 'pages/staff_access_page.dart';
+import 'pages/notifications_page.dart';
 
 import 'data/reference_content_repository.dart';
 import 'models/episode.dart';
@@ -428,6 +429,9 @@ class _CatalogSectionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (section.title == 'الإشعارات') {
+      return const NotificationsPage();
+    }
     return FutureBuilder<ReferenceContent>(
       future: ReferenceContentRepository.load(),
       builder: (context, snapshot) {
