@@ -32,7 +32,6 @@ jobs:
           node --check src/index.js
           node --check src/catalog_routes.js
           node --check src/telegram_routes.js
-          node --check src/stream_relay.js
       - name: Test Telegram webhook security
         run: node --test test/*.test.mjs
       - name: Validate D1 migration SQL and TeleConnect schema
