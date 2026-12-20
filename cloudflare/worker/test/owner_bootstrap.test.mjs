@@ -59,8 +59,7 @@ function ownerRequest() {
       username: "platform_owner",
       password: "a-very-long-owner-password",
       telegram_user_id: "123456789",
-      storage_chat_id: "-1001234567890",
-      storage_invite_link: "https://t.me/+privateInviteHash"
+      storage_chat_id: "-1001234567890"
     })
   });
 }
@@ -120,4 +119,71 @@ test("owner setup refuses to proceed without the one-time bootstrap token", asyn
   const response = await worker.fetch(ownerRequest(), env);
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "bootstrap_disabled" });
+});
+
+
+test("owner bootstrap creates and stores a Bot API join-request invite, never a client-supplied direct invite", async () => {
+  const env = makeEnv();
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const method = String(url).split("/").pop();
+    calls.push({ method, body: options.body ? JSON.parse(options.body) : {} });
+    let result;
+    if (method === "getChat") result = { type: "channel" };
+    else if (method === "getMe") result = { id: 777000, username: "test_storage_bot" };
+    else if (method === "getChatMember") {
+      const payload = JSON.parse(options.body);
+      result = payload.user_id === 123456789
+        ? { status: "creator" }
+        : { status: "administrator", can_invite_users: true };
+    } else if (method === "createChatInviteLink") {
+      assert.equal(JSON.parse(options.body).creates_join_request, true);
+      result = { invite_link: "https://t.me/+approvalOnlyLink" };
+    } else if (method === "setWebhook") result = true;
+    else throw new Error("Unexpected Telegram Bot API method: " + method);
+    return new Response(JSON.stringify({ ok: true, result }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(ownerRequest(), env);
+    const payload = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(payload));
+    assert.deepEqual(payload, { ok: true, message: "owner_initialized" });
+    assert.ok(calls.some(call => call.method === "createChatInviteLink"));
+    assert.equal(env.batchCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("public storage bootstrap refuses legacy invites that are not marked approval-gated", async () => {
+  const env = makeEnv();
+  env.DB.prepare = sql => ({
+    first: async () => ({
+      storage_chat_id: "-1001234567890",
+      storage_invite_link: "https://t.me/+legacyDirectInvite",
+      storage_invite_is_join_request: 0
+    })
+  });
+  const response = await worker.fetch(new Request(base + "/v1/telegram/storage"), env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "storage_invite_rotation_required" });
+});
+
+test("public storage bootstrap exposes only a join-request invite", async () => {
+  const env = makeEnv();
+  env.DB.prepare = sql => ({
+    first: async () => ({
+      storage_chat_id: "-1001234567890",
+      storage_invite_link: "https://t.me/+approvalOnlyLink",
+      storage_invite_is_join_request: 1
+    })
+  });
+  const response = await worker.fetch(new Request(base + "/v1/telegram/storage"), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    chat_id: "-1001234567890",
+    invite_link: "https://t.me/+approvalOnlyLink",
+    requires_approval: true
+  });
 });
