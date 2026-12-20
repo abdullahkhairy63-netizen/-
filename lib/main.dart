@@ -1,18 +1,21 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'data/local_library.dart';
+import 'pages/staff_access_page.dart';
 
 import 'data/reference_content_repository.dart';
 import 'models/episode.dart';
 import 'models/platform_config.dart';
 import 'services/episode_route_resolver.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   runApp(const LittleDetectiveApp());
 }
 
@@ -107,6 +110,15 @@ class _DetectiveHomePageState extends State<DetectiveHomePage> {
             style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2),
           ),
           actions: [
+            IconButton(
+              tooltip: 'طلب صلاحية مشرف',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const StaffAccessPage(),
+                ),
+              ),
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+            ),
             IconButton(
               tooltip: 'الإشعارات',
               onPressed: () => _openSection(const _Section('الإشعارات', Icons.notifications_none_rounded)),
