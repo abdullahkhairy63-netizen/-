@@ -113,20 +113,22 @@ class _DetectiveHomePageState extends State<DetectiveHomePage> {
         body: AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
           child: _openedSection != null
-              ? _CatalogSectionPage(key: ValueKey(_openedSection!.title), section: _openedSection!)
-               : _selectedIndex == 1
-                  ? const _FavoritesPage()
-                  : _selectedIndex == 2
-                      ? _emptySettings(context)
-                      : _HomeContent(
+              ? _CatalogSectionPage(
+                  key: ValueKey(_openedSection!.title),
+                  section: _openedSection!,
+                )
+              : _selectedIndex == 0
+                  ? _HomeContent(
                       key: const ValueKey('home'),
                       sections: _smallSections,
                       onOpen: _openSection,
                     )
-                  : _CatalogSectionPage(
-                      key: ValueKey(current.title),
-                      section: current,
-                    ),
+                  : _selectedIndex == 1
+                      ? const _FavoritesPage()
+                      : _CatalogSectionPage(
+                          key: ValueKey(current.title),
+                          section: current,
+                        ),
         ),
         bottomNavigationBar: _openedSection == null
             ? NavigationBar(
