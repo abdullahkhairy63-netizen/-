@@ -138,6 +138,9 @@ private fun ConanApp(resumeCounter: Int) {
     }
     var catalog by remember { mutableStateOf<ConanCatalogData?>(null) }
     var loadError by remember { mutableStateOf(false) }
+    var nextCursors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var loadingMore by remember { mutableStateOf(false) }
+    val catalogScope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("home") }
     var section by remember { mutableStateOf<ConanSection?>(null) }
     var query by remember { mutableStateOf("") }
@@ -165,32 +168,86 @@ private fun ConanApp(resumeCounter: Int) {
             val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
             val api = PublicCatalogClient()
             suspend fun fetchType(type: String) = withContext(Dispatchers.IO) {
-                runCatching { api.fetchPublishedItems(baseUrl, type) }
+                runCatching { api.fetchPublishedItemsPage(baseUrl, type) }
                     .onFailure { loadError = true }
-                    .getOrDefault(emptyList())
+                    .getOrDefault(PublicCatalogClient.CatalogPage(emptyList(), null))
             }
-            val remoteEpisodes = if (baseUrl.startsWith("https://")) withContext(Dispatchers.IO) {
-                runCatching { api.fetchApprovedEpisodes(baseUrl) }
+            val cursors = mutableMapOf<String, String>()
+            val episodePage = if (baseUrl.startsWith("https://")) withContext(Dispatchers.IO) {
+                runCatching { api.fetchApprovedEpisodesPage(baseUrl) }
                     .onFailure { loadError = true }
-                    .getOrDefault(emptyList())
-            } else emptyList()
-            val remoteMovies = if (baseUrl.startsWith("https://")) fetchType("movie") else emptyList()
-            val remoteSpecials = if (baseUrl.startsWith("https://")) fetchType("special") else emptyList()
-            val remoteOva = if (baseUrl.startsWith("https://")) fetchType("ova") + fetchType("ona") else emptyList()
-            val remoteManga = if (baseUrl.startsWith("https://")) fetchType("manga") else emptyList()
-            val remoteNews = if (baseUrl.startsWith("https://")) fetchType("news") else emptyList()
-            val remotePosts = if (baseUrl.startsWith("https://")) fetchType("post") else emptyList()
+                    .getOrDefault(PublicCatalogClient.CatalogPage(emptyList(), null))
+            } else PublicCatalogClient.CatalogPage(emptyList(), null)
+            episodePage.nextCursor?.let { cursors["episodes"] = it }
+            val moviePage = if (baseUrl.startsWith("https://")) fetchType("movie") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            moviePage.nextCursor?.let { cursors["movies"] = it }
+            val specialPage = if (baseUrl.startsWith("https://")) fetchType("special") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            specialPage.nextCursor?.let { cursors["specials"] = it }
+            val ovaPage = if (baseUrl.startsWith("https://")) fetchType("ova") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            ovaPage.nextCursor?.let { cursors["ova"] = it }
+            val onaPage = if (baseUrl.startsWith("https://")) fetchType("ona") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            onaPage.nextCursor?.let { cursors["ona"] = it }
+            val mangaPage = if (baseUrl.startsWith("https://")) fetchType("manga") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            mangaPage.nextCursor?.let { cursors["manga"] = it }
+            val newsPage = if (baseUrl.startsWith("https://")) fetchType("news") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            newsPage.nextCursor?.let { cursors["news"] = it }
+            val postPage = if (baseUrl.startsWith("https://")) fetchType("post") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            postPage.nextCursor?.let { cursors["posts"] = it }
+            nextCursors = cursors
             catalog = localCatalog.copy(
-                episodes = remoteEpisodes,
-                movies = remoteMovies,
-                specials = remoteSpecials,
-                ova = remoteOva,
-                manga = remoteManga,
-                news = remoteNews,
-                posts = remotePosts
+                episodes = episodePage.items,
+                movies = moviePage.items,
+                specials = specialPage.items,
+                ova = ovaPage.items + onaPage.items,
+                manga = mangaPage.items,
+                news = newsPage.items,
+                posts = postPage.items
             )
         } else {
             catalog = null
+        }
+    }
+
+    fun requestNextPage(sectionKey: String) {
+        if (loadingMore) return
+        val cursor = nextCursors[sectionKey] ?: return
+        val currentCatalog = catalog ?: return
+        loadingMore = true
+        catalogScope.launch {
+            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+            val api = PublicCatalogClient()
+            val pageResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (sectionKey == "episodes") api.fetchApprovedEpisodesPage(baseUrl, cursor)
+                    else {
+                        val type = when (sectionKey) {
+                            "movies" -> "movie"
+                            "specials" -> "special"
+                            "ova" -> "ova"
+                            "manga" -> "manga"
+                            "news" -> "news"
+                            "posts" -> "post"
+                            else -> error("Unsupported catalog section")
+                        }
+                        api.fetchPublishedItemsPage(baseUrl, type, cursor)
+                    }
+                }
+            }
+            pageResult.onSuccess { page ->
+                catalog = when (sectionKey) {
+                    "episodes" -> currentCatalog.copy(episodes = currentCatalog.episodes + page.items)
+                    "movies" -> currentCatalog.copy(movies = currentCatalog.movies + page.items)
+                    "specials" -> currentCatalog.copy(specials = currentCatalog.specials + page.items)
+                    "ova" -> currentCatalog.copy(ova = currentCatalog.ova + page.items)
+                    "manga" -> currentCatalog.copy(manga = currentCatalog.manga + page.items)
+                    "news" -> currentCatalog.copy(news = currentCatalog.news + page.items)
+                    "posts" -> currentCatalog.copy(posts = currentCatalog.posts + page.items)
+                    else -> currentCatalog
+                }
+                nextCursors = if (page.nextCursor == null) nextCursors - sectionKey
+                    else nextCursors + (sectionKey to page.nextCursor)
+            }.onFailure { loadError = true }
+            loadingMore = false
         }
     }
 
@@ -278,7 +335,10 @@ private fun ConanApp(resumeCounter: Int) {
                 section != null -> SectionScreen(
                     section = section!!, catalog = catalog, favorites = favorites,
                     onToggleFavorite = { id -> toggleFavorite(id) },
-                    onOpenItem = { selected = it }, onBack = { section = null }
+                    onOpenItem = { selected = it }, onBack = { section = null },
+                    canLoadMore = section!!.key in nextCursors,
+                    loadingMore = loadingMore,
+                    onLoadMore = { requestNextPage(section!!.key) }
                 )
                 tab == "home" -> HomeScreen(catalog, loadError, { section = it })
                 tab == "search" -> SearchScreen(catalog, query, { query = it }, { selected = it })
@@ -488,7 +548,8 @@ private fun MetricTile(label: String, value: Int?, modifier: Modifier) {
 @Composable
 private fun SectionScreen(
     section: ConanSection, catalog: ConanCatalogData?, favorites: Set<String>,
-    onToggleFavorite: (String) -> Unit, onOpenItem: (ConanCatalogItem) -> Unit, onBack: () -> Unit
+    onToggleFavorite: (String) -> Unit, onOpenItem: (ConanCatalogItem) -> Unit, onBack: () -> Unit,
+    canLoadMore: Boolean, loadingMore: Boolean, onLoadMore: () -> Unit
 ) {
     val rows = when (section.key) {
         "episodes" -> catalog?.episodes.orEmpty()
@@ -522,6 +583,18 @@ private fun SectionScreen(
             ) {
                 items(rows, key = { it.id }) { item ->
                     CatalogRow(item, item.id in favorites, { onToggleFavorite(item.id) }) { onOpenItem(item) }
+                }
+                if (canLoadMore) {
+                    item {
+                        OutlinedButton(
+                            onClick = onLoadMore,
+                            enabled = !loadingMore,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                        ) {
+                            if (loadingMore) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text("تحميل المزيد")
+                        }
+                    }
                 }
             }
         }
