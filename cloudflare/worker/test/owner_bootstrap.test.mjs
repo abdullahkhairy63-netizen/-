@@ -156,7 +156,7 @@ test("owner bootstrap creates and stores a Bot API join-request invite, never a 
     const payload = await response.json();
     assert.equal(response.status, 201, JSON.stringify(payload));
     assert.deepEqual(payload, { ok: true, message: "owner_initialized" });
-    assert.ok(calls.some(call => call.method === "createChatInviteLink"));
+    assert.ok(calls.some(call => call.method === "createChatInviteLink"));\n    const webhookCall = calls.find(call => call.method === "setWebhook");\n    assert.ok(webhookCall.body.allowed_updates.includes("chat_join_request"));
     assert.equal(env.batchCalls, 1);
   } finally {
     globalThis.fetch = originalFetch;
