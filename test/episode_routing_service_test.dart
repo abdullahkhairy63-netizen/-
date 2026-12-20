@@ -3,6 +3,7 @@ import 'package:the_little_detective/data/platform_config_repository.dart';
 import 'package:the_little_detective/models/episode.dart';
 import 'package:the_little_detective/models/platform_config.dart';
 import 'package:the_little_detective/services/episode_routing_service.dart';
+import 'package:the_little_detective/services/episode_route_resolver.dart';
 
 class _FakeConfigRepository implements PlatformConfigRepository {
   _FakeConfigRepository(this.config);
