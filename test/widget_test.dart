@@ -8,20 +8,36 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  Future<void> settlePage(WidgetTester tester) async {
+    // Let route transitions and the reference JSON FutureBuilder complete.
+    // Avoid pumpAndSettle because image placeholders may animate forever.
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 900));
+  }
+
+  Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      finder,
+      260,
+      scrollable: scrollable,
+      maxScrolls: 12,
+    );
+  }
+
   Future<void> openSection(WidgetTester tester, String title) async {
     await tester.pumpWidget(const LittleDetectiveApp());
+    await settlePage(tester);
     final target = find.text(title).first;
-    await tester.ensureVisible(target);
+    await scrollTo(tester, target);
     await tester.tap(target);
-    // Avoid pumpAndSettle: cached-image placeholders may contain an
-    // intentionally repeating progress animation.
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump();
+    await settlePage(tester);
   }
 
   testWidgets('home screen shows the app identity and primary sections',
       (tester) async {
     await tester.pumpWidget(const LittleDetectiveApp());
+    await settlePage(tester);
 
     expect(find.text('المتحري الصغير'), findsOneWidget);
     expect(find.text('مرحبًا بك في عالم المتحري الصغير'), findsOneWidget);
@@ -42,8 +58,10 @@ void main() {
       (tester) async {
     await openSection(tester, 'الحلقات');
 
-    await tester.tap(find.text('جريمة في قطار الموت'));
-    await tester.pump(const Duration(milliseconds: 250));
+    final episode = find.text('جريمة في قطار الموت');
+    await scrollTo(tester, episode);
+    await tester.tap(episode);
+    await settlePage(tester);
 
     expect(find.text('360p'), findsOneWidget);
     expect(find.text('1080p'), findsOneWidget);
@@ -53,16 +71,17 @@ void main() {
   testWidgets('search finds imported characters by English name',
       (tester) async {
     await tester.pumpWidget(const LittleDetectiveApp());
+    await settlePage(tester);
+
     final searchTile = find.text('البحث').first;
-    await tester.ensureVisible(searchTile);
+    await scrollTo(tester, searchTile);
     await tester.tap(searchTile);
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump();
+    await settlePage(tester);
 
     final field = find.byType(TextField);
     expect(field, findsOneWidget);
     await tester.enterText(field, 'Ai Haibara');
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('آي هايبارا (شيهو ميانو)'), findsOneWidget);
   });
@@ -72,14 +91,14 @@ void main() {
     await openSection(tester, 'الحلقات');
 
     final favorite = find.byTooltip('إضافة للمفضلة').first;
-    await tester.ensureVisible(favorite);
+    await scrollTo(tester, favorite);
     await tester.tap(favorite);
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 250));
 
     await tester.tap(find.byTooltip('رجوع'));
-    await tester.pump(const Duration(milliseconds: 250));
+    await settlePage(tester);
     await tester.tap(find.text('المفضلة').last);
-    await tester.pump(const Duration(milliseconds: 250));
+    await settlePage(tester);
 
     expect(find.text('جريمة في قطار الموت'), findsOneWidget);
   });
