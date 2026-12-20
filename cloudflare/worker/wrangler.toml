@@ -13,6 +13,8 @@ migrations_dir = "migrations"
 # Add the TeleConnect app/site origins here as a comma-separated list.
 ALLOWED_ORIGINS = ""
 TELEGRAM_STORAGE_CHAT_ID = ""
+TELEGRAM_BOT_USERNAME = ""
+# Set BOOTSTRAP_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and SESSION_SECRET as Worker secrets.
 TELEGRAM_WEBHOOK_URL = ""
 # Comma-separated numeric Telegram user IDs allowed to press the approval button.
 TELEGRAM_APPROVER_IDS = ""
