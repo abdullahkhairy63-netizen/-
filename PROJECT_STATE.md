@@ -167,3 +167,25 @@ The owner-origin relay architecture is superseded. The approved direction is a p
 - [x] Removed owner-relay Worker endpoints, Durable Object binding, relay implementation and relay-only tests; Cloudflare does not proxy video bytes.
 
 Architecture details and test gates: docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md.
+
+
+## First-owner and empty approved catalog milestone — 2026-12-20
+
+The approved product behavior is now explicit: the viewer catalog starts empty. No bundled demo episodes or fake media are shipped. Episodes become visible only after their catalog entry is published and its Telegram media has a bot approval record (or has completed the separately verified ready/imported state).
+
+- [x] Added a singleton `platform_owner` D1 record binding the one platform owner to a Telegram user ID, private storage chat ID and viewer invite link.
+- [x] Reworked first-owner bootstrap to require the one-time Cloudflare `BOOTSTRAP_TOKEN`, an authenticated owner Telegram identity, and Bot API verification that this Telegram user is the actual creator of the submitted channel.
+- [x] Server also verifies that the platform bot is an administrator in that channel before accepting owner setup; subsequent owner registration attempts are rejected by the singleton owner record and legacy owner check.
+- [x] Added native first-owner setup screen: viewer's local TDLib account creates the private channel, grants the bot channel-post rights, creates a viewer invite link, and submits the verified ownership details to Cloudflare.
+- [x] Added a setup-status endpoint so the app can hide/disable first-owner setup after initialization.
+- [x] Bot upload routing and approval checks now resolve the storage channel from the owner record; the verified owner Telegram account is automatically allowed to approve upload requests.
+- [x] Added a public storage onboarding endpoint for the private channel invite link.
+- [x] Removed the bundled `conan_reference_seed.json` sample catalog and changed the native repository to start with empty sections.
+- [x] Added a paginated Worker endpoint for approved episode entries and connected the initial viewer episode fetch to it. The endpoint returns only published episode entries with bot-approved or verified ready media.
+- [ ] Fix and pass the latest Worker CI after owner-bootstrap and approved-catalog tests; early runs caught an invite-link validation syntax issue, which has been corrected in the latest commit and awaits CI.
+- [ ] Confirm Android CI for the new owner setup activity and TDLib channel-creation calls; compile/device verification is not yet complete.
+- [ ] Automatically fetch the stored invite link and join it after a viewer signs into Telegram; the current login screen still has a manual invite-link field.
+- [ ] Finish loading/pagination for movies, specials and other media types from the same bot-approved catalog; no bundled sample content should return.
+- [ ] Configure Worker secrets `BOOTSTRAP_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SESSION_SECRET`, plus the bot webhook URL/approver settings. Never put these secrets in the APK or chat.
+- [ ] Apply D1 migration `0009_platform_owner_bootstrap.sql` only after explicit deployment approval.
+- [ ] No Worker deployment, remote D1 migration, main merge, release signing or APK publication has occurred.
