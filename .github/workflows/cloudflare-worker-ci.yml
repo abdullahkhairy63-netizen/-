@@ -70,6 +70,42 @@ jobs:
               db.execute(f"PRAGMA foreign_key_list({table})").fetchall()
               db.execute(f"PRAGMA index_list({table})").fetchall()
 
-          print("D1 migrations validated:", ", ".join(m.name for m in migrations))
+          # Exercise the partial unique index that protects published quality variants.
+          now = "2026-12-20T00:00:00.000Z"
+          db.execute(
+              "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at, shared_password) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?, 0)",
+              ("owner-1", "owner", "owner", "hash", "salt", now),
+          )
+          db.execute(
+              "INSERT INTO catalog_items (id, content_type, slug, title, status, published_at, created_by, created_at, updated_at) VALUES (?, 'series', ?, ?, 'published', ?, ?, ?, ?)",
+              ("item-1", "sample-series", "Sample Series", now, "owner-1", now, now),
+          )
+          db.execute(
+              "INSERT INTO catalog_entries (id, catalog_item_id, entry_type, season_number, entry_number, title, status, published_at, created_at, updated_at) VALUES (?, ?, 'episode', 1, 1, ?, 'published', ?, ?, ?)",
+              ("entry-1", "item-1", "Episode 1", now, now, now),
+          )
+          db.execute(
+              "INSERT INTO upload_requests (id, catalog_item_id, catalog_entry_id, requested_by, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'collecting', ?, ?)",
+              ("request-1", "item-1", "entry-1", "owner-1", now, now),
+          )
+          asset_columns = "(id, catalog_item_id, catalog_entry_id, upload_request_id, quality_label, telegram_chat_id, telegram_message_id, status, created_at, updated_at, source_kind)"
+          db.execute(
+              f"INSERT INTO media_assets {asset_columns} VALUES (?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, 'video')",
+              ("asset-1", "item-1", "entry-1", "request-1", "720p", "-1001", "101", now, now),
+          )
+          try:
+              db.execute(
+                  f"INSERT INTO media_assets {asset_columns} VALUES (?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, 'video')",
+                  ("asset-2", "item-1", "entry-1", "request-1", "720p", "-1001", "102", now, now),
+              )
+          except sqlite3.IntegrityError:
+              pass
+          else:
+              raise SystemExit("Duplicate ready quality was not blocked")
+          db.execute(
+              f"INSERT INTO media_assets {asset_columns} VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 'video')",
+              ("asset-3", "item-1", "entry-1", "request-1", "720p", "-1001", "103", now, now),
+          )
+          print("D1 migrations and media quality constraints validated:", ", ".join(m.name for m in migrations))
           print("TeleConnect tables validated:", ", ".join(sorted(expected)))
           PY
