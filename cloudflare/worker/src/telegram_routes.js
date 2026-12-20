@@ -239,7 +239,8 @@ async function webhook(request, env) {
   }
 
   try {
-    if (update.chat_join_request) return await processStorageJoinRequest(update, env, storageId);\n    if (update.callback_query) return await processApprovalCallback(update, env);
+    if (update.chat_join_request) return await processStorageJoinRequest(update, env, storageId);
+    if (update.callback_query) return await processApprovalCallback(update, env);
     const message = update.channel_post || update.edited_channel_post;
     if (!message || String(message.chat?.id) !== storageId) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
