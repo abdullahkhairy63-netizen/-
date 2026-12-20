@@ -3,7 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val teleconnectApiBaseUrl = providers.gradleProperty("TELECONNECT_API_BASE_URL").orNull ?: ""
+val teleconnectApiBaseUrl = providers.gradleProperty("TELECONNECT_API_BASE_URL")
+    .orElse(providers.environmentVariable("TELECONNECT_API_BASE_URL")).getOrElse("")
 
 val telegramApiId = providers.gradleProperty("TELEGRAM_API_ID")
     .orElse(providers.environmentVariable("TELEGRAM_API_ID")).getOrElse("")
