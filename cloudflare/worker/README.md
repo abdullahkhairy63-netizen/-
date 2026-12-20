@@ -13,7 +13,7 @@ This Worker is the planned backend for the TeleConnect Android app. It is being 
 ## Current D1 migrations
 - `0001_initial.sql`: historical staff/session tables.
 - `0002_shared_staff_password.sql`: historical shared-password compatibility column. This mechanism is not the final staff credential design.
-- `0003_teleconnect_catalog_media.sql`: catalog, entries, upload requests, Telegram update de-duplication, media variants, audit events and anonymous watch progress.\n- `0007_media_ingestion_state.sql`: separates owner-side TDLib import state from public media readiness.
+- `0003_teleconnect_catalog_media.sql`: catalog, entries, upload requests, Telegram update de-duplication, media variants, audit events and anonymous watch progress.\n- `0006_telegram_upload_approvals.sql`: immutable Telegram approval records.\n- `0007_media_ingestion_state.sql`: separates owner-side TDLib import state from public media readiness.\n- `0008_media_replacement_tracking.sql`: tracks replacement candidates without removing the currently active variant.
 
 Migrations are forward-only. Never rewrite migrations that may already have been applied remotely.
 
@@ -29,7 +29,7 @@ Migrations are forward-only. Never rewrite migrations that may already have been
 - `GET /v1/admin/catalog/items` — list catalog items (20 per page) for staff.
 - `POST /v1/admin/catalog/items` — create a draft catalog item.
 - `PATCH /v1/admin/catalog/items/:id` — edit title, synopsis, artwork URLs and year.
-- `POST /v1/admin/catalog/items/:id/publish` or `/archive` — publish eligible content or archive it.
+- `POST /v1/admin/catalog/items/:id/publish` or `/archive` — publish catalog metadata only after at least one media asset has been imported or is already publicly ready.\n- `POST /v1/admin/catalog/entries/:id/publish` — publish an episode/chapter entry only after its media has been imported or is already publicly ready.
 - `POST /v1/admin/catalog/items/:id/entries` — create a season, episode, chapter or part.
 - `PATCH /v1/admin/catalog/entries/:id` — edit season/episode/chapter metadata.
 - `POST /v1/admin/upload-requests` — create a pending media collection request.
@@ -41,7 +41,7 @@ Migrations are forward-only. Never rewrite migrations that may already have been
 - `POST /v1/admin/upload-requests/:id/confirm` — record the authorized approval and queue files for owner-side ingestion; does not publish or mark media ready.
 - `POST /v1/admin/upload-requests/:id/cancel` — cancel a pending request.
 
-Telegram integration routes are implemented in `src/telegram_routes.js`: `POST /v1/telegram/webhook`, `GET /v1/admin/telegram/status`, `POST /v1/admin/telegram/webhook/register`, and owner-only `GET /v1/admin/telegram/approved-requests` and `POST /v1/admin/telegram/media/:id/imported`. The request message includes an authorized **Done** callback; approval is mandatory before TDLib pull. The owner app acknowledges successful local imports with size and SHA-256 metadata; this records ingestion only and explicitly does not make the file publicly playable. See `docs/TELEGRAM_BOT_SETUP.md` and `docs/CLOUDFLARE_CONFIGURATION_TEMPLATE.md`. The bot posts upload requests and ingests media replies into pending D1 rows. Confirmation fails safely when no media file has been registered for the request. See `docs/TELEGRAM_BOT_SETUP.md` for the later setup sequence.
+Telegram integration routes are implemented in `src/telegram_routes.js`: `POST /v1/telegram/webhook`, `GET /v1/admin/telegram/status`, `POST /v1/admin/telegram/webhook/register`, and owner-only `GET /v1/admin/telegram/approved-requests` and `POST /v1/admin/telegram/media/:id/imported`. The request message includes an authorized **Done** callback; approval is mandatory before TDLib pull. Confirmation does not publish catalog items or mark assets ready. The owner app acknowledges successful local imports with size and SHA-256 metadata; this records ingestion only and explicitly does not make the file publicly playable. The public catalog may expose imported quality labels/sizes as disabled options, but only `status=ready` assets are public-ready. See `docs/TELEGRAM_BOT_SETUP.md` and `docs/CLOUDFLARE_CONFIGURATION_TEMPLATE.md`. The bot posts upload requests and ingests media replies into pending D1 rows. Confirmation fails safely when no media file has been registered for the request. See `docs/TELEGRAM_BOT_SETUP.md` for the later setup sequence.
 
 ## Security and operational notes
 - Never commit credentials, Telegram bot tokens, Telegram API hashes, owner session files or Cloudflare secrets.
