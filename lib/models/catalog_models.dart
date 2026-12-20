@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class MediaLink {
   const MediaLink({required this.quality, required this.url, this.label});
 
