@@ -57,6 +57,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
+    // TeleDrive-derived progressive byte-source transport for the existing Conan player.
+    implementation("androidx.media3:media3-datasource:1.11.1")
+
     // VideoLAN's official Android VLC engine. Keep this isolated behind our player controller.
     implementation("org.videolan.android:libvlc-all:3.7.8")
 
