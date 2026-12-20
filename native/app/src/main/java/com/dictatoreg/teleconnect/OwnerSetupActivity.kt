@@ -1,0 +1,181 @@
+package com.dictatoreg.teleconnect
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.dictatoreg.teleconnect.telegram.TelegramAccountLoginActivity
+import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
+import com.dictatoreg.teleconnect.telegram.TelegramUserSession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+class OwnerSetupActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val session = TelegramSessionProvider.get(this)
+        if (session.status.state == TelegramUserSession.AuthState.STOPPED) session.startSavedSession()
+        setContent { MaterialTheme { OwnerSetupScreen(
+            session = session,
+            onTelegramLogin = { startActivity(Intent(this, TelegramAccountLoginActivity::class.java)) },
+            onClose = { finish() }
+        ) } }
+    }
+}
+
+private class OwnerSetupApi {
+    private val http = OkHttpClient()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val base = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
+
+    suspend fun call(path: String, method: String = "GET", body: JSONObject? = null, bootstrapToken: String? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            require(base.startsWith("https://")) { "عنوان خادم المنصة غير مضبوط في نسخة التطبيق." }
+            val builder = Request.Builder().url(base + path).header("Accept", "application/json")
+            if (!bootstrapToken.isNullOrBlank()) builder.header("X-Bootstrap-Token", bootstrapToken)
+            if (method == "POST") builder.post((body ?: JSONObject()).toString().toRequestBody(jsonType)) else builder.get()
+            http.newCall(builder.build()).execute().use { response ->
+                val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrDefault(JSONObject())
+                if (!response.isSuccessful) {
+                    val reason = when (data.optString("error")) {
+                        "owner_already_initialized" -> "تم تأسيس المنصة بالفعل. لا يمكن إنشاء مالك آخر."
+                        "bootstrap_disabled" -> "تأسيس المالك غير مفعّل على الخادم."
+                        "unauthorized" -> "رمز التأسيس غير صحيح."
+                        "telegram_channel_verification_failed" -> "البوت لم يستطع التحقق من القناة. تأكد أنه مشرف فيها."
+                        "telegram_channel_ownership_not_verified" -> "الحساب ليس مالك القناة أو البوت ليس مشرفًا فيها."
+                        "owner_setup_fields_invalid" -> "راجع اسم المستخدم وكلمة المرور وبيانات القناة."
+                        "too_many_attempts" -> "محاولات كثيرة. انتظر قليلًا."
+                        else -> "تعذر إكمال التأسيس (" + data.optString("error") + ")."
+                    }
+                    error(reason)
+                }
+                data
+            }
+        }
+}
+
+@Composable
+private fun OwnerSetupScreen(
+    session: TelegramUserSession,
+    onTelegramLogin: () -> Unit,
+    onClose: () -> Unit
+) {
+    val api = remember { OwnerSetupApi() }
+    val scope = rememberCoroutineScope()
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var bootstrapToken by remember { mutableStateOf("") }
+    var botUsername by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf(session.status) }
+    var ownerSetupAvailable by remember { mutableStateOf<Boolean?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var channel by remember { mutableStateOf<TelegramUserSession.StorageChannel?>(null) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            status = session.status
+            delay(500)
+        }
+    }
+    LaunchedEffect(Unit) {
+        runCatching {
+            val state = api.call("/v1/setup/status")
+            ownerSetupAvailable = state.optBoolean("owner_setup_available", false)
+        }.onFailure { message = it.message ?: "تعذر الاتصال بالخادم." }
+    }
+
+    fun createOwner() {
+        if (busy) return
+        val currentChannel = channel
+        if (username.trim().length !in 3..24 || password.length !in 12..128 ||
+            bootstrapToken.isBlank() || botUsername.isBlank()) {
+            message = "أكمل البيانات، وكلمة المرور لازم تكون 12 حرفًا على الأقل."
+            return
+        }
+        scope.launch {
+            busy = true
+            message = ""
+            try {
+                val created = currentChannel ?: withContext(Dispatchers.IO) {
+                    session.createPrivateStorageChannel("كونان المتحري الصغير | التخزين", botUsername)
+                }.also { channel = it }
+                api.call(
+                    "/v1/setup/owner",
+                    "POST",
+                    JSONObject()
+                        .put("username", username.trim())
+                        .put("password", password)
+                        .put("telegram_user_id", created.telegramUserId.toString())
+                        .put("storage_chat_id", created.chatId.toString())
+                        .put("storage_invite_link", created.inviteLink),
+                    bootstrapToken
+                )
+                password = ""
+                bootstrapToken = ""
+                ownerSetupAvailable = false
+                message = "تم تأسيس المالك والقناة الخاصة بنجاح. سجّل الدخول من شاشة الإدارة."
+            } catch (e: Exception) {
+                message = e.message ?: "تعذر تأسيس المنصة."
+            } finally { busy = false }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("تأسيس المالك", style = MaterialTheme.typography.headlineSmall)
+            TextButton(onClick = onClose) { Text("إغلاق") }
+        }
+        when (ownerSetupAvailable) {
+            false -> Text("المنصة لها مالك بالفعل. تسجيل مالك إضافي غير متاح.")
+            null -> Text("جارٍ التحقق من حالة المنصة…")
+            true -> {
+                Text("العملية دي لأول مرة فقط. هنستخدم حساب Telegram الحالي لإنشاء قناة خاصة وإضافة البوت كمشرف.")
+                Text(
+                    if (status.state == TelegramUserSession.AuthState.READY)
+                        "حساب Telegram متصل وجاهز."
+                    else "لازم تسجل دخول Telegram الأول. الجلسة هتفضل على جهازك فقط."
+                )
+                Button(
+                    onClick = onTelegramLogin,
+                    enabled = status.state != TelegramUserSession.AuthState.READY,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (status.state == TelegramUserSession.AuthState.READY) "Telegram متصل" else "تسجيل الدخول بتليجرام") }
+
+                OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("اسم دخول المالك") }, singleLine = true)
+                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة مرور الإدارة — 12 حرفًا على الأقل") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(botUsername, { botUsername = it.removePrefix("@") }, Modifier.fillMaxWidth(), label = { Text("اسم البوت بدون @") }, singleLine = true)
+                OutlinedTextField(bootstrapToken, { bootstrapToken = it }, Modifier.fillMaxWidth(), label = { Text("رمز التأسيس من Cloudflare") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+
+                Button(
+                    onClick = { createOwner() },
+                    enabled = !busy && status.state == TelegramUserSession.AuthState.READY,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (busy) "جارٍ إنشاء القناة وتأكيد الملكية…" else "إنشاء القناة وتأسيس المالك") }
+            }
+        }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
+        Text(
+            "الحماية: الخادم يتحقق من أن حساب Telegram هو منشئ القناة فعلًا، وأن البوت مشرف فيها، ثم يسجل مالكًا واحدًا فقط.",
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
