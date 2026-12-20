@@ -11,9 +11,12 @@ class EpisodeMediaLink {
 
   factory EpisodeMediaLink.fromJson(Map<String, dynamic> json) {
     return EpisodeMediaLink(
-      quality: json['quality'] as String? ?? 'غير محدد',
-      uri: Uri.parse(json['url'] as String),
-      label: json['label'] as String?,
+      quality: (json['quality'] as String?)?.trim().isNotEmpty == true
+          ? (json['quality'] as String).trim()
+          : 'غير محدد',
+      // Invalid/missing URLs become an empty URI and are rejected by the route resolver.
+      uri: Uri.tryParse((json['url'] as String?)?.trim() ?? '') ?? Uri(),
+      label: (json['label'] as String?)?.trim(),
     );
   }
 }
