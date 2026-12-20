@@ -197,3 +197,11 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [x] Added a unique D1 index limiting the platform to one administrator/manager; the owner receives a clear conflict if trying to approve a second manager.
 - [x] Viewer Telegram login now fetches the stored private invite link from the Worker and attempts automatic channel joining after login.
 - [ ] Android CI for the latest owner setup/channel creation/automatic join changes is still pending; no APK is ready to share from these commits.
+
+
+### CI and build configuration — 2026-12-20
+
+- [x] Latest Worker CI passed after the final owner Telegram-ID type correction (run 50630760337).
+- [x] Native Gradle now reads `TELECONNECT_API_BASE_URL` from either a Gradle property or environment variable; Android CI receives the repository variable `TELECONNECT_API_BASE_URL`.
+- [ ] Latest Android CI run 50630819094 is queued. The preceding native run was cancelled during a newer commit and is not counted as a build pass.
+- [ ] Before building a usable APK, configure GitHub repository variable `TELECONNECT_API_BASE_URL` with the deployed Worker HTTPS base URL and repository secrets `TELEGRAM_API_ID` / `TELEGRAM_API_HASH`.
