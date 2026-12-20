@@ -1,9 +1,9 @@
-val teleconnectApiBaseUrl = providers.gradleProperty("TELECONNECT_API_BASE_URL").orNull ?: ""
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val teleconnectApiBaseUrl = providers.gradleProperty("TELECONNECT_API_BASE_URL").orNull ?: ""
 
 android {
     namespace = "com.dictatoreg.teleconnect"
