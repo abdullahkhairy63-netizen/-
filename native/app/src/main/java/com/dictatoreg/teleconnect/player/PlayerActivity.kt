@@ -2,12 +2,11 @@ package com.dictatoreg.teleconnect.player
 
 import android.net.Uri
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,10 +16,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +47,7 @@ import org.videolan.libvlc.util.VLCVideoLayout
 class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val rawUri = intent.getStringExtra(EXTRA_MEDIA_URI)
         if (rawUri.isNullOrBlank()) {
             finish()
@@ -62,12 +66,17 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onDestroy()
+    }
+
     companion object {
         const val EXTRA_MEDIA_URI = "com.dictatoreg.teleconnect.player.MEDIA_URI"
     }
 }
 
-@androidx.compose.runtime.Composable
+@Composable
 private fun LibVlcPlayerScreen(mediaUri: Uri) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -77,6 +86,13 @@ private fun LibVlcPlayerScreen(mediaUri: Uri) {
     var durationMs by remember { mutableLongStateOf(0L) }
     var sliderPosition by remember { mutableFloatStateOf(0f) }
     var userSeeking by remember { mutableStateOf(false) }
+    var audioTracks by remember { mutableStateOf(emptyList<PlayerTrack>()) }
+    var subtitleTracks by remember { mutableStateOf(emptyList<PlayerTrack>()) }
+    var audioMenuOpen by remember { mutableStateOf(false) }
+    var subtitleMenuOpen by remember { mutableStateOf(false) }
+    var speedMenuOpen by remember { mutableStateOf(false) }
+    var playbackRate by remember { mutableFloatStateOf(1f) }
+    var subtitleDelayMs by remember { mutableLongStateOf(0L) }
 
     DisposableEffect(controller, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -101,7 +117,11 @@ private fun LibVlcPlayerScreen(mediaUri: Uri) {
             if (!userSeeking && durationMs > 0L) {
                 sliderPosition = positionMs.toFloat() / durationMs.toFloat()
             }
-            delay(500)
+            audioTracks = controller.audioTracks()
+            subtitleTracks = controller.subtitleTracks()
+            playbackRate = controller.playbackRate().takeIf { it > 0f } ?: 1f
+            subtitleDelayMs = controller.subtitleDelayMs()
+            delay(750)
         }
     }
 
@@ -164,7 +184,98 @@ private fun LibVlcPlayerScreen(mediaUri: Uri) {
                 Text("+10s")
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TextButton(onClick = { audioMenuOpen = true }, enabled = audioTracks.isNotEmpty()) {
+                    Text("Audio")
+                }
+                DropdownMenu(
+                    expanded = audioMenuOpen,
+                    onDismissRequest = { audioMenuOpen = false }
+                ) {
+                    audioTracks.forEach { track ->
+                        DropdownMenuItem(
+                            text = { Text(track.name) },
+                            onClick = {
+                                controller.selectAudioTrack(track.id)
+                                audioMenuOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TextButton(onClick = { subtitleMenuOpen = true }) {
+                    Text("Subtitles")
+                }
+                DropdownMenu(
+                    expanded = subtitleMenuOpen,
+                    onDismissRequest = { subtitleMenuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Off") },
+                        onClick = {
+                            controller.selectSubtitleTrack(-1)
+                            subtitleMenuOpen = false
+                        }
+                    )
+                    subtitleTracks.forEach { track ->
+                        DropdownMenuItem(
+                            text = { Text(track.name) },
+                            onClick = {
+                                controller.selectSubtitleTrack(track.id)
+                                subtitleMenuOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TextButton(onClick = { speedMenuOpen = true }) {
+                    Text("${"%.2f".format(playbackRate)}x")
+                }
+                DropdownMenu(
+                    expanded = speedMenuOpen,
+                    onDismissRequest = { speedMenuOpen = false }
+                ) {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f, 4f).forEach { rate ->
+                        DropdownMenuItem(
+                            text = { Text("${"%.2f".format(rate)}x") },
+                            onClick = {
+                                controller.setPlaybackRate(rate)
+                                playbackRate = rate
+                                speedMenuOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = {
+                subtitleDelayMs -= 500L
+                controller.setSubtitleDelayMs(subtitleDelayMs)
+            }) {
+                Text("Sub −0.5s")
+            }
+            Text("Subtitle ${subtitleDelayMs / 1000.0}s", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = {
+                subtitleDelayMs += 500L
+                controller.setSubtitleDelayMs(subtitleDelayMs)
+            }) {
+                Text("Sub +0.5s")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
             text = mediaUri.lastPathSegment ?: mediaUri.toString(),
             style = MaterialTheme.typography.bodySmall,
