@@ -1,6 +1,5 @@
 package com.dictatoreg.teleconnect.telegram
 
-import android.content.Context
 import com.dictatoreg.teleconnect.player.stream.MediaByteSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,7 +10,6 @@ import kotlinx.coroutines.withContext
  * downloads a complete video or creates a second local media library.
  */
 class ApprovedMediaIndexCoordinator(
-    context: Context,
     private val session: TelegramOwnerSession,
     private val queueClient: ApprovedTelegramQueueClient = ApprovedTelegramQueueClient()
 ) {
@@ -37,19 +35,19 @@ class ApprovedMediaIndexCoordinator(
             val remote = session.resolveApprovedMessage(asset.chatId, asset.messageId)
             val source: MediaByteSource = session.openApprovedMediaByteSource(remote)
             val actualSize = try {
-                source.size().also { size ->
-                    check(size > 0L) { "Telegram returned an empty media file" }
-                    if (asset.expectedSizeBytes > 0L) {
-                        check(asset.expectedSizeBytes == size) {
-                            "Telegram file size mismatch for approved asset " + asset.mediaAssetId
-                        }
-                    }
-                    val probeLength = minOf(64L * 1024L, size).toInt()
-                    val probe = source.read(0L, probeLength)
-                    check(probe.size == probeLength) {
-                        "Telegram byte-range verification failed for " + asset.mediaAssetId
+                val size = source.size()
+                check(size > 0L) { "Telegram returned an empty media file" }
+                if (asset.expectedSizeBytes > 0L) {
+                    check(asset.expectedSizeBytes == size) {
+                        "Telegram file size mismatch for approved asset " + asset.mediaAssetId
                     }
                 }
+                val probeLength = minOf(64L * 1024L, size).toInt()
+                val probe = source.read(0L, probeLength)
+                check(probe.size == probeLength) {
+                    "Telegram byte-range verification failed for " + asset.mediaAssetId
+                }
+                size
             } finally {
                 source.close()
             }
