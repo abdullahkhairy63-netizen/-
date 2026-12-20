@@ -237,3 +237,4 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [ ] Configure D1, Worker secrets/variables, app API base URL and GitHub Telegram API ID/hash only during the later setup stage.
 - [ ] Create the owner account and private channel on a real device; verify the bot is a channel administrator with minimum required rights.
 - [ ] Deploy only after explicit approval, then register and test the live webhook end-to-end. No live bot, owner account, channel, D1 migration or Worker deployment has been performed.
+- [ ] Follow-up UI text line-break correction committed as `c2207b11d8d9fa1a5b69f26865472045e756d569`; Android run `50639546141` is still building the preceding UI commit `94d68464c4817a667067de88a3d52e0e522c215f`, so the latest branch head has not yet received a final CI result.
