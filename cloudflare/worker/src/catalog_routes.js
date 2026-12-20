@@ -145,10 +145,16 @@ async function publicCatalog(request, env, path, url) {
     ).bind(item.id).all()
   ]);
 
+  const publicMedia = (mediaResult.results || []).map(asset => ({
+    ...asset,
+    playback_url: asset.status === "ready" && asset.ingestion_status === "imported"
+      ? new URL("/v1/media/" + asset.id + "/stream", request.url).toString()
+      : null
+  }));
   return reply(request, env, {
     item,
     entries: entriesResult.results || [],
-    media: mediaResult.results || []
+    media: publicMedia
   });
 }
 
