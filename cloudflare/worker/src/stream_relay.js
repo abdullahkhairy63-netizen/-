@@ -73,7 +73,7 @@ export class TelegramStreamRelay {
       let packet;
       try { packet = JSON.parse(message); } catch { return; }
       if (packet?.type === "error" && typeof packet.request_id === "string") {
-        const pending = this.pending.get(packet.request_id);
+        const pending = this.pending.get(packet.request_id.replace(/-/g, ""));
         if (pending) {
           clearTimeout(pending.timer);
           this.pending.delete(packet.request_id);
@@ -121,7 +121,7 @@ export class TelegramStreamRelay {
         this.pending.delete(id);
         reject(new Error("owner_read_timeout"));
       }, READ_TIMEOUT_MS);
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(requestId, { resolve, reject, timer });
     });
     try {
       owner.send(JSON.stringify({
