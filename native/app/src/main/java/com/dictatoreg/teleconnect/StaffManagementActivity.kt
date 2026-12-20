@@ -96,8 +96,8 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                 val lastError = state.optString("last_error_message").takeIf { it.isNotBlank() && it != "null" }
                 botStatus = buildString {
                     append(if (connected) "Webhook البوت مسجل." else "البوت لم يسجل Webhook حتى الآن.")
-                    append("\\nالتحديثات المعلقة: $pending")
-                    if (lastError != null) append("\\nآخر خطأ من Telegram: $lastError")
+                    append("\nالتحديثات المعلقة: $pending")
+                    if (lastError != null) append("\nآخر خطأ من Telegram: $lastError")
                 }
             } catch (e: Exception) {
                 botStatus = e.message ?: "تعذر فحص اتصال البوت."
