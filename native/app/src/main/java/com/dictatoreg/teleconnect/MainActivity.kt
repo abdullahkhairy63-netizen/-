@@ -163,10 +163,14 @@ private fun ConanApp(resumeCounter: Int) {
             val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
             val api = PublicCatalogClient()
             suspend fun fetchType(type: String) = withContext(Dispatchers.IO) {
-                runCatching { api.fetchPublishedItems(baseUrl, type) }.getOrDefault(emptyList())
+                runCatching { api.fetchPublishedItems(baseUrl, type) }
+                    .onFailure { loadError = true }
+                    .getOrDefault(emptyList())
             }
             val remoteEpisodes = if (baseUrl.startsWith("https://")) withContext(Dispatchers.IO) {
-                runCatching { api.fetchApprovedEpisodes(baseUrl) }.getOrDefault(emptyList())
+                runCatching { api.fetchApprovedEpisodes(baseUrl) }
+                    .onFailure { loadError = true }
+                    .getOrDefault(emptyList())
             } else emptyList()
             val remoteMovies = if (baseUrl.startsWith("https://")) fetchType("movie") else emptyList()
             val remoteSpecials = if (baseUrl.startsWith("https://")) fetchType("special") else emptyList()
