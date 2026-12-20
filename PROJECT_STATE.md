@@ -17,3 +17,11 @@ This section supersedes the old Little Detective product scope and legacy episod
 - [ ] Prove Bot API channel uploads can be indexed and streamed through the owner's TDLib session before selecting the final media pipeline.
 - No bot is created or connected yet. Ask the user to create one only when the code and webhook setup are ready; never ask them to paste its token into chat.
 - No native APK has been built or tested yet. No Cloudflare deployment, D1 remote migration, Firebase production change, or main-branch update has been performed.
+
+
+### Native foundation milestone (2026-12-20)
+- [x] Added isolated native Android project under `native/` using Kotlin + Jetpack Compose, min SDK 26 and Java 21.
+- [x] Added dedicated GitHub Actions workflow `.github/workflows/native-android-ci.yml` to build and upload a debug APK on feature-branch changes.
+- [x] Added initial TeleConnect shell screen; this is scaffolding only, not the finished viewer UI.
+- [ ] Native CI run #1 is queued for commit `38edad21c17443ba5d5e98dcb2a0511425f58b37`; build result and artifact are not yet verified.
+- [ ] Do not ask the user to create the Telegram bot yet. First implement and validate the webhook endpoint, D1 update/idempotency schema, and setup instructions. Then ask the user to create the bot in BotFather and configure the token as a Cloudflare secret (never paste it into chat or commit it).
