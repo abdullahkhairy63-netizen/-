@@ -21,7 +21,8 @@ data class ConanCatalogData(
     val characters: List<ConanCatalogItem>,
     val manga: List<ConanCatalogItem>,
     val trivia: List<ConanCatalogItem>,
-    val news: List<ConanCatalogItem>
+    val news: List<ConanCatalogItem>,
+    val posts: List<ConanCatalogItem> = emptyList()
 )
 
 /**
@@ -38,6 +39,7 @@ object ConanCatalogRepository {
         characters = emptyList(),
         manga = emptyList(),
         trivia = emptyList(),
-        news = emptyList()
+        news = emptyList(),
+        posts = emptyList()
     )
 }
