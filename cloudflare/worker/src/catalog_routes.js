@@ -88,7 +88,9 @@ async function audit(env, actorId, action, entityType, entityId, metadata = {}) 
 async function publicCatalog(request, env, path, url) {
   if (path === "/v1/catalog") {
     const type = url.searchParams.get("type");
+    const query = url.searchParams.get("q")?.trim() || null;
     if (type && !CONTENT_TYPES.has(type)) return reply(request, env, { error: "invalid_content_type" }, 400);
+    if (query && query.length > 60) return reply(request, env, { error: "search_query_too_long" }, 400);
     const cursorValue = url.searchParams.get("cursor");
     const cursor = cursorValue ? cursorDecode(cursorValue) : null;
     if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
@@ -97,10 +99,12 @@ async function publicCatalog(request, env, path, url) {
       "SELECT id, content_type, slug, title, synopsis, poster_url, banner_url, release_year, published_at " +
       "FROM catalog_items WHERE status = 'published' " +
       "AND (? IS NULL OR content_type = ?) " +
+      "AND (? IS NULL OR title LIKE ? COLLATE NOCASE) " +
       "AND (? IS NULL OR published_at < ? OR (published_at = ? AND id < ?)) " +
       "ORDER BY published_at DESC, id DESC LIMIT ?"
     ).bind(
       type || null, type || null,
+      query, query ? query + "%" : null,
       cursor?.timestamp || null,
       cursor?.timestamp || null, cursor?.timestamp || null, cursor?.id || null,
       PAGE_SIZE + 1
