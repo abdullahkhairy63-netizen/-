@@ -104,6 +104,8 @@ class TelegramUserSession(context: Context) {
             )
             val botChat = sendAwait<TdApi.Chat>(TdApi.SearchPublicChat(cleanBot))
             val botUser = sendAwait<TdApi.User>(TdApi.GetUser(botChat.id))
+            // Telegram requires the bot to be a channel member before it can be promoted.
+            sendAwait<TdApi.Ok>(TdApi.AddChatMember(channel.id, botUser.id, 0))
             // Least privilege: the bot can publish and edit channel posts only.
             val botRights = TdApi.ChatAdministratorRights(
                 false, false, true, true, false,
