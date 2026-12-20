@@ -218,3 +218,32 @@ test("indexing rejects mismatched Telegram file size before changing readiness",
   assert.equal(response.status, 409);
   assert.equal(batchCalled, false);
 });
+
+test("owner webhook status reports when Telegram points to a different Worker URL", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    ok: true,
+    result: {
+      url: "https://old-worker.example.workers.dev/v1/telegram/webhook",
+      pending_update_count: 3,
+      last_error_message: "wrong endpoint"
+    }
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const request = new Request("https://teleconnect.example.workers.dev/v1/admin/telegram/status");
+    const response = await handleTelegramRoute(request, {
+      TELEGRAM_BOT_TOKEN: "test-token",
+      TELEGRAM_WEBHOOK_URL: "https://teleconnect.example.workers.dev/v1/telegram/webhook"
+    }, { role: "owner" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      url_configured: true,
+      webhook_matches_expected_url: false,
+      pending_update_count: 3,
+      last_error_date: null,
+      last_error_message: "wrong endpoint"
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
