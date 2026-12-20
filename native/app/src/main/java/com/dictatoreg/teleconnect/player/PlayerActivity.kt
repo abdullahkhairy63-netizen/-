@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ private fun LibVlcPlayerScreen(mediaUri: Uri) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val controller = remember { LibVlcPlaybackController(context) }
     var isPlaying by remember { mutableStateOf(false) }
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var sliderPosition by remember { mutableFloatStateOf(0f) }
@@ -98,7 +100,7 @@ private fun LibVlcPlayerScreen(mediaUri: Uri) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> controller.pause()
-                Lifecycle.Event.ON_RESUME -> if (isPlaying) controller.resume()
+                Lifecycle.Event.ON_RESUME -> if (latestIsPlaying) controller.resume()
                 else -> Unit
             }
         }
