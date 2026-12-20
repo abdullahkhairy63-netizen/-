@@ -123,6 +123,24 @@ jobs:
               else:
                   raise SystemExit("Audit event immutability trigger did not block mutation")
 
-          print("D1 migrations, media quality and audit immutability validated:", ", ".join(m.name for m in migrations))
+          approval_columns = {row[1] for row in db.execute("PRAGMA table_info(telegram_upload_approvals)")}
+          if {"upload_request_id", "telegram_user_id", "approved_at", "telegram_update_id"} - approval_columns:
+              raise SystemExit("Telegram approval schema is incomplete")
+          db.execute(
+              "INSERT INTO telegram_upload_approvals (upload_request_id, telegram_user_id, telegram_message_id, approved_at, telegram_update_id) VALUES (?, ?, ?, ?, ?)",
+              ("request-1", "123456789", "200", now, 1001),
+          )
+          for sql in [
+              "UPDATE telegram_upload_approvals SET telegram_user_id = 'tampered' WHERE upload_request_id = 'request-1'",
+              "DELETE FROM telegram_upload_approvals WHERE upload_request_id = 'request-1'",
+          ]:
+              try:
+                  db.execute(sql)
+              except sqlite3.IntegrityError:
+                  pass
+              else:
+                  raise SystemExit("Telegram approval immutability trigger did not block mutation")
+
+          print("D1 migrations, media quality, Telegram approval and audit immutability validated:", ", ".join(m.name for m in migrations))
           print("TeleConnect tables validated:", ", ".join(sorted(expected)))
           PY
