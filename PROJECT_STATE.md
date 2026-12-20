@@ -162,3 +162,20 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - The current owner staff document must contain `active: true` as well as `role: "owner"`; without it, owner-only rules intentionally deny access.
 - The app still lacks the agreed secure username + shared-password sign-in bridge. Do not expose staff approval or CMS write controls until a trusted backend verifies credentials and issues Firebase custom tokens. Firebase client-side password checks are prohibited.
 - Latest known Android CI run #98 was still in progress during review; inspect its final result before claiming a successful build.
+
+
+## Cloudflare backend decision and phase 1 (2026-12-20)
+- [x] User approved Cloudflare as the primary backend direction for upcoming project work.
+- [x] Added a Cloudflare Worker API foundation under `cloudflare/worker`.
+- [x] Added D1 schema/migration for staff accounts, pending staff requests, and hashed-IP login attempt windows.
+- [x] Added owner-only one-time bootstrap endpoint, username/password login, 8-hour signed bearer sessions, current-account endpoint, pending-request review, role assignment, staff activation/deactivation, and session revocation by session-version increment.
+- [x] Passwords are PBKDF2-HMAC-SHA256 hashes with unique random salts; no password or bootstrap secret is embedded in the app or repository.
+- [x] Public staff requests are rate-limited and cannot receive access until owner approval.
+- [x] Added Flutter Cloudflare API client, secure token storage, admin login page, owner/admin dashboard foundation, and staff request form using the Worker API.
+- [x] Staff roles: owner, administrator, editor, moderator, viewer. Only owner can approve/reject requests, assign roles, or disable accounts.
+- [ ] Create the D1 database in the user's Cloudflare account, replace the database ID placeholder in `wrangler.toml`, apply migrations, and configure Worker secrets.
+- [ ] Deploy Worker and perform live security/API tests before setting `API_BASE_URL` in the Android build.
+- [ ] Add Cloudflare Worker CI syntax checks and automated endpoint tests.
+- [ ] Move catalog, episode/manga routing, news, comments, and notification writes behind the Worker in later phases.
+- Existing Firebase project and Firestore data/rules are intentionally unchanged during this migration. Do not remove Firebase or publish the draft Firestore rules until Cloudflare parity and migration tests pass.
+- No live Worker URL, D1 database, owner account, or deploy has been created yet. Repository implementation is not equivalent to a deployed backend.
