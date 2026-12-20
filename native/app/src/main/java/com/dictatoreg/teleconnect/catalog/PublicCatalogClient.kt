@@ -59,6 +59,49 @@ class PublicCatalogClient {
         }
     }
 
+    fun fetchPublishedItems(baseUrl: String, contentType: String): List<ConanCatalogItem> {
+        require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
+        require(contentType in setOf("movie", "special", "ova", "ona", "manga", "news", "post")) {
+            "Unsupported public catalog type"
+        }
+        val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog?type=" + contentType).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(status in 200..299) { "Catalog API returned HTTP $status" }
+            val rows = JSONObject(body).optJSONArray("items") ?: return emptyList()
+            return buildList {
+                for (index in 0 until rows.length()) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    val title = row.optString("title").takeIf { it.isNotBlank() } ?: continue
+                    val slug = row.optString("slug").takeIf { it.isNotBlank() }.orEmpty()
+                    val year = row.optInt("release_year", 0).takeIf { it > 0 }
+                    add(
+                        ConanCatalogItem(
+                            id = id,
+                            title = title,
+                            description = row.optString("synopsis").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+                            imageUrl = row.optString("poster_url").takeIf { it.startsWith("https://") }.orEmpty(),
+                            subtitle = year?.toString().orEmpty(),
+                            status = "published",
+                            kind = contentType,
+                            remoteSlug = slug
+                        )
+                    )
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun fetchNews(baseUrl: String): List<ConanCatalogItem> {
         require(baseUrl.startsWith("https://")) { "News API must use HTTPS" }
         val connection = (URL(baseUrl.trimEnd('/') + "/v1/news").openConnection() as HttpURLConnection).apply {
