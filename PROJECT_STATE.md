@@ -205,3 +205,11 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [x] Native Gradle now reads `TELECONNECT_API_BASE_URL` from either a Gradle property or environment variable; Android CI receives the repository variable `TELECONNECT_API_BASE_URL`.
 - [ ] Latest Android CI run 50630819094 is queued. The preceding native run was cancelled during a newer commit and is not counted as a build pass.
 - [ ] Before building a usable APK, configure GitHub repository variable `TELECONNECT_API_BASE_URL` with the deployed Worker HTTPS base URL and repository secrets `TELEGRAM_API_ID` / `TELEGRAM_API_HASH`.
+
+## Native build repair — 2026-12-20
+
+- [x] Latest Worker CI passed after owner bootstrap and first-owner status test stabilization (run 50633181737).
+- [x] Inspected the latest Android CI failure (run 50633168859): the TDLibX `ChatAdministratorRights` constructor call supplied 15 Boolean arguments while the pinned artifact requires 16.
+- [x] Added the missing least-privilege Boolean argument in `TelegramOwnerSession.kt`; the bot still receives only the channel posting/editing permissions intended by this setup.
+- [ ] Re-run Android CI on the repaired commit and inspect the complete Gradle result before declaring the APK build successful.
+- [ ] Real-device test owner bootstrap, bot admin assignment, private channel invite, viewer auto-join and playback. No production Worker deployment, D1 migration or APK release has been performed.
