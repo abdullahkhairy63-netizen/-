@@ -153,11 +153,20 @@ async function handle(request, env) {
       return response(request, env, { error: "credentials_required" }, 400);
     }
     const user = await env.DB.prepare(
-      "SELECT id, username, password_hash, password_salt, role, active, session_version FROM staff WHERE username_lower = ? LIMIT 1"
+      "SELECT id, username, password_hash, password_salt, role, active, session_version, shared_password FROM staff WHERE username_lower = ? LIMIT 1"
     ).bind(body.username.trim().toLowerCase()).first();
     if (!user || user.active !== 1) return response(request, env, { error: "invalid_credentials" }, 401);
-    const calculated = await passwordHash(body.password, fromB64url(user.password_salt));
-    if (!equalBytes(calculated, fromB64url(user.password_hash))) return response(request, env, { error: "invalid_credentials" }, 401);
+    if (user.shared_password === 1) {
+      if (!env.STAFF_SHARED_PASSWORD ||
+          !equalBytes(await sha256(body.password), await sha256(env.STAFF_SHARED_PASSWORD))) {
+        return response(request, env, { error: "invalid_credentials" }, 401);
+      }
+    } else {
+      const calculated = await passwordHash(body.password, fromB64url(user.password_salt));
+      if (!equalBytes(calculated, fromB64url(user.password_hash))) {
+        return response(request, env, { error: "invalid_credentials" }, 401);
+      }
+    }
     const token = await issueToken(user, env);
     return response(request, env, {
       token, token_type: "Bearer", expires_in: SESSION_SECONDS,
@@ -222,7 +231,7 @@ async function handle(request, env) {
     if (!requestRow || requestRow.status !== "pending") return response(request, env, { error: "request_not_pending" }, 404);
     if (approve) {
       const batch = env.DB.batch([
-        env.DB.prepare("INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, approved_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)")
+        env.DB.prepare("INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, approved_by, created_at, shared_password) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, 1)")
           .bind(crypto.randomUUID(), requestRow.username, requestRow.username_lower, requestRow.password_hash, requestRow.password_salt, role, user.id, new Date().toISOString()),
         env.DB.prepare("UPDATE staff_requests SET status = 'approved', decided_by = ?, decided_at = ?, password_hash = NULL, password_salt = NULL WHERE id = ? AND status = 'pending'")
           .bind(user.id, new Date().toISOString(), id)
