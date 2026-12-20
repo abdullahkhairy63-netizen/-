@@ -41,9 +41,11 @@ The app must never ask the user to paste the bot token or webhook secret. The ow
 ## Owner dashboard actions
 
 After the Worker and D1 are intentionally configured and deployed, the owner signs in to the in-app management screen and can:
-- Check Telegram webhook status and pending update count.
-- Request webhook registration.
-- See Telegram's last webhook error, if any.
+- Check Telegram webhook status, pending update count, and Telegram's last webhook error.
+- Verify that the registered webhook URL matches the currently configured Worker URL (not merely that some webhook exists).
+- See whether the one-time owner account and private storage channel are configured, including the owner Telegram ID and channel ID (the private invite link is never returned by this status endpoint).
+- Verify whether the platform bot is currently an administrator in the owner's private storage channel.
+- Request or correct webhook registration.
 
 The Worker endpoints are owner-only:
 - `GET /v1/admin/telegram/status`
