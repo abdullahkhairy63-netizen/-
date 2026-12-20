@@ -5,7 +5,6 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.TransferListener
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
 
@@ -22,10 +21,6 @@ class Media3ByteSourceDataSource(
     private var position = 0L
     private var remaining = C.LENGTH_UNSET.toLong()
     private var opened = false
-
-    override fun addTransferListener(transferListener: TransferListener) {
-        super.addTransferListener(transferListener)
-    }
 
     override fun open(dataSpec: DataSpec): Long {
         transferInitializing(dataSpec)
