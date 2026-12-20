@@ -268,6 +268,49 @@ async function adminUploads(request, env, user, path, method) {
     }, 201);
   }
 
+  const mediaQualityMatch = path.match(/^\/v1\/admin\/media\/([a-f0-9-]{36})\/quality$/i);
+  if (method === "POST" && mediaQualityMatch) {
+    if (!allowed(user, "media.request")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch {
+      return reply(request, env, { error: "invalid_request_body" }, 400);
+    }
+    const quality = typeof body.quality_label === "string" ? body.quality_label.trim() : "";
+    if (!QUALITY_PATTERN.test(quality)) return reply(request, env, { error: "invalid_quality_label" }, 400);
+    const assetId = mediaQualityMatch[1];
+    const asset = await env.DB.prepare(
+      "SELECT id, upload_request_id, status FROM media_assets WHERE id = ? LIMIT 1"
+    ).bind(assetId).first();
+    if (!asset || asset.status !== "pending") return reply(request, env, { error: "pending_media_not_found" }, 404);
+    const duplicate = await env.DB.prepare(
+      "SELECT id FROM media_assets WHERE upload_request_id = ? AND quality_label = ? AND status = 'pending' AND id <> ? LIMIT 1"
+    ).bind(asset.upload_request_id, quality, assetId).first();
+    if (duplicate) return reply(request, env, { error: "duplicate_quality_in_request" }, 409);
+    await env.DB.prepare(
+      "UPDATE media_assets SET quality_label = ?, updated_at = ? WHERE id = ? AND status = 'pending'"
+    ).bind(quality, new Date().toISOString(), assetId).run();
+    await audit(env, user.id, "media.quality.updated", "media_asset", assetId, { quality_label: quality });
+    return reply(request, env, { id: assetId, quality_label: quality });
+  }
+
+  const requestDetailMatch = path.match(/^\/v1\/admin\/upload-requests\/([a-f0-9-]{36})$/i);
+  if (method === "GET" && requestDetailMatch) {
+    if (!allowed(user, "media.request")) return reply(request, env, { error: "forbidden" }, 403);
+    const id = requestDetailMatch[1];
+    const row = await env.DB.prepare(
+      "SELECT r.id, r.catalog_item_id, r.catalog_entry_id, r.expected_qualities_json, r.status, r.notes, r.created_at, " +
+      "i.title AS item_title, i.content_type, e.title AS entry_title " +
+      "FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id " +
+      "LEFT JOIN catalog_entries e ON e.id = r.catalog_entry_id WHERE r.id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!row) return reply(request, env, { error: "upload_request_not_found" }, 404);
+    const assets = await env.DB.prepare(
+      "SELECT id, quality_label, container, duration_ms, file_size_bytes, status, telegram_message_id, created_at " +
+      "FROM media_assets WHERE upload_request_id = ? ORDER BY created_at ASC LIMIT 30"
+    ).bind(id).all();
+    return reply(request, env, { request: row, media: assets.results || [] });
+  }
+
   if (method === "GET" && path === "/v1/admin/upload-requests") {
     if (!allowed(user, "media.request")) return reply(request, env, { error: "forbidden" }, 403);
     const rows = await env.DB.prepare(
