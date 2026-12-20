@@ -56,11 +56,13 @@ private data class ConanSection(val title: String, val subtitle: String, val key
 private val sections = listOf(
     ConanSection("الحلقات", "المواسم والقضايا", "episodes", "▶"),
     ConanSection("الأفلام", "الأعمال السينمائية", "movies", "▣"),
-    ConanSection("OVA و Specials", "الحلقات والأعمال الخاصة", "specials", "✦"),
+    ConanSection("الحلقات الخاصة", "الأعمال الخاصة", "specials", "✦"),
+    ConanSection("OVA و ONA", "الأعمال الأصلية والقصيرة", "ova", "◇"),
     ConanSection("المانجا", "المجلدات والفصول", "manga", "▤"),
     ConanSection("الشخصيات", "دليل شخصيات كونان", "characters", "♙"),
     ConanSection("المسابقات", "اختبر معلوماتك", "trivia", "؟"),
-    ConanSection("آخر الأخبار", "المستجدات والمنشورات", "news", "◉")
+    ConanSection("الأخبار", "آخر مستجدات كونان", "news", "◉"),
+    ConanSection("المنشورات", "إعلانات ومشاركات المنصة", "posts", "▤")
 )
 
 class MainActivity : ComponentActivity() {
@@ -159,13 +161,27 @@ private fun ConanApp(resumeCounter: Int) {
         loadError = result.isFailure
         if (localCatalog != null) {
             val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
-            val remoteEpisodes = if (baseUrl.startsWith("https://")) {
-                withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchApprovedEpisodes(baseUrl) }.getOrDefault(emptyList()) }
+            val api = PublicCatalogClient()
+            suspend fun fetchType(type: String) = withContext(Dispatchers.IO) {
+                runCatching { api.fetchPublishedItems(baseUrl, type) }.getOrDefault(emptyList())
+            }
+            val remoteEpisodes = if (baseUrl.startsWith("https://")) withContext(Dispatchers.IO) {
+                runCatching { api.fetchApprovedEpisodes(baseUrl) }.getOrDefault(emptyList())
             } else emptyList()
-            val remoteNews = if (baseUrl.startsWith("https://")) {
-                withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchNews(baseUrl) }.getOrDefault(emptyList()) }
-            } else emptyList()
-            catalog = localCatalog.copy(episodes = remoteEpisodes, news = remoteNews)
+            val remoteMovies = if (baseUrl.startsWith("https://")) fetchType("movie") else emptyList()
+            val remoteSpecials = if (baseUrl.startsWith("https://")) fetchType("special") else emptyList()
+            val remoteOva = if (baseUrl.startsWith("https://")) fetchType("ova") + fetchType("ona") else emptyList()
+            val remoteManga = if (baseUrl.startsWith("https://")) fetchType("manga") else emptyList()
+            val remoteNews = if (baseUrl.startsWith("https://")) fetchType("news") else emptyList()
+            val remotePosts = if (baseUrl.startsWith("https://")) fetchType("post") else emptyList()
+            catalog = localCatalog.copy(
+                episodes = remoteEpisodes,
+                movies = remoteMovies,
+                specials = remoteSpecials,
+                manga = remoteManga,
+                news = remoteNews,
+                posts = remotePosts
+            )
         } else {
             catalog = null
         }
@@ -471,6 +487,7 @@ private fun SectionScreen(
         "characters" -> catalog?.characters.orEmpty()
         "manga" -> catalog?.manga.orEmpty()
         "trivia" -> catalog?.trivia.orEmpty()
+        "posts" -> catalog?.posts.orEmpty()
         else -> catalog?.news.orEmpty()
     }
     Column(Modifier.fillMaxSize()) {
@@ -536,7 +553,7 @@ private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (St
         Text("حلقات، أفلام، شخصيات ومانجا", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(vertical = 14.dp), label = { Text("اكتب اسم الحلقة أو الشخصية") }, singleLine = true, shape = RoundedCornerShape(15.dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Blue, unfocusedBorderColor = Hairline, focusedTextColor = InkText, unfocusedTextColor = InkText, focusedLabelColor = Blue, unfocusedLabelColor = Muted, cursorColor = Blue))
-        val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news }.orEmpty()
+        val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news + it.posts }.orEmpty()
         val results = if (query.isBlank()) emptyList() else all.filter {
             it.title.contains(query, true) || it.description.contains(query, true)
         }.take(40)
@@ -567,7 +584,12 @@ private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Uni
     Column(Modifier.fillMaxSize().background(Ink).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("حسابك وإعداداتك", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Text("إدارة الاتصال والوصول للمنصة", color = Muted, fontSize = 11.sp)
-        val telegramStatus = TelegramSessionProvider.get(LocalContext.current).status
+        val settingsContext = LocalContext.current
+        val telegramStatus = TelegramSessionProvider.get(settingsContext).status
+        var notificationsEnabled by remember {
+            mutableStateOf(settingsContext.getSharedPreferences("conan_user_data", android.content.Context.MODE_PRIVATE)
+                .getBoolean("notifications_enabled", true))
+        }
         Surface(Modifier.fillMaxWidth(), color = Panel, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -595,8 +617,30 @@ private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Uni
                 }
             }
         }
+        Surface(Modifier.fillMaxWidth(), color = Panel, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("إشعارات المحتوى الجديد", color = InkText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("تنبيه عند نشر الحلقات والأخبار والمنشورات", color = Muted, fontSize = 10.sp)
+                }
+                Switch(checked = notificationsEnabled, onCheckedChange = {
+                    notificationsEnabled = it
+                    settingsContext.getSharedPreferences("conan_user_data", android.content.Context.MODE_PRIVATE)
+                        .edit().putBoolean("notifications_enabled", it).apply()
+                })
+            }
+        }
+        TextButton(onClick = {
+            settingsContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/detective1196")))
+        }, modifier = Modifier.fillMaxWidth()) { Text("القناة الرسمية") }
+        TextButton(onClick = {
+            settingsContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/Dictator_EG")))
+        }, modifier = Modifier.fillMaxWidth()) { Text("المطور") }
+        TextButton(onClick = {
+            settingsContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://t.me/Detective1196?direct")))
+        }, modifier = Modifier.fillMaxWidth()) { Text("الدعم الفني") }
         Spacer(Modifier.weight(1f))
-        Text("المتحري الصغير  •  إصدار تجريبي", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Text("المتحري الصغير  •  Detective Conan", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }
 
