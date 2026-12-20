@@ -172,6 +172,14 @@ async function handle(request, env) {
     if (!validUsername(body.username) || !validPassword(body.password)) {
       return response(request, env, { error: "username_or_password_invalid", password_min_length: 12 }, 400);
     }
+    if (!env.STAFF_SHARED_PASSWORD) {
+      return response(request, env, { error: "staff_requests_not_configured" }, 503);
+    }
+    const suppliedSharedPassword = await sha256(body.password);
+    const expectedSharedPassword = await sha256(env.STAFF_SHARED_PASSWORD);
+    if (!equalBytes(suppliedSharedPassword, expectedSharedPassword)) {
+      return response(request, env, { error: "invalid_shared_password" }, 401);
+    }
     const lower = body.username.toLowerCase();
     const taken = await env.DB.prepare("SELECT id FROM staff WHERE username_lower = ? LIMIT 1").bind(lower).first();
     if (taken) return response(request, env, { error: "username_unavailable" }, 409);
