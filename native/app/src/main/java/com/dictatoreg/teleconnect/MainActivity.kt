@@ -177,7 +177,7 @@ private fun ConanApp(resumeCounter: Int) {
             catalog = localCatalog.copy(
                 episodes = remoteEpisodes,
                 movies = remoteMovies,
-                specials = remoteSpecials,
+                specials = remoteSpecials + remoteOva,
                 manga = remoteManga,
                 news = remoteNews,
                 posts = remotePosts
@@ -192,7 +192,7 @@ private fun ConanApp(resumeCounter: Int) {
             val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
             if (baseUrl.startsWith("https://")) {
                 val remoteNews = withContext(Dispatchers.IO) {
-                    runCatching { PublicCatalogClient().fetchNews(baseUrl) }.getOrDefault(emptyList())
+                    runCatching { PublicCatalogClient().fetchPublishedItems(baseUrl, "news") }.getOrDefault(emptyList())
                 }
                 if (remoteNews.isNotEmpty()) catalog = catalog?.copy(news = remoteNews)
             }
