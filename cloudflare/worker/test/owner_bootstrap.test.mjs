@@ -43,6 +43,10 @@ function makeEnv() {
       batch: async statements => {
         batchCalls += 1;
         assert.equal(statements.length, 2);
+        const ownerInsert = statements.find(statement => statement.sql?.startsWith("INSERT INTO platform_owner"));
+        assert.ok(ownerInsert, "platform owner record must be created");
+        assert.match(ownerInsert.sql, /storage_invite_is_join_request/);
+        assert.equal(ownerInsert.values[3], "https://t.me/+approvalOnlyLink");
         return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
       }
     },
