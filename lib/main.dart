@@ -845,9 +845,7 @@ class _CatalogSectionPage extends StatelessWidget {
   static int _number(Map<String, dynamic> item, String key) {
     return (item[key] as num?)?.toInt() ?? 0;
   }
-
-
-
+}
 
 class _FavoriteButton extends StatefulWidget {
   const _FavoriteButton({required this.contentId});
