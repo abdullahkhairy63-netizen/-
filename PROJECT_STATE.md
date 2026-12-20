@@ -257,3 +257,14 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [x] No Telegram credentials, favorites or viewing preferences are sent to Cloudflare.
 - [ ] Android CI for commit `b2ef2c6199a8cd08213b948fff4fe9b5d1f2a50b` is queued (run 50643100739); inspect the build before treating this change as validated.
 - [ ] Watch history, playback progress and notes remain the next local-persistence tasks.
+
+
+## Owner channel and bot links — 2026-12-20
+
+- [x] Added the private storage invite link to the owner-only Telegram status response; ordinary catalog/viewer endpoints do not receive it from this status route.
+- [x] Added owner dashboard copy actions for the bot deep link and private storage-channel invite link.
+- [x] Removed the invite-link text field and manual join button from viewer Telegram login; the app continues to fetch and use the invite internally after Telegram login.
+- [x] Bot token and webhook secret remain Cloudflare-only secrets.
+- [ ] Validate Worker CI and Android CI for the latest link/dashboard changes.
+- [ ] Verify live owner dashboard links, automatic viewer join, and bot channel-admin status after Cloudflare configuration and deployment.
+- [ ] Note: automatic join still requires the app to receive the invite internally; hiding it from the UI does not make it inaccessible to a technically inspecting device. Per-viewer invite generation/revocation remains a future security hardening step.
