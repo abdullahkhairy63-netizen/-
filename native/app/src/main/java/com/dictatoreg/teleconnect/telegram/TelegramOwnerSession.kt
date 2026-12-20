@@ -2,7 +2,6 @@ package com.dictatoreg.teleconnect.telegram
 
 import android.content.Context
 import android.os.Build
-import com.dictatoreg.teleconnect.BuildConfig
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
@@ -100,7 +99,7 @@ class TelegramOwnerSession(context: Context) {
     }
 
     /** Full local import path; resumable byte-range streaming is the next adapter layer. */
-    suspend fun downloadApprovedMedia(media: RemoteMedia, onProgress: (Long, Long) -> Unit = {}): File =
+    suspend fun downloadApprovedMedia(media: RemoteMedia, onProgress: (Long, Long) -> Unit = { _, _ -> }): File =
         withContext(Dispatchers.IO) {
             check(status.state == AuthState.READY) { "Owner Telegram session is not authorized" }
             val downloaded = sendAwait<TdApi.File>(TdApi.DownloadFile(media.fileId, 32, 0, 0, true))
@@ -111,16 +110,6 @@ class TelegramOwnerSession(context: Context) {
             onProgress(output.length(), media.sizeBytes)
             output
         }
-
-    suspend fun requestRange(fileId: Int, offset: Long, limit: Long) = withContext(Dispatchers.IO) {
-        require(offset >= 0 && limit > 0)
-        sendAwait<TdApi.File>(TdApi.DownloadFile(fileId, 32, offset, limit, false))
-    }
-
-    suspend fun readRange(fileId: Int, offset: Long, count: Int): ByteArray = withContext(Dispatchers.IO) {
-        require(offset >= 0 && count > 0)
-        sendAwait<TdApi.FilePart>(TdApi.ReadFilePart(fileId, offset, count)).data
-    }
 
     fun logout() {
         val active = client ?: return
@@ -166,10 +155,10 @@ class TelegramOwnerSession(context: Context) {
             systemLanguageCode = Locale.getDefault().toLanguageTag()
             deviceModel = Build.MANUFACTURER + " " + Build.MODEL
             systemVersion = "Android " + Build.VERSION.RELEASE
-            applicationVersion = BuildConfig.VERSION_NAME
+            applicationVersion = "0.1.0"
         }
         send(params) { result ->
-            if (result is TdApi.Error) setStatus(AuthState.FAILED, result.message)
+            if (result.getConstructor() == TdApi.Error.CONSTRUCTOR) setStatus(AuthState.FAILED, (result as TdApi.Error).message)
             else parametersConfigured = true
         }
     }
@@ -177,11 +166,8 @@ class TelegramOwnerSession(context: Context) {
     private fun <T : TdApi.Object> send(function: TdApi.Function<T>, callback: (T) -> Unit = {}) {
         val active = client ?: error("TDLib client has not started")
         active.send(function) { result ->
-            if (result is TdApi.Error) setStatus(AuthState.FAILED, result.message)
-            else {
-                @Suppress("UNCHECKED_CAST")
-                callback(result as T)
-            }
+            if (result.getConstructor() == TdApi.Error.CONSTRUCTOR) setStatus(AuthState.FAILED, (result as TdApi.Error).message)
+            else callback(result)
         }
     }
 
@@ -189,11 +175,8 @@ class TelegramOwnerSession(context: Context) {
         val active = client ?: error("TDLib client has not started")
         val deferred = CompletableDeferred<T>()
         active.send(function) { result ->
-            if (result is TdApi.Error) deferred.completeExceptionally(IllegalStateException(result.message))
-            else {
-                @Suppress("UNCHECKED_CAST")
-                deferred.complete(result as T)
-            }
+            if (result.getConstructor() == TdApi.Error.CONSTRUCTOR) deferred.completeExceptionally(IllegalStateException((result as TdApi.Error).message))
+            else deferred.complete(result)
         }
         return withTimeout(60_000) { deferred.await() }
     }
