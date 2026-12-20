@@ -13,6 +13,10 @@ on:
       - ".github/workflows/native-android-ci.yml"
   workflow_dispatch:
 
+concurrency:
+  group: teleconnect-native-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
