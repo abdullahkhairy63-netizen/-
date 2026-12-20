@@ -71,6 +71,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Restore the viewer's own TDLib session after process death so playback
+        // does not depend on reopening the login screen first.
+        TelegramSessionProvider.get(this).startSavedSession()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Red, background = Ink, surface = Panel, onPrimary = Color.White, onBackground = InkText, onSurface = InkText)) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
