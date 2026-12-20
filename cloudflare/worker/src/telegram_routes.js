@@ -477,7 +477,7 @@ export async function handleTelegramRoute(request, env, user = null) {
       try {
         const info = await telegramApi(env, "getWebhookInfo");
         const owner = env.DB ? await env.DB.prepare(
-          "SELECT telegram_user_id, storage_chat_id, created_at FROM platform_owner WHERE singleton = 1 LIMIT 1"
+          "SELECT telegram_user_id, storage_chat_id, storage_invite_link, created_at FROM platform_owner WHERE singleton = 1 LIMIT 1"
         ).first() : null;
         let botIsChannelAdmin = null;
         if (owner?.storage_chat_id) {
@@ -496,6 +496,7 @@ export async function handleTelegramRoute(request, env, user = null) {
           owner_channel_configured: Boolean(owner?.storage_chat_id),
           owner_telegram_id: owner?.telegram_user_id || null,
           storage_chat_id: owner?.storage_chat_id || null,
+          owner_storage_invite_link: owner?.storage_invite_link || null,
           owner_created_at: owner?.created_at || null,
           bot_is_channel_admin: botIsChannelAdmin,
           url_configured: Boolean(info.url),
