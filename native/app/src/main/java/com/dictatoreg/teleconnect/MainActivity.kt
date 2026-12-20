@@ -177,7 +177,8 @@ private fun ConanApp(resumeCounter: Int) {
             catalog = localCatalog.copy(
                 episodes = remoteEpisodes,
                 movies = remoteMovies,
-                specials = remoteSpecials + remoteOva,
+                specials = remoteSpecials,
+                ova = remoteOva,
                 manga = remoteManga,
                 news = remoteNews,
                 posts = remotePosts
@@ -553,7 +554,7 @@ private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (St
         Text("حلقات، أفلام، شخصيات ومانجا", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(vertical = 14.dp), label = { Text("اكتب اسم الحلقة أو الشخصية") }, singleLine = true, shape = RoundedCornerShape(15.dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Blue, unfocusedBorderColor = Hairline, focusedTextColor = InkText, unfocusedTextColor = InkText, focusedLabelColor = Blue, unfocusedLabelColor = Muted, cursorColor = Blue))
-        val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news + it.posts }.orEmpty()
+        val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.manga + it.trivia + it.news + it.posts }.orEmpty()
         val results = if (query.isBlank()) emptyList() else all.filter {
             it.title.contains(query, true) || it.description.contains(query, true)
         }.take(40)
