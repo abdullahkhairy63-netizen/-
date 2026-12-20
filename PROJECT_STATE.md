@@ -281,3 +281,17 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [ ] Latest Android CI for first-launch routing: run 50646963291; queued/in progress at time of update. Do not claim build success until completed.
 - [ ] Cloudflare D1, Worker secrets, API base URL, Telegram API ID/hash, bot webhook and owner channel remain unconfigured. No deployment or remote migration has been performed.
 - [ ] After CI passes, configure the required GitHub and Cloudflare values, deploy via the manual workflow only after reviewing the D1 ID, rebuild APK with the final Worker URL, then run the owner/viewer end-to-end test.
+
+
+## One-time Cloudflare + Telegram bootstrap hardening — 2026-12-20
+
+- [x] Owner setup status now reports bootstrap availability only when the bootstrap token, bot token, webhook URL and webhook secret are all configured.
+- [x] Owner bootstrap registers the Telegram webhook automatically after verifying channel ownership and bot administrator status; setup stops with a clear error if webhook registration fails.
+- [x] Native owner setup discovers the bot username from the Worker instead of asking the owner to type it.
+- [x] Native channel creation explicitly adds the bot as a member before promoting it with post/edit-only administrator rights.
+- [x] Viewer invite link remains generated automatically during private-channel creation and stored with the singleton owner record.
+- [x] Worker test suite passed after updating the bootstrap-status fixture (run 50647572906).
+- [ ] Latest Android build after channel bot-membership and owner setup UI changes is queued (run 50647602845); do not distribute until it succeeds.
+- [ ] Configure Cloudflare D1 ID, Worker variables/secrets and GitHub Actions deployment credentials; no Cloudflare deployment or remote D1 migration has been run.
+- [ ] Test full owner setup against a real Telegram bot and channel, including bot membership/promotion, webhook delivery, private invite generation and viewer auto-join.
+- [ ] Test playback with a fresh viewer account on a real Android device; a passing CI build is not proof of live Telegram access.
