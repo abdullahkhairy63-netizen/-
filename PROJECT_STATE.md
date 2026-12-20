@@ -51,17 +51,21 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [x] Fixed analyzer warning caused by an unused section description constructor parameter.
 
 ## Verification status
-- GitHub Actions is enabled and has started Android CI runs.
-- Latest checked run: Android scaffold generation, dependency installation, analysis, and all 21 tests passed. The APK build step remained in progress without a terminal result at last check; no artifact was available.
+- GitHub Actions is enabled and runs on pushes.
+- Run #54 (commit `fc6960a`) passed Flutter analysis and all tests; its APK build was still running at the last check. This run predates the reference-content UI integration.
+- Run #60 (`e6f9aa9`) contains the reference-content integration and its widget test; it was pending behind the prior run at the last check. Re-check the latest run before claiming build success.
 - CI generates the missing Android scaffold and patches the generated Gradle app file to enable core library desugaring and add `desugar_jdk_libs`. The dependency-presence check now specifically tests `desugar_jdk_libs`, avoiding a false positive from the enablement flag.
 - CI job now has a 30-minute timeout to prevent a stalled Gradle build from blocking the queue indefinitely.
 - No verified APK artifact yet.
 - No Firebase project config has been connected yet; do not fabricate `google-services.json`, API keys, project IDs, or security rules.
 - Supplied icon image is not yet committed as an asset.
 
-- [ ] Replace placeholder latest-news panel and section empty states with live repository-backed data; do not invent sample content.
+- [x] Replace the section-wide empty screen for reference-backed sections with native rendering of verified bundled seed records.
+- [ ] Replace the latest-news placeholder with live app-backend news; no static news records exist in the reference seed.
 - [ ] Implement the admin entry point and secure independent app-specific admin authentication (username/password), owner bootstrap, password reset, and server-enforced RBAC. Telegram sign-in is out of scope.
-- [ ] Import verified reference content into a versioned local seed and remote catalog. Keep the small sample catalog distinct from the complete live catalog; never invent episode links or news.
+- [x] Import a versioned local seed from the reference repository: 2 shows, 8 episode records (one draft), 6 movies, 14 characters, 12 trivia questions, and 5 manga chapter metadata entries. No news records or playable links were present in the static seed.
+- [x] Add native section rendering for imported episodes, movies, Specials, characters, trivia, and manga metadata. Clearly label the limited seed and do not represent it as the complete archive.
+- [ ] Connect dynamic news and full catalog data to this app's own backend; do not reuse reference credentials or private Firebase configuration.
 
 ## Reference content audit (2026-12-20)
 - The reference repository contains a small static seed: 2 show records (episodes and movies), 8 episode records (one draft), and 6 movie records. This is not a complete episode archive.
