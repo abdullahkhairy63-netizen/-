@@ -80,8 +80,9 @@ class TelegramUserSession(context: Context) {
     }
 
     /**
-     * Create the private platform channel under the signed-in user's Telegram account,
-     * grant the platform bot only the channel-post permissions it needs, and issue a viewer invite.
+     * Create the private platform channel under the signed-in user's Telegram account.
+     * Grant only post/edit and invite-link permissions; the Worker creates an approval-gated
+     * join-request link after verifying the bot's channel permissions.
      */
     suspend fun createPrivateStorageChannel(title: String, botUsername: String): StorageChannel =
         withContext(Dispatchers.IO) {
