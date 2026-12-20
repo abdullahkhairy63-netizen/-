@@ -30,6 +30,23 @@ android {
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(providers.environmentVariable("ANDROID_KEYSTORE_PATH").orElse("release-upload.jks").get())
+            storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orElse("").get()
+            keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orElse("teleconnect-release").get()
+            keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orElse("").get()
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -46,7 +63,7 @@ android {
         }
     }
 
-    // Produce a single installable APK so users do not have to choose ABI split files.
+    // Produce one installable APK for both supported ARM ABIs.
     splits {
         abi {
             isEnable = true
