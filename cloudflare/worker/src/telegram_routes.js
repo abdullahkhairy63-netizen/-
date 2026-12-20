@@ -1,0 +1,246 @@
+const JSON_HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store"
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+function equalBytes(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+async function sha256(value) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+
+async function telegramApi(env, method, payload = {}) {
+  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.ok !== true) {
+    throw new Error("TELEGRAM_API_ERROR");
+  }
+  return result.result;
+}
+
+function roleIsOwner(user) {
+  return user?.role === "owner";
+}
+
+function extractMedia(message) {
+  if (message.video) {
+    return {
+      file: message.video,
+      fileName: message.video.file_name || "",
+      kind: "video",
+      durationMs: Number.isFinite(message.video.duration) ? message.video.duration * 1000 : null
+    };
+  }
+  if (message.document) {
+    return { file: message.document, fileName: message.document.file_name || "", kind: "document", durationMs: null };
+  }
+  if (message.audio) {
+    return { file: message.audio, fileName: message.audio.file_name || "", kind: "audio", durationMs: Number.isFinite(message.audio.duration) ? message.audio.duration * 1000 : null };
+  }
+  if (message.animation) {
+    return { file: message.animation, fileName: message.animation.file_name || "", kind: "animation", durationMs: Number.isFinite(message.animation.duration) ? message.animation.duration * 1000 : null };
+  }
+  if (Array.isArray(message.photo) && message.photo.length) {
+    return { file: message.photo[message.photo.length - 1], fileName: "", kind: "photo", durationMs: null };
+  }
+  return null;
+}
+
+function qualityFrom(text) {
+  const value = String(text || "").toLowerCase();
+  if (/\b(2160p|4k|uhd)\b/.test(value)) return "2160p";
+  if (/\b(1440p|2k)\b/.test(value)) return "1440p";
+  if (/\b(1080p|fhd|full[ ._-]?hd)\b/.test(value)) return "1080p";
+  if (/\b(720p|hd)\b/.test(value)) return "720p";
+  if (/\b(480p)\b/.test(value)) return "480p";
+  if (/\b(360p)\b/.test(value)) return "360p";
+  return "غير محدد";
+}
+
+function containerFrom(fileName) {
+  const match = String(fileName || "").toLowerCase().match(/\.([a-z0-9]{2,8})$/);
+  return match ? match[1] : null;
+}
+
+async function webhook(request, env) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET || !env.TELEGRAM_STORAGE_CHAT_ID) {
+    return json({ error: "telegram_not_configured" }, 503);
+  }
+  const supplied = request.headers.get("x-telegram-bot-api-secret-token") || "";
+  if (!equalBytes(await sha256(supplied), await sha256(env.TELEGRAM_WEBHOOK_SECRET))) {
+    return json({ error: "unauthorized" }, 401);
+  }
+
+  let update;
+  try {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).length > 32 * 1024) return json({ error: "payload_too_large" }, 413);
+    update = JSON.parse(raw);
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  if (!Number.isInteger(update?.update_id)) return json({ ok: true, ignored: true });
+
+  const insert = await env.DB.prepare(
+    "INSERT OR IGNORE INTO telegram_updates (update_id, update_type, processing_status, received_at) VALUES (?, ?, 'received', ?)"
+  ).bind(update.update_id, update.channel_post ? "channel_post" : update.edited_channel_post ? "edited_channel_post" : "other", new Date().toISOString()).run();
+  if ((insert.meta?.changes ?? 0) === 0) return json({ ok: true, duplicate: true });
+
+  try {
+    const message = update.channel_post || update.edited_channel_post;
+    if (!message || String(message.chat?.id) !== String(env.TELEGRAM_STORAGE_CHAT_ID)) {
+      await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
+        .bind(new Date().toISOString(), update.update_id).run();
+      return json({ ok: true, ignored: true });
+    }
+
+    const media = extractMedia(message);
+    const repliedToId = message.reply_to_message?.message_id;
+    if (!media || !repliedToId) {
+      await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
+        .bind(new Date().toISOString(), update.update_id).run();
+      return json({ ok: true, ignored: true });
+    }
+
+    const requestRow = await env.DB.prepare(
+      "SELECT id, catalog_item_id, catalog_entry_id, status FROM upload_requests " +
+      "WHERE telegram_chat_id = ? AND telegram_request_message_id = ? AND status IN ('pending', 'collecting') LIMIT 1"
+    ).bind(String(message.chat.id), String(repliedToId)).first();
+
+    if (!requestRow) {
+      await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
+        .bind(new Date().toISOString(), update.update_id).run();
+      return json({ ok: true, ignored: true, reason: "request_not_found" });
+    }
+
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const quality = qualityFrom((message.caption || "") + " " + media.fileName);
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO media_assets " +
+      "(id, catalog_item_id, catalog_entry_id, upload_request_id, quality_label, container, duration_ms, file_size_bytes, " +
+      "telegram_chat_id, telegram_message_id, telegram_file_id, telegram_file_unique_id, status, created_at, updated_at) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
+    ).bind(
+      id, requestRow.catalog_item_id, requestRow.catalog_entry_id, requestRow.id,
+      quality, containerFrom(media.fileName), media.durationMs,
+      Number.isFinite(media.file.file_size) ? media.file.file_size : null,
+      String(message.chat.id), String(message.message_id),
+      media.file.file_id || null, media.file.file_unique_id || null, now, now
+    ).run();
+
+    await env.DB.prepare(
+      "UPDATE upload_requests SET status = 'collecting', updated_at = ? WHERE id = ? AND status = 'pending'"
+    ).bind(now, requestRow.id).run();
+    await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?")
+      .bind(now, update.update_id).run();
+
+    return json({ ok: true, received: true, quality });
+  } catch (error) {
+    await env.DB.prepare(
+      "UPDATE telegram_updates SET processing_status = 'failed', processed_at = ?, error_code = ? WHERE update_id = ?"
+    ).bind(new Date().toISOString(), "processing_failed", update.update_id).run();
+    console.error("Telegram webhook processing failed", error instanceof Error ? error.message : "unknown");
+    return json({ error: "processing_failed" }, 500);
+  }
+}
+
+export async function sendUploadRequestToTelegram(env, requestId) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_STORAGE_CHAT_ID) {
+    return { ok: false, reason: "not_configured" };
+  }
+  const row = await env.DB.prepare(
+    "SELECT r.id, r.expected_qualities_json, r.notes, i.title AS item_title, i.content_type, " +
+    "e.title AS entry_title, e.entry_type, e.season_number, e.entry_number " +
+    "FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id " +
+    "LEFT JOIN catalog_entries e ON e.id = r.catalog_entry_id WHERE r.id = ? LIMIT 1"
+  ).bind(requestId).first();
+  if (!row) return { ok: false, reason: "request_not_found" };
+
+  const expected = JSON.parse(row.expected_qualities_json || "[]");
+  const lines = [
+    "📥 TeleConnect | طلب رفع محتوى",
+    `العنوان: ${row.item_title}`,
+    `النوع: ${row.content_type}`,
+    row.entry_title ? `العنصر: ${row.entry_title}` : null,
+    row.season_number != null ? `الموسم: ${row.season_number}` : null,
+    row.entry_number != null ? `الرقم: ${row.entry_number}` : null,
+    `الجودات المطلوبة: ${expected.length ? expected.join("، ") : "أي جودة متاحة"}`,
+    row.notes ? `ملاحظات: ${row.notes}` : null,
+    `Request ID: ${row.id}`,
+    "ارفع الملف كردّ مباشر على هذه الرسالة. اكتب الجودة في التعليق أو اسم الملف."
+  ].filter(Boolean);
+
+  try {
+    const sent = await telegramApi(env, "sendMessage", {
+      chat_id: env.TELEGRAM_STORAGE_CHAT_ID,
+      text: lines.join("\n"),
+      disable_web_page_preview: true
+    });
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE upload_requests SET telegram_chat_id = ?, telegram_request_message_id = ?, status = 'collecting', updated_at = ? WHERE id = ?"
+    ).bind(String(sent.chat.id), String(sent.message_id), now, requestId).run();
+    return { ok: true, message_id: sent.message_id };
+  } catch {
+    return { ok: false, reason: "telegram_send_failed" };
+  }
+}
+
+export async function handleTelegramRoute(request, env, user = null) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method.toUpperCase();
+
+  if (method === "POST" && path === "/v1/telegram/webhook") return webhook(request, env);
+
+  if (path === "/v1/admin/telegram/status" || path === "/v1/admin/telegram/webhook/register") {
+    if (!roleIsOwner(user)) return json({ error: "forbidden" }, 403);
+    if (!env.TELEGRAM_BOT_TOKEN) return json({ error: "telegram_bot_not_configured" }, 503);
+
+    if (method === "GET" && path.endsWith("/status")) {
+      try {
+        const info = await telegramApi(env, "getWebhookInfo");
+        return json({
+          url_configured: Boolean(info.url),
+          pending_update_count: info.pending_update_count || 0,
+          last_error_date: info.last_error_date || null,
+          last_error_message: info.last_error_message || null
+        });
+      } catch {
+        return json({ error: "telegram_api_unavailable" }, 502);
+      }
+    }
+
+    if (method === "POST" && path.endsWith("/register")) {
+      if (!env.TELEGRAM_WEBHOOK_SECRET || !env.TELEGRAM_WEBHOOK_URL) {
+        return json({ error: "telegram_webhook_configuration_missing" }, 503);
+      }
+      try {
+        const result = await telegramApi(env, "setWebhook", {
+          url: env.TELEGRAM_WEBHOOK_URL,
+          secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+          allowed_updates: ["channel_post", "edited_channel_post"]
+        });
+        return json({ ok: result === true });
+      } catch {
+        return json({ error: "telegram_webhook_registration_failed" }, 502);
+      }
+    }
+  }
+
+  return null;
+}
