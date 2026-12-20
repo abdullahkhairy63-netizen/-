@@ -173,16 +173,24 @@ async function handle(request, env) {
     if (!equalBytes(a, b)) return response(request, env, { error: "unauthorized" }, 401);
     let body;
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
-    if (!validUsername(body.username) || !validPassword(body.password) ||
-        !/^\\d{5,16}$/.test(String(body.telegram_user_id || "")) ||
-        !/^-100\\d{5,16}$/.test(String(body.storage_chat_id || "")) ||
-        typeof body.storage_invite_link !== "string" ||
-        !(body.storage_invite_link.startsWith("https://t.me/+") ||
-          body.storage_invite_link.startsWith("https://t.me/joinchat/") ||
-          body.storage_invite_link.startsWith("https://telegram.me/+") ||
-          body.storage_invite_link.startsWith("https://telegram.me/joinchat/")) ||
-        body.storage_invite_link.length > 256) {
-      return response(request, env, { error: "owner_setup_fields_invalid", password_min_length: 12 }, 400);
+    const invalidFields = [];
+    if (!validUsername(body.username)) invalidFields.push("username");
+    if (!validPassword(body.password)) invalidFields.push("password");
+    if (!/^\\d{5,16}$/.test(String(body.telegram_user_id || ""))) invalidFields.push("telegram_user_id");
+    if (!/^-100\\d{5,16}$/.test(String(body.storage_chat_id || ""))) invalidFields.push("storage_chat_id");
+    const inviteLink = body.storage_invite_link;
+    if (typeof inviteLink !== "string" ||
+        !(inviteLink.startsWith("https://t.me/+") ||
+          inviteLink.startsWith("https://t.me/joinchat/") ||
+          inviteLink.startsWith("https://telegram.me/+") ||
+          inviteLink.startsWith("https://telegram.me/joinchat/")) ||
+        inviteLink.length > 256) invalidFields.push("storage_invite_link");
+    if (invalidFields.length) {
+      return response(request, env, {
+        error: "owner_setup_fields_invalid",
+        password_min_length: 12,
+        invalid_fields: invalidFields
+      }, 400);
     }
     const existing = await env.DB.prepare("SELECT staff_id FROM platform_owner WHERE singleton = 1 LIMIT 1").first();
     const legacyOwner = await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
