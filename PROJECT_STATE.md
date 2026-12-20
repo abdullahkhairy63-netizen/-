@@ -238,3 +238,12 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [ ] Create the owner account and private channel on a real device; verify the bot is a channel administrator with minimum required rights.
 - [ ] Deploy only after explicit approval, then register and test the live webhook end-to-end. No live bot, owner account, channel, D1 migration or Worker deployment has been performed.
 - [ ] Follow-up UI text line-break correction committed as `c2207b11d8d9fa1a5b69f26865472045e756d569`; Android run `50639546141` is still building the preceding UI commit `94d68464c4817a667067de88a3d52e0e522c215f`, so the latest branch head has not yet received a final CI result.
+
+## Owner setup and bot readiness panel expansion (2026-12-20)
+
+- [x] Owner dashboard status now distinguishes a webhook that exists from one that matches the configured Worker URL.
+- [x] Owner dashboard status includes the one-time owner Telegram ID, private storage channel ID, and whether the bot is an administrator in that channel; it never returns the private invite link.
+- [x] Added Worker test coverage for a stale/mismatched webhook URL and owner-only channel readiness status.
+- [x] Expanded bot setup documentation with these owner dashboard checks.
+- [ ] Verify latest Cloudflare Worker CI and Android CI after these commits.
+- [ ] No live bot, Cloudflare D1, Worker secrets, webhook, owner account, or private channel have been configured. Deployment and remote migrations remain blocked pending explicit approval.
