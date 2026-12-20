@@ -51,7 +51,16 @@ async function issueToken(user, env) {
   const signature = b64url(await sign(payload, env.SESSION_SECRET));
   return payload + "." + signature;
 }
-async function authenticate(request, env) {
+async function issueOwnerStreamToken(user, env) {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = b64url(new TextEncoder().encode(JSON.stringify({
+    sub: user.id, ver: user.session_version, scope: "owner_stream",
+    iat: now, exp: now + 30 * 24 * 60 * 60, jti: crypto.randomUUID()
+  })));
+  const signature = b64url(await sign(payload, env.SESSION_SECRET));
+  return payload + "." + signature;
+}
+async function authenticate(request, env, allowOwnerStream = false) {
   const header = request.headers.get("authorization") || "";
   if (!header.startsWith("Bearer ")) return null;
   const parts = header.slice(7).split(".");
@@ -62,7 +71,7 @@ async function authenticate(request, env) {
   if (!equalBytes(expected, supplied)) return null;
   let payload;
   try { payload = JSON.parse(new TextDecoder().decode(fromB64url(parts[0]))); } catch { return null; }
-  if (!payload.sub || !Number.isInteger(payload.exp) || payload.exp <= Date.now() / 1000) return null;
+  if (!payload.sub || !Number.isInteger(payload.exp) || payload.exp <= Date.now() / 1000) return null;\n  if (payload.scope === "owner_stream" && !allowOwnerStream) return null;\n  if (payload.scope && payload.scope !== "owner_stream") return null;
   const user = await env.DB.prepare(
     "SELECT id, username, role, active, session_version FROM staff WHERE id = ? LIMIT 1"
   ).bind(payload.sub).first();
