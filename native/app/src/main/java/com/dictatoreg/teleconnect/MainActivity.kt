@@ -24,7 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,15 +41,16 @@ import com.dictatoreg.teleconnect.catalog.PublicCatalogClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Dictator visual language: warm paper, ink, deep blue and restrained brass.
-private val Ink = Color(0xFFF5F3EE)
-private val Panel = Color(0xFFFFFEFA)
-private val Raised = Color(0xFFE7EBF2)
-private val Blue = Color(0xFF263F73)
-private val Red = Color(0xFFA17C43)
-private val Muted = Color(0xFF73757A)
-private val Hairline = Color(0xFFDDDAD2)
-private val InkText = Color(0xFF17191D)
+// The Little Detective — cinematic navy, cobalt and restrained crimson.
+private val Ink = Color(0xFF080D18)
+private val Panel = Color(0xFF111A2A)
+private val Raised = Color(0xFF1A2940)
+private val Blue = Color(0xFF3478F6)
+private val Red = Color(0xFFE34B55)
+private val Muted = Color(0xFF9BA8BC)
+private val Hairline = Color(0xFF26354B)
+private val InkText = Color(0xFFF4F7FC)
+private val SoftText = Color(0xFFD3DCEB)
 
 private data class ConanSection(val title: String, val subtitle: String, val key: String, val glyph: String)
 private val sections = listOf(
@@ -64,8 +69,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Blue, secondary = Red, background = Ink, surface = Panel)) {
-                Surface(Modifier.fillMaxSize(), color = Ink) { ConanApp(resumeCounter) }
+            MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Red, background = Ink, surface = Panel, onPrimary = Color.White, onBackground = InkText, onSurface = InkText)) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Surface(Modifier.fillMaxSize(), color = Ink) { ConanApp(resumeCounter) }
+                }
             }
         }
     }
@@ -241,18 +248,7 @@ private fun ConanApp(resumeCounter: Int) {
     }
 
     Column(Modifier.fillMaxSize().background(Ink)) {
-        Row(
-            Modifier.fillMaxWidth().background(Panel).padding(horizontal = 20.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("DICTATOR  /  ORIGINALS", color = Red, fontSize = 9.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
-                Text("المتحري الصغير", color = InkText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) {
-                Text("D.", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
-            }
-        }
+        AppTopBar(onProfile = { tab = "settings"; section = null }, onSearch = { tab = "search"; section = null })
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
