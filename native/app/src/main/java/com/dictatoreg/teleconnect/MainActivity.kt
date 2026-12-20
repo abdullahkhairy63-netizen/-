@@ -24,6 +24,7 @@ import coil.compose.AsyncImage
 import com.dictatoreg.teleconnect.catalog.ConanCatalogData
 import com.dictatoreg.teleconnect.catalog.ConanCatalogItem
 import com.dictatoreg.teleconnect.catalog.ConanCatalogRepository
+import com.dictatoreg.teleconnect.catalog.ConanItemDetailDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -102,22 +103,11 @@ private fun ConanApp() {
     }
 
     selected?.let { item ->
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            containerColor = Raised,
-            title = { Text(item.title, color = Color.White, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (item.imageUrl.isNotBlank()) AsyncImage(
-                        model = item.imageUrl, contentDescription = item.title,
-                        modifier = Modifier.fillMaxWidth().height(170.dp), contentScale = ContentScale.Crop
-                    )
-                    if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Blue, fontSize = 12.sp)
-                    Text(item.description.ifBlank { "لا توجد تفاصيل إضافية لهذا العنصر حاليًا." }, color = Muted)
-                    Text("ستظهر خيارات المشاهدة بعد اعتماد الملف وتجهيزه في المكتبة المركزية.", color = Muted, fontSize = 11.sp)
-                }
-            },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("إغلاق") } }
+        ConanItemDetailDialog(
+            item = item,
+            // Until the public shared-library endpoint is connected, expose no fabricated qualities.
+            qualities = emptyList(),
+            onDismiss = { selected = null }
         )
     }
 }
