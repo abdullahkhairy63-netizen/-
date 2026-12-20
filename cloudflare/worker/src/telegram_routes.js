@@ -40,6 +40,13 @@ async function telegramApi(env, method, payload = {}) {
   return result.result;
 }
 
+async function getStorageChatId(env) {
+  const configured = await env.DB.prepare(
+    "SELECT storage_chat_id FROM platform_owner WHERE singleton = 1 LIMIT 1"
+  ).first().catch(() => null);
+  return String(configured?.storage_chat_id || env.TELEGRAM_STORAGE_CHAT_ID || "");
+}
+
 function roleIsOwner(user) {
   return user?.role === "owner";
 }
@@ -102,9 +109,10 @@ async function processApprovalCallback(update, env) {
 
   let answer = "الطلب غير صالح أو انتهت صلاحيته.";
   let approved = false;
+  const storageId = await getStorageChatId(env);
   if (!allowedUsers.has(senderId)) {
     answer = "غير مصرح لك باعتماد الطلب.";
-  } else if (match && chatId === String(env.TELEGRAM_STORAGE_CHAT_ID || "")) {
+  } else if (match && chatId === storageId) {
     const requestId = match[1];
     const requestRow = await env.DB.prepare(
       "SELECT id, status, expected_qualities_json FROM upload_requests WHERE id = ? AND telegram_chat_id = ? AND telegram_request_message_id = ? LIMIT 1"
@@ -170,7 +178,8 @@ async function processApprovalCallback(update, env) {
 }
 
 async function webhook(request, env) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET || !env.TELEGRAM_STORAGE_CHAT_ID) {
+  const storageId = await getStorageChatId(env);
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET || !storageId) {
     return json({ error: "telegram_not_configured" }, 503);
   }
   const supplied = request.headers.get("x-telegram-bot-api-secret-token") || "";
@@ -204,7 +213,7 @@ async function webhook(request, env) {
   try {
     if (update.callback_query) return await processApprovalCallback(update, env);
     const message = update.channel_post || update.edited_channel_post;
-    if (!message || String(message.chat?.id) !== String(env.TELEGRAM_STORAGE_CHAT_ID)) {
+    if (!message || String(message.chat?.id) !== storageId) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
         .bind(new Date().toISOString(), update.update_id).run();
       return json({ ok: true, ignored: true });
@@ -263,7 +272,8 @@ async function webhook(request, env) {
 }
 
 export async function sendUploadRequestToTelegram(env, requestId) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_STORAGE_CHAT_ID) {
+  const storageId = await getStorageChatId(env);
+  if (!env.TELEGRAM_BOT_TOKEN || !storageId) {
     return { ok: false, reason: "not_configured" };
   }
   const row = await env.DB.prepare(
@@ -290,7 +300,7 @@ export async function sendUploadRequestToTelegram(env, requestId) {
 
   try {
     const sent = await telegramApi(env, "sendMessage", {
-      chat_id: env.TELEGRAM_STORAGE_CHAT_ID,
+      chat_id: storageId,
       text: lines.join("\n"),
       disable_web_page_preview: true,
       reply_markup: { inline_keyboard: [[{ text: "✅ تم — اعتماد الملفات والسماح بالسحب", callback_data: `tc_done:${requestId}` }]] }
