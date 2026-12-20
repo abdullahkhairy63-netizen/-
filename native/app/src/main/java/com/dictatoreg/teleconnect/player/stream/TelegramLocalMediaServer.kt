@@ -66,7 +66,12 @@ class TelegramLocalMediaServer(
                 val source = session.openApprovedMediaByteSource(remote)
                 try {
                     val size = runBlocking { source.size() }
-                    val range = parseRange(headers["range"], size)
+                    val range = try {
+                        parseRange(headers["range"], size)
+                    } catch (_: IllegalArgumentException) {
+                        respond(output, 416, "Range Not Satisfiable", "Content-Range: bytes */$size\r\n")
+                        return
+                    }
                     val start = range?.first ?: 0L
                     val end = range?.last ?: (size - 1L)
                     val length = (end - start + 1L).coerceAtLeast(0L)
@@ -100,19 +105,20 @@ class TelegramLocalMediaServer(
 
     private fun parseRange(value: String?, size: Long): LongRange? {
         if (value.isNullOrBlank()) return null
+        require(size > 0L) { "Media size is unavailable" }
         require(value.startsWith("bytes=") && !value.contains(',')) { "Unsupported byte range" }
         val pair = value.removePrefix("bytes=").split('-', limit = 2)
         require(pair.size == 2)
         val start: Long
         val end: Long
         if (pair[0].isBlank()) {
-            val suffix = pair[1].toLong()
+            val suffix = pair[1].toLongOrNull() ?: throw IllegalArgumentException("Invalid suffix range")
             require(suffix > 0)
             start = (size - suffix).coerceAtLeast(0L)
             end = size - 1L
         } else {
-            start = pair[0].toLong()
-            end = if (pair[1].isBlank()) size - 1L else pair[1].toLong()
+            start = pair[0].toLongOrNull() ?: throw IllegalArgumentException("Invalid range start")
+            end = if (pair[1].isBlank()) size - 1L else pair[1].toLongOrNull() ?: throw IllegalArgumentException("Invalid range end")
         }
         require(start >= 0L && start < size && end >= start)
         return start..minOf(end, size - 1L)
