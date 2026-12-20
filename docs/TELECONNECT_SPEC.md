@@ -1,44 +1,57 @@
 # TeleConnect — Product Specification
 
-Status: approved product direction; implementation has not yet begun.
+Status: approved product direction; implementation is in progress on the feature branch.
 Working name: TeleConnect (final name and branding remain changeable).
-Target: Android-first media streaming and library app, developed in this repository on `feature/teleconnect-rebuild`.
+Target: Android-first media library and streaming app in this repository on `feature/teleconnect-rebuild`.
 
 ## Product decision
-The former Little Detective website-linked app is being retired as a product direction. This repository becomes a new application, not a continuation of the old episode/link system. Existing work is retained in Git history and the main branch; do not delete it or publish this rebuild to main.
+The former Little Detective website-linked app is retired as a product direction. This repository becomes our own new application, not a continuation of the old episode/link system and not a rebrand of TeleDrive. Existing work and history are preserved; do not publish this rebuild to main.
 
 ## Product experience
-- Public viewers: browse and watch without creating an account or signing in.
-- Owner: signs into the integrated TeleDrive-derived client using the owner's own Telegram account to initialize and manage the private storage drive. Telegram login codes and 2FA secrets must never be collected by the app's backend or bot.
-- Staff: use app-specific staff accounts and server-enforced roles; they do not receive or use the owner's Telegram session.
-- Content types: series/episodes, seasons, movies, specials, OVA, ONA, manga/chapters, news, posts, and future configurable categories.
+- Public viewers browse and watch without creating an account or signing in.
+- Owner uses an integrated, locally secured Telegram/TDLib client to initialize and manage the private storage drive. Telegram login codes and 2FA secrets must never be collected by the app backend, bot or chat.
+- Staff use independent app-specific accounts and server-enforced roles; they do not receive or use the owner's Telegram session.
+- Content types: series/episodes/seasons, movies, specials, OVA, ONA, manga/chapters, news, posts and future configurable categories.
 - Each media item can have zero or more quality variants; only successfully uploaded and confirmed variants become public.
-- Built-in playback, download manager, resume, progress persistence, and cache management are required. Streaming must be verified against real supported Telegram media sources; do not promise playback for unsupported formats or inaccessible files.
+- Built-in player, download manager, resume, progress persistence and cache management are required.
+
+## VLC-class in-app media player
+- Player is a first-class TeleConnect component with its own interface and engine abstraction, not an external-player shortcut.
+- Target broad VLC-class compatibility across containers, video/audio codecs, subtitles and network sources. "All formats" is a compatibility goal, not a promise that every codec works on every Android device.
+- Evaluate LibVLC against AndroidX Media3/ExoPlayer with optional FFmpeg decoder support. Choose a single engine or hybrid fallback only after measuring APK size, ABI coverage, codec support, license obligations and low-memory performance.
+- Required capabilities include local files, app downloads, supported HTTPS streams, HLS/DASH, multiple audio tracks, SRT/ASS/SSA and embedded subtitles where supported, subtitle delay/style, speed control, gestures, lock controls, PiP, fullscreen, seeking, resume and offline playback.
+- Exact device/codec pass-fail evidence is required before claiming compatibility. Test low-end hardware including Infinix Smart 8 when available.
+- See [player engine decision and acceptance matrix](PLAYER_ENGINE_DECISION.md).
 
 ## Channel workflow
-1. Staff choose a title, content type, season/episode or chapter identifier, and optionally expected qualities in the app.
+1. Staff choose a title, content type, season/episode or chapter identifier and optionally expected qualities in the app.
 2. Backend creates a pending upload request and the bot posts its details to the configured Telegram storage channel.
-3. Authorized channel staff upload the relevant media files in that channel, preferably as replies to the request post.
-4. The system associates incoming files with the pending request and records Telegram file/message identifiers and detected metadata.
+3. Authorized channel staff upload media files in that channel, preferably as replies to the request post.
+4. The system associates incoming files with the pending request and records Telegram message identifiers and detected metadata.
 5. Staff can assign or correct quality labels. Missing qualities are allowed.
-6. Staff press Confirm/Done. The backend validates that at least one usable file is attached, prevents duplicate quality entries, and publishes only confirmed variants.
-7. The public catalog updates automatically. Draft/pending content is never visible to viewers.
+6. Staff press Confirm/Done. Backend validates at least one usable file, prevents duplicate quality entries and publishes only confirmed variants.
+7. Public catalog updates automatically. Pending content is never visible to viewers.
 8. Support cancellation and replacement of a quality/file with an audit trail.
 
 ## Architecture constraints
-- Reuse or port suitable TeleDrive components only after source-level compatibility review.
-- TeleDrive is a Kotlin Multiplatform/Compose project using TDLib; the current target app is Flutter. This is a cross-stack integration decision, not a drop-in Flutter dependency. Evaluate either a native Android/Kotlin app migration or a maintained Android bridge/module before implementation.
-- TeleDrive stores files in a private Telegram channel on the signed-in Telegram account. Its local account session is not automatically a server credential.
-- The Telegram bot uses a separate bot token and Bot API updates. Never expose bot tokens, Telegram API hashes, owner session files, or backend secrets in the client or repository.
-- Cloudflare Workers + D1 are the proposed API/workflow layer, subject to free-tier limits and a verified architecture. Firebase project `divc` is existing context only; do not assume it is the chosen production backend or modify it without approval.
-- Bot API file access/streaming limits, channel update delivery, file size handling, file identifiers, and playback/HTTP range behavior must be tested before selecting the final storage/streaming path.
-- Use least-privilege roles, owner approval, server-side authorization, rate limits, input validation, and audit events.
-- No paid dependencies, VPS, or Cloudflare R2 without explicit approval.
+- Build our own Android application and product experience. TeleDrive is a source of reusable technical components, not the product to ship under a new name.
+- The current repository root is Flutter. The approved direction is a native Android Kotlin/Compose application in a separate `native/` area while the existing Flutter tree remains untouched until native builds and core workflows pass.
+- TeleDrive upstream is Kotlin Multiplatform/Compose and uses TDLib, Room, WorkManager and Media3. Its current Android build uses Gradle 9.7.0, AGP 9.4.1, Kotlin 2.4.21, Java 21 and compile SDK 37.2; these are upstream values, not a guarantee that every toolchain runner already supports them. Pin a compatible CI toolchain before integration.
+- Port only required modules after dependency/license review. Preserve Apache-2.0 notices and mark modified upstream files. Review each transitive/native dependency independently.
+- TeleDrive stores files in a private Telegram channel on the signed-in Telegram account. Its local account session is not a server credential.
+- Telegram Bot API and owner TDLib are separate identities/APIs. Do not assume Bot API file identifiers are usable as TDLib identifiers. Prove channel upload → update ingestion → TDLib indexing/download → player stream and seek before committing to the production pipeline.
+- Bot token is separate from the owner's Telegram session and belongs only in Cloudflare Worker secrets.
+- Cloudflare Workers + D1 are the proposed API/workflow layer, subject to free-tier limits and verified architecture. Firebase project `divc` is existing context only; do not assume it is the production backend or modify it without approval.
+- No paid dependencies, VPS, Cloudflare R2 or production deployment without explicit approval.
 
-## Engineering and acceptance gates
+## Security and quality
+- Least-privilege roles, owner approval, server-side authorization, rate limits, input validation and audit events.
+- Never commit credentials, bot tokens, Telegram API hashes, owner session files or backend secrets.
+- Paginate catalog reads (20 items + Load More); avoid N+1 requests and unbounded listeners.
+- Preserve the main branch and historical work; work only on the feature branch until review.
 - Follow SPEC → PLAN → BUILD → TEST → REVIEW → SHIP.
-- Preserve main branch and all historical work; work only on the feature branch until review.
-- Keep Android performance suitable for modest devices; paginate catalog reads (20 items + Load More), avoid N+1 requests and unbounded listeners.
-- Never commit credentials or secrets.
-- Test: owner onboarding, staff approval, upload request, multiple incoming qualities, missing quality, duplicate quality, cancellation, replacement, publish visibility, viewer playback, seeking, interrupted/resumed downloads, offline cache, and unauthorized actions.
-- Do not claim a feature works until automated or manual evidence is recorded.
+
+## Acceptance gates
+Test owner onboarding, staff approval, upload request, multiple incoming qualities, missing quality, duplicate quality, cancellation, replacement, publish visibility, viewer playback, seeking, interrupted/resumed downloads, offline cache and unauthorized actions.
+Test Bot API/TDLib interoperability before relying on Telegram storage.
+Do not claim a feature works until automated or manual evidence is recorded.
