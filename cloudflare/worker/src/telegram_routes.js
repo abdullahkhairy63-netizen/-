@@ -478,6 +478,9 @@ export async function handleTelegramRoute(request, env, user = null) {
         const info = await telegramApi(env, "getWebhookInfo");
         return corsJson(request, env, {
           url_configured: Boolean(info.url),
+          webhook_matches_expected_url: Boolean(
+            info.url && env.TELEGRAM_WEBHOOK_URL && info.url === env.TELEGRAM_WEBHOOK_URL
+          ),
           pending_update_count: info.pending_update_count || 0,
           last_error_date: info.last_error_date || null,
           last_error_message: info.last_error_message || null
