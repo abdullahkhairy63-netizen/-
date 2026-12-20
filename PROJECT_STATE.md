@@ -1,21 +1,40 @@
 # Project State — كونان المتحري الصغير
 
-## Product correction — 2026-12-20 (owner clarification)
+## Current approved architecture — 2026-12-20
 
-The actual product is **كونان المتحري الصغير**. TeleConnect is only the internal engineering codename for the native Android/storage rebuild. The previous generic TeleConnect viewer framing is superseded.
+The product is **كونان المتحري الصغير**. TeleConnect is an internal engineering codename; TeleDrive-derived code is an internal storage/playback engine, not the viewer-facing product.
 
-- Ordinary users see a normal Conan app: episodes, manga, news/posts, movies, specials, OVA/ONA, search and built-in playback.
-- Ordinary viewers sign in to Telegram with their own account only when needed for playback; they do not see TeleDrive branding or cloud-drive folders as the primary product. Staff/manager authentication remains separate.
-- The TeleDrive-derived shared library is an internal engine. All viewers browse the same approved catalog, but each viewer resolves and reads Telegram media through their own local TDLib session; no owner's Telegram session is shared.
-- The owner controls the private Telegram storage channel and invite access. Each viewer joins the private channel once with their own Telegram account. The owner's device is not a media relay and need not remain online.
-- There is one owner. The owner can appoint one administrator/manager. The administrator can invite/approve staff within delegated permissions but cannot access owner settings, central Telegram session or owner controls.
-- Staff add episodes, manga and news through tracked bot/channel requests. The bot verifies exact uploads and approves when staff press Done. Bot approval allows central pull; it does not itself publish media.
-- The central TeleDrive-derived client pulls approved files, verifies them and indexes them. Only complete, verified items/qualities become visible to viewers.
-- Viewer Telegram login is required for direct private-channel playback. No individual viewer drives or cloud-side Telegram sessions are created.
-- No R2, VPS, paid infrastructure, production deployment, remote D1 migration or main merge without explicit owner approval.
-- The unresolved gate remains anonymous multi-viewer delivery from the shared library. A local owner TDLib session is not itself a public streaming origin; the implementation must prove a suitable no-login delivery path without assuming paid infrastructure.
+- [x] Viewers sign in to Telegram with their own account inside the app and join the private storage channel using their own account.
+- [x] Viewer TDLib sessions and database keys stay local on each viewer device. No viewer phone, code, 2FA password or session is sent to Cloudflare.
+- [x] The viewer device reads approved Telegram message bytes directly through TDLib and plays them inside the Conan app.
+- [x] The owner owns/configures the private storage channel but is not a media origin or relay. The owner device need not be online and does not handle viewer traffic.
+- [x] Cloudflare Worker/D1 handles catalog metadata, staff roles, bot approval state and APIs only; it does not proxy video bytes.
+- [x] Bot approval is a workflow gate; approval alone does not mean publication/readiness. Only catalog-approved media references are visible to viewers.
+- [x] Staff login is separate from Telegram login. Hierarchy: one owner → one manager/administrator → ordinary staff. The manager cannot appoint another manager or access owner-only settings/session.
+- [x] App-level Telegram API ID/hash are configured once by the developer at build time; viewers use their own Telegram login.
+- [ ] Real-device tests and end-to-end bot approval workflow remain release gates.
 
 Authoritative specification: [docs/TELECONNECT_SPEC.md](docs/TELECONNECT_SPEC.md).
+
+## Latest implementation status
+
+- [x] Viewer-local TDLib login and private-channel join flow added.
+- [x] Direct Telegram message resolution and bounded local byte-range bridge added to the in-app player path.
+- [x] Cloudflare owner relay, video proxy and relay Durable Object removed; Cloudflare no longer carries video bytes.
+- [x] Catalog exposes approved Telegram message references for viewer-direct resolution.
+- [x] Native staff/manager login, staff access request, manager dashboard, approval/rejection and staff activation UI added to Android Settings.
+- [x] Worker permissions delegated to the manager for ordinary staff administration; manager cannot appoint another manager or alter an administrator account.
+- [x] Worker syntax and prior tests passed for the permission change. The first new permission-test run exposed a mock database gap; the test stub was corrected and awaits CI rerun.
+- [x] Android debug build passed for viewer-direct playback (run 50625691539); a newer build including the native staff screen is running.
+- [ ] Verify the new manager/staff permission tests and latest Android build.
+- [ ] Add GitHub Actions secrets TELEGRAM_API_ID and TELEGRAM_API_HASH before production release. Never share them in chat.
+- [ ] Real-device playback tests: Telegram login, private-channel join, fresh-session message resolution, start/middle/end seek, large MP4/MKV, network interruption and two independent viewer accounts while owner device is offline.
+- [ ] End-to-end test the bot request → exact media reply → Done approval → catalog visibility workflow with a test item.
+- [ ] Validate native staff login and manager workflow against the Worker only after explicit deployment approval.
+
+## Release boundary
+
+No Worker deployment, remote D1 migration, production release, main merge or signing-key change has been performed. The current work stays on feature/teleconnect-rebuild. Existing signing secrets and central update flow must be preserved; do not generate replacement signing keys.
 
 ## Existing implementation inventory (historical progress; verify current branch before relying on each item)
 
