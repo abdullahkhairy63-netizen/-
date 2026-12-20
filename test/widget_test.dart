@@ -16,18 +16,20 @@ void main() {
   }
 
   Future<void> scrollTo(WidgetTester tester, Finder finder) async {
-    // Wait for asynchronously loaded reference content and resolve the first
-    // matching widget only after confirming that at least one exists.
-    for (var attempt = 0; attempt < 24; attempt++) {
-      final matches = finder.evaluate().toList(growable: false);
-      if (matches.isNotEmpty) {
-        await tester.ensureVisible(finder.first);
-        await tester.pump(const Duration(milliseconds: 300));
-        return;
-      }
+    final homeScroll = find.byKey(const ValueKey('home-scroll'));
+    final catalogScroll = find.byKey(const ValueKey('catalog-scroll'));
+    final scrollable = homeScroll.evaluate().isNotEmpty ? homeScroll : catalogScroll;
+    if (scrollable.evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        220,
+        scrollable: scrollable,
+        maxScrolls: 20,
+      );
       await tester.pump(const Duration(milliseconds: 250));
+      return;
     }
-    fail('Timed out waiting for widget: $finder');
+    fail('Expected a keyed scroll view before looking for: $finder');
   }
 
   Future<void> openSection(WidgetTester tester, String title) async {
