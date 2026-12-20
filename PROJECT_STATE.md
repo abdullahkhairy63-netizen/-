@@ -154,3 +154,11 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [ ] Verify the newest Android CI run; no APK readiness claim until analysis, tests, and build all pass.
 - [ ] Push notifications are not implemented. Current work creates an in-app live feed only; FCM delivery requires a trusted server-side sender and user permission/token handling.
 - [ ] End-to-end acceptance still required: submit request, approve it as owner/admin, publish news and episode, and verify the visitor feed on a separate device.
+
+## Security draft repair (2026-12-20)
+- Repaired the malformed `firestore.rules` draft: the staff-request match block had been interrupted by duplicated platform-config/comments blocks and an incomplete username regex.
+- Restored a single complete default-deny ruleset covering public published catalog reads, active staff writes, owner/admin staff approval, anonymous UID-bound staff requests, public config, and moderated comments.
+- This rules file is committed to GitHub only. It has **not** been deployed to Firebase and must pass the Firebase Rules simulator/emulator against the actual repository operations before deployment.
+- The current owner staff document must contain `active: true` as well as `role: "owner"`; without it, owner-only rules intentionally deny access.
+- The app still lacks the agreed secure username + shared-password sign-in bridge. Do not expose staff approval or CMS write controls until a trusted backend verifies credentials and issues Firebase custom tokens. Firebase client-side password checks are prohibited.
+- Latest known Android CI run #98 was still in progress during review; inspect its final result before claiming a successful build.
