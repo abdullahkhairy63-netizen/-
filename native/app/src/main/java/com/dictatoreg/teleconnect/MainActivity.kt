@@ -77,7 +77,15 @@ private fun ConanApp() {
     var tab by remember { mutableStateOf("home") }
     var section by remember { mutableStateOf<ConanSection?>(null) }
     var query by remember { mutableStateOf("") }
-    var favorites by remember { mutableStateOf(setOf<String>()) }
+    val userPreferences = remember { context.getSharedPreferences("conan_user_data", android.content.Context.MODE_PRIVATE) }
+    var favorites by remember {
+        mutableStateOf(userPreferences.getStringSet("favorites", emptySet())?.toSet() ?: emptySet())
+    }
+    fun toggleFavorite(id: String) {
+        val updated = if (id in favorites) favorites - id else favorites + id
+        favorites = updated
+        userPreferences.edit().putStringSet("favorites", updated).apply()
+    }
     var selected by remember { mutableStateOf<ConanCatalogItem?>(null) }
     var selectedQualities by remember { mutableStateOf(emptyList<com.dictatoreg.teleconnect.catalog.EpisodeQuality>()) }
     var qualityMessage by remember { mutableStateOf<String?>(null) }
@@ -162,12 +170,12 @@ private fun ConanApp() {
             when {
                 section != null -> SectionScreen(
                     section = section!!, catalog = catalog, favorites = favorites,
-                    onToggleFavorite = { id -> favorites = if (id in favorites) favorites - id else favorites + id },
+                    onToggleFavorite = { id -> toggleFavorite(id) },
                     onOpenItem = { selected = it }, onBack = { section = null }
                 )
                 tab == "home" -> HomeScreen(catalog, loadError, { section = it })
                 tab == "search" -> SearchScreen(catalog, query, { query = it }, { selected = it })
-                tab == "favorites" -> FavoritesScreen(catalog, favorites, { selected = it })
+                tab == "favorites" -> FavoritesScreen(catalog, favorites, { id -> toggleFavorite(id) }, { selected = it })
                 else -> SettingsScreen(
                     onTelegramLogin = { context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java)) },
                     onStaffAccess = { context.startActivity(Intent(context, StaffManagementActivity::class.java)) },
@@ -397,7 +405,7 @@ private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (St
 }
 
 @Composable
-private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onOpen: (ConanCatalogItem) -> Unit) {
+private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onToggleFavorite: (String) -> Unit, onOpen: (ConanCatalogItem) -> Unit) {
     val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news }.orEmpty()
     val saved = all.filter { it.id in ids }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
@@ -405,7 +413,7 @@ private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onOpen
         Spacer(Modifier.height(10.dp))
         if (saved.isEmpty()) EmptyMessage("العناصر التي تضيفها للمفضلة ستظهر هنا.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(saved, key = { it.id }) { CatalogRow(it, true, {}) { onOpen(it) } }
+            items(saved, key = { it.id }) { CatalogRow(it, true, { onToggleFavorite(it.id) }) { onOpen(it) } }
         }
     }
 }
