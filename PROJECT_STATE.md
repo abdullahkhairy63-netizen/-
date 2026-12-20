@@ -72,6 +72,11 @@ No production deployment, remote D1 migration, R2 bucket, VPS, bot token or owne
 - [x] Added video-kind classification for episode and movie catalog records; specials retain their source kind.
 - [x] Restricted the quality UI to video items. Manga, characters, trivia, news and other non-video items do not render a quality selector.
 - [x] The detail view only forwards an explicitly playable quality URI to the player; the player receives one URI and has no quality-switching UI.
-- [ ] Connect the detail view to the real central-library API so it receives only actual approved, indexed and streamable qualities. The current UI is deliberately passed an empty list; no fake quality choices or playback URLs are shown.
-- [ ] Verify back navigation from player to the still-open detail page and test with real shared-library playback URLs.
-- [ ] Confirm the latest Android CI run after the latest source commits; earlier CI attempts for this UI were cancelled, not successful.
+- [x] Added anonymous Worker catalog metadata retrieval by the episode parent slug and episode number; only `ready` media rows returned by the public endpoint are mapped into the detail page.
+- [x] Corrected imported episode type classification: legacy `type=manga` on episode records no longer hides the video quality area; only explicitly marked specials remain specials.
+- [x] Added a build-time `TELECONNECT_API_BASE_URL` Gradle property; no Worker hostname or secret is hardcoded in the APK.
+- [x] Display only actual indexed quality labels and file sizes. A ready metadata row without a public playback URL is visibly disabled; it cannot launch the player.
+- [ ] Connect the central library's slug/entry identifiers to the imported seed records in D1; the API expects `conan-episodes` as the parent slug and matching `entry_number` values.
+- [ ] Implement a tested anonymous public byte-range delivery origin without R2/VPS; Worker metadata alone does not deliver media bytes.
+- [ ] Run and inspect Android CI after the latest commits; no successful build is claimed yet.
+- [ ] Verify back navigation and player launch using a real short-lived public playback URL.
