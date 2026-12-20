@@ -61,6 +61,8 @@ class PlayerActivity : ComponentActivity() {
         val chatId = intent.getLongExtra(EXTRA_TELEGRAM_CHAT_ID, 0L)
         val messageId = intent.getLongExtra(EXTRA_TELEGRAM_MESSAGE_ID, 0L)
         val rawUri = intent.getStringExtra(EXTRA_MEDIA_URI)
+        val catalogItemId = intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty()
+        com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this, catalogItemId)
         if (chatId != 0L && messageId > 0L) {
             val session = TelegramSessionProvider.get(this)
             if (session.status.state != TelegramUserSession.AuthState.READY) {
@@ -168,7 +170,7 @@ private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String) {
                 sliderPosition = positionMs.toFloat() / durationMs.toFloat()
             }
             if (catalogItemId.isNotBlank() && durationMs > 0L &&
-                (positionMs - lastProgressWriteMs >= 10_000L || positionMs >= durationMs * 0.9f)
+                (kotlin.math.abs(positionMs - lastProgressWriteMs) >= 10_000L || positionMs >= durationMs * 0.9f)
             ) {
                 com.dictatoreg.teleconnect.catalog.ViewerLocalState.saveProgress(
                     context, catalogItemId, positionMs, durationMs
