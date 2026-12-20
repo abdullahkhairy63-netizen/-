@@ -52,8 +52,8 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 
 ## Verification status
 - GitHub Actions is enabled and runs on pushes.
-- Run #54 (commit `fc6960a`) passed Flutter analysis and all tests; its APK build was still running at the last check. This run predates the reference-content UI integration.
-- Run #60 (`e6f9aa9`) contains the reference-content integration and its widget test; it was pending behind the prior run at the last check. Re-check the latest run before claiming build success.
+- Run #61 (`a473314`) passed analysis, tests, debug APK build, and artifact upload for the reference content sections.
+- Run #65 (`33889bc`) contains interactive trivia, character details, search, local favorites, and expanded widget tests; it is pending at the last check. Verify this run before claiming those changes have a successful APK artifact.
 - CI generates the missing Android scaffold and patches the generated Gradle app file to enable core library desugaring and add `desugar_jdk_libs`. The dependency-presence check now specifically tests `desugar_jdk_libs`, avoiding a false positive from the enablement flag.
 - CI job now has a 30-minute timeout to prevent a stalled Gradle build from blocking the queue indefinitely.
 - No verified APK artifact yet.
@@ -65,6 +65,11 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [ ] Implement the admin entry point and secure independent app-specific admin authentication (username/password), owner bootstrap, password reset, and server-enforced RBAC. Telegram sign-in is out of scope.
 - [x] Import a versioned local seed from the reference repository: 2 shows, 8 episode records (one draft), 6 movies, 14 characters, 12 trivia questions, and 5 manga chapter metadata entries. No news records or playable links were present in the static seed.
 - [x] Add native section rendering for imported episodes, movies, Specials, characters, trivia, and manga metadata. Clearly label the limited seed and do not represent it as the complete archive.
+- [x] Add character detail sheets with biography, role, aliases, and portrait.
+- [x] Add interactive trivia answers with result feedback and explanation.
+- [x] Add catalog search across episode/movie/character/manga records.
+- [x] Connect the Favorites tab and item controls to the existing on-device LocalLibrary store.
+- [x] Add widget tests for reference episodes, catalog search, and locally persisted favorites.
 - [ ] Connect dynamic news and full catalog data to this app's own backend; do not reuse reference credentials or private Firebase configuration.
 
 ## Reference content audit (2026-12-20)
