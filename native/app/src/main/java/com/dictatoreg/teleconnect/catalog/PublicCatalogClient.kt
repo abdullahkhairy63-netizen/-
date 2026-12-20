@@ -6,8 +6,8 @@ import java.net.URL
 
 /**
  * Anonymous viewer access to published catalog metadata.
- * This deliberately does not manufacture playback URLs: the Worker currently
- * exposes approved media metadata only, pending a tested public byte-range origin.
+ * Playback URLs are supplied only by the Worker for media that is imported and
+ * publicly ready. The app never derives Telegram file paths or session credentials.
  */
 class PublicCatalogClient {
     data class EpisodeMedia(
