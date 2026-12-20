@@ -271,3 +271,50 @@ test("owner webhook status returns the private invite only to the authenticated 
     globalThis.fetch = originalFetch;
   }
 });
+\ntest("storage channel join requests are automatically approved only for the configured storage channel", async () => {
+  const originalFetch = globalThis.fetch;
+  const approved = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const method = String(url).split("/").pop();
+    if (method === "approveChatJoinRequest") approved.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+  };
+  const statements = [];
+  const env = {
+    TELEGRAM_BOT_TOKEN: "test-token",
+    TELEGRAM_WEBHOOK_SECRET: "correct-secret",
+    DB: {
+      prepare(sql) {
+        if (sql.startsWith("SELECT storage_chat_id")) {
+          return { first: async () => ({ storage_chat_id: "-100123456" }) };
+        }
+        if (sql.startsWith("INSERT OR IGNORE INTO telegram_updates")) {
+          return { bind: (...values) => ({ run: async () => ({ meta: { changes: 1 } }) }) };
+        }
+        if (sql.startsWith("UPDATE telegram_updates")) {
+          return { bind: (...values) => ({ run: async () => ({ meta: { changes: 1 } }) }) };
+        }
+        throw new Error("Unexpected SQL: " + sql);
+      }
+    }
+  };
+  try {
+    const request = new Request(webhookUrl, {
+      method: "POST",
+      headers: { "x-telegram-bot-api-secret-token": "correct-secret", "content-type": "application/json" },
+      body: JSON.stringify({
+        update_id: 9001,
+        chat_join_request: {
+          chat: { id: -100123456, type: "channel" },
+          from: { id: 123456789 }
+        }
+      })
+    });
+    const response = await handleTelegramRoute(request, env);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, approved: true });
+    assert.deepEqual(approved, [{ chat_id: "-100123456", user_id: 123456789 }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
