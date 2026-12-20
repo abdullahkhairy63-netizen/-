@@ -13,6 +13,8 @@ function makeEnv() {
     BOOTSTRAP_TOKEN: bootstrap,
     TELEGRAM_BOT_TOKEN: "test-bot-token",
     TELEGRAM_BOT_USERNAME: "test_storage_bot",
+    TELEGRAM_WEBHOOK_URL: "https://teleconnect.example.workers.dev/v1/telegram/webhook",
+    TELEGRAM_WEBHOOK_SECRET: "test-webhook-secret",
     DB: {
       prepare(sql) {
         if (sql.startsWith("INSERT INTO login_attempts")) {
@@ -70,7 +72,8 @@ test("first-owner setup status reports whether the one-time bootstrap is availab
   assert.deepEqual(await response.json(), {
     owner_initialized: false,
     owner_setup_available: true,
-    telegram_bot_username: "test_storage_bot"
+    telegram_bot_username: "test_storage_bot",
+    telegram_webhook_ready: true
   });
 });
 
