@@ -15,8 +15,8 @@ import com.dictatoreg.teleconnect.player.stream.MediaByteSource
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
-/** TeleConnect-owned adapter over TDLib; no TDLib object escapes this package. */
-class TelegramOwnerSession(context: Context) {
+/** Per-install Telegram account session. TDLib database and credentials remain on this device. */
+class TelegramUserSession(context: Context) {
     enum class AuthState { STOPPED, INITIALIZING, WAITING_FOR_PHONE, WAITING_FOR_CODE, WAITING_FOR_PASSWORD, READY, CLOSED, FAILED }
     data class Status(val state: AuthState, val detail: String? = null)
     data class RemoteMedia(
@@ -26,7 +26,7 @@ class TelegramOwnerSession(context: Context) {
 
     private val appContext = context.applicationContext
     private val credentialStore = TelegramCredentialsStore(appContext)
-    private val sessionDir = File(appContext.filesDir, "teleconnect-tdlib")
+    private val sessionDir = File(appContext.filesDir, "telegram-user-tdlib")
     @Volatile private var client: Client? = null
     @Volatile private var apiCredentials: TelegramCredentialsStore.Credentials? = null
     @Volatile private var parametersConfigured = false
@@ -70,9 +70,9 @@ class TelegramOwnerSession(context: Context) {
         send(TdApi.CheckAuthenticationPassword(password))
     }
 
-    /** Call only with a row returned by the owner-only approved queue endpoint. */
+    /** Resolve a Telegram message using this device's own signed-in account. The account must have access to the private storage channel. */
     suspend fun resolveApprovedMessage(chatId: Long, messageId: Long): RemoteMedia = withContext(Dispatchers.IO) {
-        check(status.state == AuthState.READY) { "Owner Telegram session is not authorized" }
+        check(status.state == AuthState.READY) { "Telegram account is not authorized" }
         val message = sendAwait<TdApi.Message>(TdApi.GetMessage(chatId, messageId))
         val file = when (val content = message.content) {
             is TdApi.MessageVideo -> content.video.video
@@ -106,12 +106,12 @@ class TelegramOwnerSession(context: Context) {
     }
 
     /**
-     * Opens an approved Telegram media file as a bounded, random-access source.
+     * Opens a Telegram media file as a bounded, random-access source for direct playback on this device.
      * TDLib downloads only the requested window; it does not copy the whole video
      * into the app's media folder before playback.
      */
     fun openApprovedMediaByteSource(media: RemoteMedia): MediaByteSource {
-        check(status.state == AuthState.READY) { "Owner Telegram session is not authorized" }
+        check(status.state == AuthState.READY) { "Telegram account is not authorized" }
         val delegate = object : MediaByteSource {
             @Volatile private var closed = false
             private var totalSize = -1L
@@ -132,52 +132,38 @@ class TelegramOwnerSession(context: Context) {
                 val length = size()
                 if (position >= length) return ByteArray(0)
                 val wanted = minOf(count.toLong(), length - position)
-                val end = position + wanted
 
-                suspend fun currentFile(): TdApi.File =
-                    sendAwait(TdApi.GetFile(media.fileId))
-
-                fun containsRequestedRange(file: TdApi.File): Boolean {
-                    val local = file.local ?: return false
-                    if (local.isDownloadingCompleted) return true
-                    val availableStart = local.downloadOffset
-                    val availableEnd = availableStart + local.downloadedPrefixSize
-                    return position >= availableStart && end <= availableEnd
-                }
-
-                var state = currentFile()
-                if (!containsRequestedRange(state)) {
+                // TeleDrive requests the required range, then reads it through TDLib.
+                // This avoids treating a sparse/partial cache file as a complete file.
+                val current = sendAwait<TdApi.File>(TdApi.GetFile(media.fileId))
+                val local = current.local
+                val availableStart = local?.downloadOffset ?: 0L
+                val availableEnd = availableStart + (local?.downloadedPrefixSize ?: 0L)
+                val alreadyAvailable = local?.isDownloadingCompleted == true ||
+                    (position >= availableStart && position + wanted <= availableEnd)
+                if (!alreadyAvailable) {
                     sendAwait<TdApi.File>(
                         TdApi.DownloadFile(media.fileId, 32, position, wanted, false)
                     )
                     withTimeout(30_000L) {
                         while (true) {
                             check(!closed) { "Telegram media source was closed during read" }
-                            state = currentFile()
-                            if (containsRequestedRange(state)) break
-                            if (state.local?.isDownloadingCompleted == true) {
-                                error("Telegram completed the download without the requested byte range")
-                            }
+                            val state = sendAwait<TdApi.File>(TdApi.GetFile(media.fileId))
+                            val part = state.local
+                            val from = part?.downloadOffset ?: 0L
+                            val to = from + (part?.downloadedPrefixSize ?: 0L)
+                            if (part?.isDownloadingCompleted == true ||
+                                (position >= from && position + wanted <= to)) break
                             delay(250L)
                         }
                     }
                 }
-
                 check(!closed) { "Telegram media source was closed during read" }
-                val localPath = state.local?.path?.takeIf { it.isNotBlank() }
-                    ?: error("TDLib has no local path for the requested media range")
-                RandomAccessFile(localPath, "r").use { file ->
-                    file.seek(position)
-                    val buffer = ByteArray(wanted.toInt())
-                    var offset = 0
-                    while (offset < buffer.size) {
-                        val read = file.read(buffer, offset, buffer.size - offset)
-                        if (read < 0) break
-                        offset += read
-                    }
-                    check(offset > 0) { "Telegram returned an empty media range" }
-                    return if (offset == buffer.size) buffer else buffer.copyOf(offset)
-                }
+                val part = sendAwait<TdApi.FilePart>(
+                    TdApi.ReadFilePart(media.fileId, position, wanted)
+                )
+                check(part.data.isNotEmpty()) { "TDLib returned an empty media range" }
+                return part.data
             }
 
             override fun close() {
@@ -194,7 +180,7 @@ class TelegramOwnerSession(context: Context) {
     /** Full local import path; resumable byte-range streaming is the next adapter layer. */
     suspend fun downloadApprovedMedia(media: RemoteMedia, onProgress: (Long, Long) -> Unit = { _, _ -> }): File =
         withContext(Dispatchers.IO) {
-            check(status.state == AuthState.READY) { "Owner Telegram session is not authorized" }
+            check(status.state == AuthState.READY) { "Telegram account is not authorized" }
             val downloaded = sendAwait<TdApi.File>(TdApi.DownloadFile(media.fileId, 32, 0, 0, true))
             val path = downloaded.local?.path?.takeIf { it.isNotBlank() }
                 ?: error("TDLib did not return a local file path")
