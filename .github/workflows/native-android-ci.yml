@@ -1,4 +1,4 @@
-name: TeleConnect Native Android CI
+name: Detective Conan Native Android CI
 
 on:
   push:
