@@ -111,7 +111,7 @@ class TelegramOwnerSetupActivity : ComponentActivity() {
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !importing && workerUrl.startsWith("https://") && ownerToken.isNotBlank()
-                            ) { Text(if (importing) "جارٍ الاستيراد…" else "فهرسة الملفات المعتمدة") }
+                            ) { Text(if (importing) "جارٍ الفهرسة…" else "فهرسة الملفات المعتمدة") }
                             if (importStatus.isNotBlank()) Text(importStatus, color = Color(0xFFB5B8C2))
                             Text("جلسة Worker بصلاحية المالك فقط، ولا تُحفظ في التطبيق.", color = Color(0xFF777D8B))
                             Button(
