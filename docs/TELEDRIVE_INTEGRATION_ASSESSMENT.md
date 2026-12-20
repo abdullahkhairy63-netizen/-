@@ -40,3 +40,8 @@ This is a recommendation, not yet a completed port. Before copying source, inven
 7. Run end-to-end upload → confirm → publish → viewer playback/download tests.
 
 No backend has been deployed, no bot token or owner Telegram session has been configured, and no APK has been built by this assessment.
+
+
+## Architecture correction — direct viewer sessions (2026-12-20)
+
+The former owner-origin relay proposal is superseded. The storage channel remains private; each viewer signs into Telegram locally, joins the channel once, and reads the selected Telegram message through their own TDLib session. The owner phone is not a media origin. The app's loopback byte-range bridge serves only LibVLC on 127.0.0.1. Cloudflare returns approved chat/message coordinates and never proxies media bytes. Telegram credentials and TDLib session data remain local to each viewer device. See docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md for implementation and acceptance tests.
