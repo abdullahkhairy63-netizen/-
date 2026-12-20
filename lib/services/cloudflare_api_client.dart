@@ -54,6 +54,8 @@ class CloudflareApiClient {
   String _messageFor(String? code) => switch (code) {
     'invalid_credentials' => 'اسم المستخدم أو كلمة المرور غير صحيحة.',
     'username_unavailable' => 'اسم المستخدم مستخدم بالفعل.',
+    'invalid_shared_password' => 'كلمة مرور الفريق غير صحيحة.',
+    'staff_requests_not_configured' => 'لم يضبط المالك كلمة مرور الفريق في Cloudflare بعد.',
     'request_already_pending' => 'يوجد طلب معلّق بنفس اسم المستخدم.',
     'too_many_attempts' => 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.',
     'unauthorized' => 'انتهت جلسة الإدارة. سجّل الدخول مجددًا.',
