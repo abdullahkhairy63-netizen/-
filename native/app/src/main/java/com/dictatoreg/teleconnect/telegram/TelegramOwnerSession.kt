@@ -167,7 +167,10 @@ class TelegramOwnerSession(context: Context) {
         val active = client ?: error("TDLib client has not started")
         active.send(function) { result ->
             if (result.getConstructor() == TdApi.Error.CONSTRUCTOR) setStatus(AuthState.FAILED, (result as TdApi.Error).message)
-            else callback(result)
+            else {
+                @Suppress("UNCHECKED_CAST")
+                callback(result as T)
+            }
         }
     }
 
@@ -176,7 +179,10 @@ class TelegramOwnerSession(context: Context) {
         val deferred = CompletableDeferred<T>()
         active.send(function) { result ->
             if (result.getConstructor() == TdApi.Error.CONSTRUCTOR) deferred.completeExceptionally(IllegalStateException((result as TdApi.Error).message))
-            else deferred.complete(result)
+            else {
+                @Suppress("UNCHECKED_CAST")
+                deferred.complete(result as T)
+            }
         }
         return withTimeout(60_000) { deferred.await() }
     }
