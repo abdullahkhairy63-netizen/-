@@ -226,3 +226,14 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 - [ ] Owner must create/select D1 database `teleconnect-db` and replace the Wrangler placeholder with its actual database ID.
 - [ ] Owner must configure Cloudflare Worker Secrets and Variables; bot token has not been entered and webhook has not been registered or tested with the live bot.
 - [ ] No Cloudflare GitHub production build, Worker deployment, remote D1 migration, or live Telegram bot test has been run.
+
+## Owner bot control panel milestone (2026-12-20)
+
+- [x] Added owner-only Telegram bot controls to the native in-app management dashboard: inspect webhook status, pending update count and Telegram's last webhook error; request webhook registration.
+- [x] Bot controls are rendered only for the verified `owner` role. The Worker endpoints remain owner-only; UI visibility is not the security boundary.
+- [x] Bot token and webhook secret are never entered into the app. They remain Cloudflare Worker secrets.
+- [x] Rewrote bot setup documentation to match the current private-channel, per-viewer TDLib architecture; no owner media relay or Cloudflare video proxy.
+- [ ] Verify native Android CI for the bot dashboard change (run triggered; pending).
+- [ ] Configure D1, Worker secrets/variables, app API base URL and GitHub Telegram API ID/hash only during the later setup stage.
+- [ ] Create the owner account and private channel on a real device; verify the bot is a channel administrator with minimum required rights.
+- [ ] Deploy only after explicit approval, then register and test the live webhook end-to-end. No live bot, owner account, channel, D1 migration or Worker deployment has been performed.
