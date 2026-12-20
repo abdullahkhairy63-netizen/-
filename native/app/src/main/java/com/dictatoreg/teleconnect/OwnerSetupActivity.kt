@@ -97,6 +97,7 @@ private fun OwnerSetupScreen(
         runCatching {
             val state = api.call("/v1/setup/status")
             ownerSetupAvailable = state.optBoolean("owner_setup_available", false)
+            botUsername = state.optString("telegram_bot_username").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
         }.onFailure { message = it.message ?: "تعذر الاتصال بالخادم." }
     }
 
