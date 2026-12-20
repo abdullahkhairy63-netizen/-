@@ -150,7 +150,7 @@ private fun ConanApp(resumeCounter: Int) {
         favorites = updated
         userPreferences.edit().putStringSet("favorites", updated).apply()
     }
-    val historyIds = remember(resumeCounter) { userPreferences.getStringSet("watch_history", emptySet())?.toSet() ?: emptySet() }
+    val historyIds = remember(resumeCounter) { com.dictatoreg.teleconnect.catalog.ViewerLocalState.history(context) }
     var selected by remember { mutableStateOf<ConanCatalogItem?>(null) }
     var selectedQualities by remember { mutableStateOf(emptyList<com.dictatoreg.teleconnect.catalog.EpisodeQuality>()) }
     var qualityMessage by remember { mutableStateOf<String?>(null) }
@@ -282,7 +282,7 @@ private fun ConanApp(resumeCounter: Int) {
                 tab == "home" -> HomeScreen(catalog, loadError, { section = it })
                 tab == "search" -> SearchScreen(catalog, query, { query = it }, { selected = it })
                 tab == "favorites" -> FavoritesScreen(catalog, favorites, { id -> toggleFavorite(id) }, { selected = it })
-                tab == "history" -> HistoryScreen(catalog, historyIds) { selected = it }
+                tab == "history" -> HistoryScreen(catalog, historyIds, onClear = { com.dictatoreg.teleconnect.catalog.ViewerLocalState.clearHistory(context); tab = "history" }) { selected = it }
                 else -> SettingsScreen(
                     onTelegramLogin = { context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java)) },
                     onStaffAccess = { context.startActivity(Intent(context, StaffManagementActivity::class.java)) }
@@ -579,12 +579,28 @@ private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (St
 
 
 @Composable
-private fun HistoryScreen(catalog: ConanCatalogData?, ids: Set<String>, onOpen: (ConanCatalogItem) -> Unit) {
+private fun HistoryScreen(
+    catalog: ConanCatalogData?,
+    ids: List<String>,
+    onClear: () -> Unit,
+    onOpen: (ConanCatalogItem) -> Unit
+) {
     val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.manga + it.trivia + it.news + it.posts }.orEmpty()
-    val watched = all.filter { it.id in ids }
+    val byId = all.associateBy { it.id }
+    val watched = ids.mapNotNull { byId[it] }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text("سجل المشاهدة", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp))
-        Text("المحتوى الذي بدأت تشغيله على هذا الجهاز", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("سجل المشاهدة", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text("الأحدث أولًا • آخر 100 عنصر على هذا الجهاز", color = Muted, fontSize = 11.sp)
+            }
+            if (ids.isNotEmpty()) {
+                TextButton(onClick = onClear) { Text("مسح السجل", color = Red, fontSize = 12.sp) }
+            }
+        }
         if (watched.isEmpty()) EmptyMessage("الحلقات والأفلام التي تشاهدها ستظهر هنا.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(watched, key = { it.id }) { CatalogRow(it, false, {}) { onOpen(it) } }
