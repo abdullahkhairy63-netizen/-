@@ -1,0 +1,224 @@
+package com.dictatoreg.teleconnect
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+
+private data class StaffSession(val token: String, val username: String, val role: String)
+private data class StaffRequestRow(val id: String, val username: String)
+private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
+
+class StaffManagementActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme { StaffManagementScreen(onClose = { finish() }) } }
+    }
+}
+
+private class StaffApi {
+    private val http = OkHttpClient()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val base = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
+    suspend fun call(path: String, method: String = "GET", token: String? = null, body: JSONObject? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            require(base.startsWith("https://")) { "خادم الإدارة غير مربوط في إعدادات التطبيق." }
+            val builder = Request.Builder().url(base + path).header("Accept", "application/json")
+            if (token != null) builder.header("Authorization", "Bearer $token")
+            when (method) {
+                "POST" -> builder.post((body ?: JSONObject()).toString().toRequestBody(jsonType))
+                "PATCH" -> builder.patch((body ?: JSONObject()).toString().toRequestBody(jsonType))
+                else -> builder.get()
+            }
+            http.newCall(builder.build()).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                val data = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+                if (!response.isSuccessful) {
+                    val code = data.optString("error")
+                    val message = when (code) {
+                        "invalid_credentials" -> "اسم المستخدم أو كلمة المرور غير صحيحة."
+                        "unauthorized" -> "انتهت الجلسة. سجّل الدخول مجددًا."
+                        "forbidden" -> "حسابك لا يملك صلاحية هذا الإجراء."
+                        "too_many_attempts" -> "محاولات كثيرة. انتظر قليلًا."
+                        "request_not_pending" -> "الطلب لم يعد معلّقًا."
+                        "invalid_role" -> "الدور المختار غير مسموح."
+                        else -> "تعذر تنفيذ الطلب ($code)."
+                    }
+                    error(message)
+                }
+                data
+            }
+        }
+}
+
+@Composable
+private fun StaffManagementScreen(onClose: () -> Unit) {
+    val api = remember { StaffApi() }
+    val scope = rememberCoroutineScope()
+    var session by remember { mutableStateOf<StaffSession?>(null) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var requestMode by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var requests by remember { mutableStateOf(emptyList<StaffRequestRow>()) }
+    var members by remember { mutableStateOf(emptyList<StaffMemberRow>()) }
+    var chosenRoles by remember { mutableStateOf(mapOf<String, String>()) }
+
+    fun loadDashboard(current: StaffSession) {
+        scope.launch {
+            busy = true
+            try {
+                val pending = api.call("/v1/admin/staff-requests", token = current.token)
+                    .optJSONArray("items") ?: JSONArray()
+                requests = (0 until pending.length()).mapNotNull { i ->
+                    pending.optJSONObject(i)?.let { StaffRequestRow(it.optString("id"), it.optString("username")) }
+                }
+                if (current.role == "owner" || current.role == "administrator") {
+                    val list = api.call("/v1/admin/staff", token = current.token).optJSONArray("items") ?: JSONArray()
+                    members = (0 until list.length()).mapNotNull { i ->
+                        list.optJSONObject(i)?.let {
+                            StaffMemberRow(it.optString("id"), it.optString("username"), it.optString("role"),
+                                it.optInt("active") == 1 || it.optBoolean("active"))
+                        }
+                    }
+                }
+                message = ""
+            } catch (e: Exception) { message = e.message ?: "تعذر تحميل لوحة الإدارة." }
+            finally { busy = false }
+        }
+    }
+
+    fun submitAuth() {
+        if (busy) return
+        scope.launch {
+            busy = true; message = ""
+            try {
+                if (requestMode) {
+                    api.call("/v1/staff-requests", "POST", body = JSONObject()
+                        .put("username", username.trim()).put("password", password))
+                    password = ""
+                    message = "طلبك اتبعت للمالك. الدخول متاح بعد الموافقة."
+                } else {
+                    val result = api.call("/v1/auth/login", "POST", body = JSONObject()
+                        .put("username", username.trim()).put("password", password))
+                    val user = result.optJSONObject("user") ?: JSONObject()
+                    val current = StaffSession(result.getString("token"), user.optString("username"), user.optString("role"))
+                    session = current
+                    password = ""
+                    loadDashboard(current)
+                }
+            } catch (e: Exception) { message = e.message ?: "تعذر إكمال العملية." }
+            finally { busy = false }
+        }
+    }
+
+    fun decide(row: StaffRequestRow, approve: Boolean) {
+        val current = session ?: return
+        val role = chosenRoles[row.id] ?: "editor"
+        scope.launch {
+            busy = true
+            try {
+                api.call("/v1/admin/staff-requests/${row.id}/decision", "POST", current.token,
+                    JSONObject().put("approve", approve).put("role", role))
+                message = if (approve) "تم اعتماد ${row.username}." else "تم رفض الطلب."
+                loadDashboard(current)
+            } catch (e: Exception) { message = e.message ?: "تعذر تحديث الطلب." }
+            finally { busy = false }
+        }
+    }
+
+    fun setActive(member: StaffMemberRow, active: Boolean) {
+        val current = session ?: return
+        scope.launch {
+            busy = true
+            try {
+                api.call("/v1/admin/staff/${member.id}", "PATCH", current.token, JSONObject().put("active", active))
+                loadDashboard(current)
+            } catch (e: Exception) { message = e.message ?: "تعذر تحديث الحساب." }
+            finally { busy = false }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (session == null) "دخول فريق المتحري" else "لوحة الإدارة", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onClose) { Text("إغلاق") }
+        }
+        if (session == null) {
+            Text("حساب الإدارة منفصل تمامًا عن تسجيل الدخول بتليجرام.")
+            OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("اسم المستخدم") }, singleLine = true)
+            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") }, singleLine = true)
+            Button(onClick = { submitAuth() }, enabled = !busy && username.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text(if (busy) "جارٍ التنفيذ…" else if (requestMode) "إرسال طلب الانضمام" else "تسجيل الدخول")
+            }
+            TextButton(onClick = { requestMode = !requestMode; message = "" }) {
+                Text(if (requestMode) "لدي حساب معتمد — تسجيل الدخول" else "طلب الانضمام لفريق الإدارة")
+            }
+        } else {
+            val current = session!!
+            Text("مرحبًا ${current.username} • ${if (current.role == "owner") "المالك" else if (current.role == "administrator") "المدير" else current.role}")
+            TextButton(onClick = { session = null; requests = emptyList(); members = emptyList() }) { Text("تسجيل الخروج") }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { Text("طلبات الانضمام", style = MaterialTheme.typography.titleMedium) }
+                if (requests.isEmpty()) item { Text("لا توجد طلبات معلّقة.") }
+                items(requests, key = { it.id }) { row ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(row.username, style = MaterialTheme.typography.titleSmall)
+                            var expanded by remember(row.id) { mutableStateOf(false) }
+                            val availableRoles = if (current.role == "owner") listOf("administrator", "editor", "moderator", "viewer") else listOf("editor", "moderator", "viewer")
+                            Box {
+                                OutlinedButton(onClick = { expanded = true }, enabled = !busy) {
+                                    Text(chosenRoles[row.id] ?: "editor")
+                                }
+                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                    availableRoles.forEach { role -> DropdownMenuItem(text = { Text(role) }, onClick = {
+                                        chosenRoles = chosenRoles + (row.id to role); expanded = false
+                                    }) }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { decide(row, false) }, enabled = !busy) { Text("رفض") }
+                                Button(onClick = { decide(row, true) }, enabled = !busy) { Text("اعتماد") }
+                            }
+                        }
+                    }
+                }
+                if (current.role == "owner" || current.role == "administrator") {
+                    item { Spacer(Modifier.height(8.dp)); Text("حسابات الفريق", style = MaterialTheme.typography.titleMedium) }
+                    items(members, key = { it.id }) { member ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(member.username)
+                                    Text(member.role, style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (member.role != "owner" && !(current.role == "administrator" && member.role == "administrator")) {
+                                    Switch(checked = member.active, onCheckedChange = { setActive(member, it) }, enabled = !busy)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
