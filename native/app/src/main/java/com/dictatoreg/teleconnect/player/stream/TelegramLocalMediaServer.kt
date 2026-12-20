@@ -119,7 +119,7 @@ class TelegramLocalMediaServer(
     }
 
     private fun respond(output: BufferedOutputStream, code: Int, reason: String, extra: String) {
-        output.write("HTTP/1.1 $code $reason\r\n$extraContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+        output.write("HTTP/1.1 $code $reason\r\n${extra}Content-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
         output.flush()
     }
 
