@@ -25,6 +25,10 @@ service cloud.firestore {
       return hasRole(['owner']);
     }
 
+    function canApproveStaff() {
+      return hasRole(['owner', 'administrator']);
+    }
+
     function canManageCatalog() {
       return hasRole(['owner', 'administrator', 'editor']);
     }
@@ -76,7 +80,47 @@ service cloud.firestore {
     match /staff/{staffId} {
       allow read: if signedIn()
         && (request.auth.uid == staffId || owner());
-      allow create, update, delete: if owner();
+      allow create: if owner() || (hasRole(['administrator']) && request.resource.data.role in ['editor', 'moderator', 'viewer']);
+      allow update: if owner() || (hasRole(['administrator']) && resource.data.role in ['editor', 'moderator', 'viewer'] && request.resource.data.role in ['editor', 'moderator', 'viewer']);
+      allow delete: if owner();
+    }
+
+    // A pending request is bound to the Firebase anonymous UID that created it.
+    // Approval is the only path to an active staff record.
+    match /staffRequests/{requestId} {
+      allow create: if signedIn()
+        && request.auth.token.firebase.sign_in_provider == 'anonymous'
+        && requestId == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.username is string
+        && request.resource.data.username.size() >= 3
+        && request.resource.data.username.size() <= 24
+        && request.resource.data.username.matches('^[a-zA-Z0-9_.-]+ Only owner/admin
+    // may change it; public users can read the published configuration.
+    match /platformConfig/{configId} {
+      allow read: if configId == 'public' || activeStaff();
+      allow create, update, delete: if hasRole(['owner', 'administrator']);
+    }
+
+    // Community content is readable by visitors; moderation is staff-only.
+    match /comments/{commentId} {
+      allow read: if resource.data.isVisible == true || canModerate();
+      allow create: if false;
+      allow update, delete: if canModerate();
+    }
+
+    // No blanket permissions: unknown collections and documents stay denied.
+  }
+}
+)
+        && request.resource.data.keys().hasOnly(['uid', 'username', 'usernameLower', 'status', 'createdAt', 'updatedAt']);
+      allow read: if (signedIn() && requestId == request.auth.uid) || canApproveStaff();
+      allow update: if canApproveStaff()
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role', 'approvedBy', 'decidedAt']);
+      allow delete: if owner();
     }
 
     // Public, non-secret playback routing configuration. Only owner/admin
