@@ -92,15 +92,28 @@ class TelegramUserSession(context: Context) {
             require(cleanBot.matches(Regex("[A-Za-z0-9_]{5,32}"))) { "Invalid bot username" }
             val me = sendAwait<TdApi.User>(TdApi.GetMe())
             val channel = sendAwait<TdApi.Chat>(
-                TdApi.CreateNewSupergroupChat(cleanTitle, true, "قناة التخزين الخاصة بمنصة المتحري الصغير")
+                TdApi.CreateNewSupergroupChat(
+                    cleanTitle,
+                    false,
+                    true,
+                    "قناة التخزين الخاصة بمنصة المتحري الصغير",
+                    null,
+                    0,
+                    false
+                )
             )
             val botChat = sendAwait<TdApi.Chat>(TdApi.SearchPublicChat(cleanBot))
             val botUser = sendAwait<TdApi.User>(TdApi.GetUser(botChat.id))
-            val botRights = TdApi.ChatMemberStatusAdministrator(
-                false, true, false, true, true, true,
-                false, false, false, false, false, false, false, ""
+            // Least privilege: the bot can publish and edit channel posts only.
+            val botRights = TdApi.ChatAdministratorRights(
+                false, false, true, true, false,
+                false, false, false, false, false,
+                false, false, false, false, false
             )
-            sendAwait<TdApi.Ok>(TdApi.SetChatMemberStatus(channel.id, botUser.id, botRights))
+            val botStatus = TdApi.ChatMemberStatusAdministrator("", false, botRights)
+            sendAwait<TdApi.Ok>(
+                TdApi.SetChatMemberStatus(channel.id, TdApi.MessageSenderUser(botUser.id), botStatus)
+            )
             val invite = sendAwait<TdApi.ChatInviteLink>(
                 TdApi.CreateChatInviteLink(channel.id, "مشاهدو المتحري الصغير", 0, 0, false)
             )
