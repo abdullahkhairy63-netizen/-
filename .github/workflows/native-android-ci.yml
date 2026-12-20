@@ -47,11 +47,11 @@ jobs:
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          TELECONNECT_API_BASE_URL: ${{ vars.TELECONNECT_API_BASE_URL }}
+          TELECONNECT_API_BASE_URL: https://teleconnect-api.bndf1562.workers.dev
         run: gradle -p native :app:assembleDebug --stacktrace
-      - name: Upload debug APK
+      - name: Upload universal debug APK
         uses: actions/upload-artifact@v4
         with:
           name: teleconnect-native-debug
-          path: native/app/build/outputs/apk/debug/*.apk
+          path: native/app/build/outputs/apk/debug/*universal*.apk
           if-no-files-found: error
