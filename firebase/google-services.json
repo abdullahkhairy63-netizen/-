@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "282995416378",
+    "project_id": "divc-9fe05",
+    "storage_bucket": "divc-9fe05.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:282995416378:android:9ea2b51ba3de9347830403",
+        "android_client_info": {
+          "package_name": "com.dictatoreg.the_little_detective"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAm1ORvgJwXKBNtsziPFvZD_d4lIwjJGQo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
