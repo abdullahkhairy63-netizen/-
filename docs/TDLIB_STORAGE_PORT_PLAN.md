@@ -1,6 +1,6 @@
 # TeleConnect TDLib storage engine port plan
 
-Status: architecture plan based on the reviewed TeleDrive upstream source. No TDLib dependency or Telegram login flow has been added to the APK yet.
+Status: active integration on `feature/teleconnect-rebuild`. The existing Conan app remains the product shell; selected TeleDrive storage/streaming primitives are being adapted into its player and owner storage layers. This is not a second TeleDrive app.
 
 ## Product boundary
 TeleConnect remains our own Android application, UI, catalog, admin system and playback experience. We are not embedding or rebranding the TeleDrive application. We will port only the TDLib storage-client capabilities that our product needs, behind TeleConnect-owned interfaces.
@@ -74,3 +74,25 @@ The TeleConnect Android module now uses the upstream TDLibX Android artifact `co
 The owner setup screen asks for Telegram API ID/hash from `my.telegram.org`, then phone, login code and optional 2FA password. All values remain on the Android device. Do not send them to the Worker or commit them.
 
 Important implementation boundary: this first port downloads an approved file completely before importing it locally. The byte-range helper calls are only a low-level starting point; progressive range streaming into LibVLC still needs a tested byte-source adapter and local playback bridge. No anonymous public streaming is implemented by this milestone.
+
+
+## Integrated into the existing Conan player — 2026-12-20
+
+The first source-level merge is now present in the existing repository under
+`native/app/src/main/java/com/dictatoreg/teleconnect/player/stream/`:
+
+- `MediaByteSource`: a small random-access contract, adapted from TeleDrive's byte-source boundary.
+- `BufferedMediaByteSource`: bounded 512 KiB read-ahead cache; it never buffers a whole media file.
+- `Media3ByteSourceDataSource`: Media3 transport adapter that exposes random-access reads to the playback pipeline.
+- Added the Media3 datasource dependency to the existing Conan Android module.
+
+These files are adapted integration code, not a copy of TeleDrive's application or UI. The existing Conan catalog and player remain the host. LibVLC is retained until the Media3/TDLib path is connected and device-tested; removing it before parity would risk breaking the current player.
+
+### Remaining work for this integration slice
+
+1. Adapt the upstream TDLib-backed `TelegramMediaByteSource` to the current owner session, including offset/limit reads, download progress updates, cancellation and retry.
+2. Feed that source into `Media3ByteSourceDataSource` and the episode-quality playback route.
+3. Verify byte-range reads, seeking, interrupted playback, concurrent reads and large-file behavior on Android 13.
+4. Only after those tests pass, decide whether LibVLC can be removed or remains as a fallback for formats Media3 does not handle.
+
+No anonymous public streaming capability is claimed by this code alone; this is the in-app player transport foundation.
