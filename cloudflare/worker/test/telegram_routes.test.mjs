@@ -60,6 +60,7 @@ test("approved Telegram pull queue is owner-only", async () => {
     DB: {
       prepare(sql) {
         assert.match(sql, /telegram_upload_approvals/);
+        assert.match(sql, /ingestion_status = 'queued'/);
         return { all: async () => ({ results: [] }) };
       }
     }
