@@ -72,7 +72,8 @@ async function authenticate(request, env, allowOwnerStream = false) {
   let payload;
   try { payload = JSON.parse(new TextDecoder().decode(fromB64url(parts[0]))); } catch { return null; }
   if (!payload.sub || !Number.isInteger(payload.exp) || payload.exp <= Date.now() / 1000) return null;
-  if (payload.scope === "owner_stream" && !allowOwnerStream) return null;\n  if (payload.scope && payload.scope !== "owner_stream") return null;
+  if (payload.scope === "owner_stream" && !allowOwnerStream) return null;
+  if (payload.scope && payload.scope !== "owner_stream") return null;
   const user = await env.DB.prepare(
     "SELECT id, username, role, active, session_version FROM staff WHERE id = ? LIMIT 1"
   ).bind(payload.sub).first();
