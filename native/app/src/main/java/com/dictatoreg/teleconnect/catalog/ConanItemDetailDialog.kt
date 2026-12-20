@@ -29,6 +29,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.dictatoreg.teleconnect.player.PlayerActivity
+import com.dictatoreg.teleconnect.telegram.TelegramAccountLoginActivity
+import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
+import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 
 private val DetailInk = Color(0xFFF5F3EE)
 private val DetailPanel = Color(0xFF17233A)
@@ -80,11 +83,27 @@ fun ConanItemDetailDialog(
                             EpisodeQualitySelector(
                                 qualities = qualities,
                                 onPlay = { quality ->
-                                    val uri = quality.playbackUri ?: return@EpisodeQualitySelector
-                                    context.startActivity(
-                                        Intent(context, PlayerActivity::class.java)
-                                            .putExtra(PlayerActivity.EXTRA_MEDIA_URI, uri)
-                                    )
+                                    val chatId = quality.telegramChatId
+                                    val messageId = quality.telegramMessageId
+                                    if (chatId != null && messageId != null) {
+                                        val session = TelegramSessionProvider.get(context)
+                                        if (session.status.state != TelegramUserSession.AuthState.READY) {
+                                            context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java))
+                                            return@EpisodeQualitySelector
+                                        }
+                                        context.startActivity(
+                                            Intent(context, PlayerActivity::class.java)
+                                                .putExtra(PlayerActivity.EXTRA_TELEGRAM_CHAT_ID, chatId)
+                                                .putExtra(PlayerActivity.EXTRA_TELEGRAM_MESSAGE_ID, messageId)
+                                                .putExtra(PlayerActivity.EXTRA_MEDIA_TITLE, item.title + " — " + quality.label)
+                                        )
+                                    } else {
+                                        val uri = quality.playbackUri ?: return@EpisodeQualitySelector
+                                        context.startActivity(
+                                            Intent(context, PlayerActivity::class.java)
+                                                .putExtra(PlayerActivity.EXTRA_MEDIA_URI, uri)
+                                        )
+                                    }
                                 }
                             )
                             qualityMessage?.let { Text(it, color = Color(0xFFD5D9E2), style = MaterialTheme.typography.bodySmall) }
