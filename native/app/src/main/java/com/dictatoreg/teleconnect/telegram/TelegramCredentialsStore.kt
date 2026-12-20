@@ -12,7 +12,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Stores TDLib credentials and database key encrypted with an Android Keystore AES-GCM key. */
 class TelegramCredentialsStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("telegram_owner_secure", Context.MODE_PRIVATE)
+    private val preferences = context.applicationContext.getSharedPreferences("telegram_user_secure", Context.MODE_PRIVATE)
     data class Credentials(val apiId: Int, val apiHash: String)
     data class RelayCredentials(val workerUrl: String, val ownerBearerToken: String)
 
@@ -79,5 +79,5 @@ class TelegramCredentialsStore(context: Context) {
         return generator.generateKey()
     }
 
-    private companion object { const val KEY_ALIAS = "teleconnect.telegram.owner.v1" }
+    private companion object { const val KEY_ALIAS = "teleconnect.telegram.user.v1" }
 }
