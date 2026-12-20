@@ -352,3 +352,5 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - Playback detail lookup now treats movie, special, OVA and ONA catalog records as standalone media when requesting approved quality variants; episode/chapter records retain entry-based lookup.
 
 - Follow-up: ONA items now open the same in-app video detail and quality-selection path as episodes, movies, specials and OVA.
+
+- Catalog connection failures now set a visible load-error state instead of being silently presented as an ordinary empty library.
