@@ -27,7 +27,7 @@ class ApprovedMediaPullCoordinator(
     suspend fun pullApproved(
         workerBaseUrl: String,
         ownerBearerToken: String,
-        onProgress: (String, Long, Long) -> Unit = {}
+        onProgress: (String, Long, Long) -> Unit = { _, _, _ -> }
     ): List<ImportedMedia> = withContext(Dispatchers.IO) {
         check(session.status.state == TelegramOwnerSession.AuthState.READY) {
             "Connect the owner's Telegram account before pulling approved media"
