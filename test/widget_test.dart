@@ -28,6 +28,20 @@ void main() {
     expect(find.textContaining('بيانات مرجعية محدودة'), findsOneWidget);
   });
 
+  testWidgets('known legacy episode exposes only its confirmed Telegram qualities',
+      (tester) async {
+    await tester.pumpWidget(const LittleDetectiveApp());
+    await tester.tap(find.text('الحلقات').first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('جريمة في قطار الموت'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('360p'), findsOneWidget);
+    expect(find.text('1080p'), findsOneWidget);
+    expect(find.text('فتح عبر Telegram'), findsNWidgets(2));
+  });
+
   testWidgets('search finds imported characters by English name',
       (tester) async {
     await tester.pumpWidget(const LittleDetectiveApp());
