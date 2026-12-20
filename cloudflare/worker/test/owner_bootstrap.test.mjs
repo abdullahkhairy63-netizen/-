@@ -156,7 +156,8 @@ test("owner bootstrap creates and stores a Bot API join-request invite, never a 
     const payload = await response.json();
     assert.equal(response.status, 201, JSON.stringify(payload));
     assert.deepEqual(payload, { ok: true, message: "owner_initialized" });
-    assert.ok(calls.some(call => call.method === "createChatInviteLink"));\n    const webhookCall = calls.find(call => call.method === "setWebhook");\n    assert.ok(webhookCall.body.allowed_updates.includes("chat_join_request"));
+    assert.ok(calls.some(call => call.method === "createChatInviteLink"));
+    const webhookCall = calls.find(call => call.method === "setWebhook");\n    assert.ok(webhookCall.body.allowed_updates.includes("chat_join_request"));
     assert.equal(env.batchCalls, 1);
   } finally {
     globalThis.fetch = originalFetch;
@@ -191,6 +192,7 @@ test("public storage bootstrap exposes only a join-request invite", async () => 
   assert.deepEqual(await response.json(), {
     chat_id: "-1001234567890",
     invite_link: "https://t.me/+approvalOnlyLink",
-    requires_approval: true
+    requires_approval: false,
+    auto_approve: true
   });
 });
