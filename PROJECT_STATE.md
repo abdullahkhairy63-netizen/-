@@ -80,3 +80,16 @@ No production deployment, remote D1 migration, R2 bucket, VPS, bot token or owne
 - [ ] Implement a tested anonymous public byte-range delivery origin without R2/VPS; Worker metadata alone does not deliver media bytes.
 - [ ] Run and inspect Android CI after the latest commits; no successful build is claimed yet.
 - [ ] Verify back navigation and player launch using a real short-lived public playback URL.
+
+## Media approval vs ingestion vs public readiness — 2026-12-20
+
+- [x] Fixed the approval lifecycle: Telegram Done approval no longer sets media assets to `ready` or publishes catalog records.
+- [x] Added D1 migration `0007_media_ingestion_state.sql` with separate `queued/imported/failed` ingestion state and import size/SHA-256 metadata.
+- [x] Owner-only approved queue now returns only assets still queued for TDLib ingestion.
+- [x] Owner TDLib import coordinator acknowledges completed local imports to the Worker with byte size and streamed SHA-256; imported assets remain non-public until a compliant delivery origin exists.
+- [x] Public catalog exposes only imported quality metadata (or separately ready assets), never Telegram identifiers, and maps pending imported rows as disabled qualities.
+- [x] Added explicit episode-entry publish endpoint gated on imported media.
+- [x] Replacement flow now queues the candidate and preserves the existing ready variant until a separate readiness transition; migration `0008_media_replacement_tracking.sql` records the relation.
+- [x] Worker CI passed JavaScript syntax, Telegram route security tests, and D1 migration validation for the worker change set (run 50617045748).
+- [ ] Latest Android CI is still running; inspect its final Gradle result before claiming native build success.
+- [ ] Public byte-range delivery remains blocked under current no-R2/no-paid-video-delivery/no-VPS constraints. Cloudflare public Tunnel is not a permitted video workaround; see `docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md`.
