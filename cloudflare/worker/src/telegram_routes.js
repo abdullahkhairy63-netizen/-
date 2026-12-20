@@ -320,10 +320,47 @@ export async function handleTelegramRoute(request, env, user = null) {
       "a.telegram_username, a.approved_at, m.id AS media_asset_id, m.quality_label, m.telegram_message_id, " +
       "m.file_name, m.mime_type, m.file_size_bytes " +
       "FROM upload_requests r JOIN telegram_upload_approvals a ON a.upload_request_id = r.id " +
-      "JOIN media_assets m ON m.upload_request_id = r.id AND m.status = 'pending' " +
+      "JOIN media_assets m ON m.upload_request_id = r.id AND m.status = 'pending' AND m.ingestion_status = 'queued' " +
       "ORDER BY a.approved_at ASC, m.quality_label ASC LIMIT 100"
     ).all();
     return corsJson(request, env, { items: result.results || [] });
+  }
+
+  const importedMatch = path.match(/^\/v1\/admin\/telegram\/media\/([a-f0-9-]{36})\/imported$/i);
+  if (method === "POST" && importedMatch) {
+    if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await request.json(); } catch {
+      return corsJson(request, env, { error: "invalid_json" }, 400);
+    }
+    const size = body.file_size_bytes;
+    const digest = body.sha256;
+    if (!Number.isSafeInteger(size) || size <= 0 ||
+        typeof digest !== "string" || !/^[a-f0-9]{64}$/i.test(digest)) {
+      return corsJson(request, env, { error: "invalid_import_metadata" }, 400);
+    }
+    const assetId = importedMatch[1];
+    const asset = await env.DB.prepare(
+      "SELECT id, status, ingestion_status, file_size_bytes FROM media_assets WHERE id = ? LIMIT 1"
+    ).bind(assetId).first();
+    if (!asset || asset.status !== "pending") {
+      return corsJson(request, env, { error: "pending_media_not_found" }, 404);
+    }
+    if (asset.file_size_bytes && asset.file_size_bytes !== size) {
+      return corsJson(request, env, { error: "imported_file_size_mismatch" }, 409);
+    }
+    if (asset.ingestion_status === "imported") {
+      return corsJson(request, env, { id: assetId, ingestion_status: "imported", already_imported: true });
+    }
+    if (asset.ingestion_status !== "queued") {
+      return corsJson(request, env, { error: "media_not_queued_for_ingestion" }, 409);
+    }
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE media_assets SET ingestion_status = 'imported', ingested_at = ?, ingested_file_size_bytes = ?, ingested_sha256 = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND ingestion_status = 'queued'"
+    ).bind(now, size, digest.toLowerCase(), now, assetId).run();
+    await corsJson(request, env, { id: assetId, ingestion_status: "imported", public_ready: false });
+    return corsJson(request, env, { id: assetId, ingestion_status: "imported", public_ready: false });
   }
 
   if (path === "/v1/admin/telegram/status" || path === "/v1/admin/telegram/webhook/register") {
