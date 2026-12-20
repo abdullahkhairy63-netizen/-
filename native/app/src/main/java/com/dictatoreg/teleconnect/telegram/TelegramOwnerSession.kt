@@ -24,7 +24,7 @@ class TelegramUserSession(context: Context) {
         val chatId: Long, val messageId: Long, val fileId: Int,
         val fileName: String?, val mimeType: String?, val sizeBytes: Long
     )
-    data class StorageChannel(val chatId: Long, val telegramUserId: Long, val inviteLink: String)
+    data class StorageChannel(val chatId: Long, val telegramUserId: Long)
 
     private val appContext = context.applicationContext
     private val credentialStore = TelegramCredentialsStore(appContext)
@@ -113,17 +113,16 @@ class TelegramUserSession(context: Context) {
             // Least privilege: the bot can publish and edit channel posts only.
             val botRights = TdApi.ChatAdministratorRights(
                 false, false, true, true, false,
-                false, false, false, false, false,
+                true, false, false, false, false,
                 false, false, false, false, false, false
             )
             val botStatus = TdApi.ChatMemberStatusAdministrator("", false, botRights)
             sendAwait<TdApi.Ok>(
                 TdApi.SetChatMemberStatus(channel.id, TdApi.MessageSenderUser(botUser.id), botStatus)
             )
-            val invite = sendAwait<TdApi.ChatInviteLink>(
-                TdApi.CreateChatInviteLink(channel.id, "مشاهدو المتحري الصغير", 0, 0, false)
-            )
-            StorageChannel(channel.id, me.id, invite.inviteLink)
+            // The Worker creates and stores its own Bot API join-request link after
+            // verifying this bot's can_invite_users permission.
+            StorageChannel(channel.id, me.id)
         }
 
     /** Join the private storage channel on this viewer's own Telegram account. */
