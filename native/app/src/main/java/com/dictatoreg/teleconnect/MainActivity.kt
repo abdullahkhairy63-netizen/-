@@ -4,8 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,12 +33,15 @@ import com.dictatoreg.teleconnect.catalog.PublicCatalogClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val Ink = Color(0xFF090D18)
-private val Panel = Color(0xFF121A2B)
-private val Raised = Color(0xFF1A2942)
-private val Blue = Color(0xFF8CB9FF)
-private val Red = Color(0xFFE14A5A)
-private val Muted = Color(0xFFA9B7CC)
+// Dictator visual language: warm paper, ink, deep blue and restrained brass.
+private val Ink = Color(0xFFF5F3EE)
+private val Panel = Color(0xFFFFFEFA)
+private val Raised = Color(0xFFE7EBF2)
+private val Blue = Color(0xFF263F73)
+private val Red = Color(0xFFA17C43)
+private val Muted = Color(0xFF73757A)
+private val Hairline = Color(0xFFDDDAD2)
+private val InkText = Color(0xFF17191D)
 
 private data class ConanSection(val title: String, val subtitle: String, val key: String, val glyph: String)
 private val sections = listOf(
@@ -51,7 +58,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Red, secondary = Blue, background = Ink, surface = Panel)) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Blue, secondary = Red, background = Ink, surface = Panel)) {
                 Surface(Modifier.fillMaxSize(), color = Ink) { ConanApp() }
             }
         }
@@ -111,14 +118,16 @@ private fun ConanApp() {
 
     Column(Modifier.fillMaxSize().background(Ink)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().background(Panel).padding(horizontal = 20.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("المتحري الصغير", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black)
-                Text("DETECTIVE CONAN  /  DIGITAL ARCHIVE", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("DICTATOR  /  ORIGINALS", color = Red, fontSize = 9.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
+                Text("المتحري الصغير", color = InkText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             }
-            Text("D.", color = Red, fontSize = 26.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) {
+                Text("D.", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+            }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -150,65 +159,102 @@ private fun ConanApp() {
 
 @Composable
 private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (ConanSection) -> Unit) {
+    val heroImage = catalog?.episodes?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl.orEmpty()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier.fillMaxSize().background(Ink),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Raised)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("THE CASE BEGINS", color = Blue, fontSize = 10.sp, letterSpacing = 2.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("كل لغز له حكاية…", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                    Spacer(Modifier.height(5.dp))
-                    Text("تابع قضايا المحقق كونان، واكتشف الشخصيات والأفلام والمانجا في تجربة واحدة.", color = Muted, fontSize = 13.sp)
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onOpen(sections[0]) }) { Text("تصفح الحلقات") }
-                        OutlinedButton(onClick = { onOpen(sections[1]) }) { Text("الأفلام") }
-                    }
+            Box(
+                Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(5.dp)).background(Blue)
+            ) {
+                if (heroImage.isNotBlank()) {
+                    AsyncImage(model = heroImage, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22000000), Color(0xEE101A2B)))))
+                Column(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(23.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("THE CASE FILES  /  001", color = Color(0xFFE4C99B), fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                    Text("كل قضية تبدأ\nبسؤال.", color = Color.White, fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("عالم المحقق كونان — الحلقات، الأفلام، والشخصيات في مكان واحد.", color = Color(0xFFE5E8EF), fontSize = 12.sp, lineHeight = 20.sp)
+                    Button(
+                        onClick = { onOpen(sections[0]) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFA17C43), contentColor = Color.White),
+                        shape = RoundedCornerShape(3.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                    ) { Text("اكتشف الحلقات", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                }
+                Text("DICTATOR ORIGINAL", Modifier.align(Alignment.TopStart).padding(17.dp), color = Color.White, fontSize = 9.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
             }
         }
-        item { SectionHeading("مكتبة كونان", "الأقسام الموجودة في التطبيق السابق") }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("استكشف الأرشيف", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("اختر القسم اللي عايز تبدأ منه", color = Muted, fontSize = 12.sp)
+                }
+                Text("COLLECTION  /  07", color = Red, fontSize = 9.sp, letterSpacing = 1.sp)
+            }
+        }
         items(sections.chunked(2)) { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { item -> SectionTile(item, Modifier.weight(1f)) { onOpen(item) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { item ->
+                    val image = when (item.key) {
+                        "episodes" -> catalog?.episodes?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
+                        "movies" -> catalog?.movies?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
+                        "specials" -> catalog?.specials?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
+                        "characters" -> catalog?.characters?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
+                        "manga" -> catalog?.manga?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
+                        else -> null
+                    }.orEmpty()
+                    SectionTile(item, image, Modifier.weight(1f)) { onOpen(item) }
+                }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        item { SectionHeading("من عالم كونان", "الشخصيات والمعلومات المرجعية") }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                MetricTile("الشخصيات", catalog?.characters?.size, Modifier.weight(1f))
-                MetricTile("أسئلة المسابقة", catalog?.trivia?.size, Modifier.weight(1f))
-                MetricTile("فصول المانجا", catalog?.manga?.size, Modifier.weight(1f))
-            }
-        }
-        item {
-            when {
-                loadError -> Text("تعذر تحميل الفهرس المحلي.", color = Muted)
-                catalog == null -> CircularProgressIndicator(color = Blue)
-                else -> Text("الفهرس المرجعي جاهز — البيانات المستوردة محدودة وليست الأرشيف الكامل.", color = Muted, fontSize = 11.sp)
+            Column(Modifier.fillMaxWidth().background(Panel).border(1.dp, Hairline).padding(17.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("من داخل الأرشيف", color = InkText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricTile("الشخصيات", catalog?.characters?.size, Modifier.weight(1f))
+                    MetricTile("المسابقات", catalog?.trivia?.size, Modifier.weight(1f))
+                    MetricTile("المانجا", catalog?.manga?.size, Modifier.weight(1f))
+                }
+                when {
+                    loadError -> Text("تعذر تحميل الفهرس المحلي.", color = Muted, fontSize = 11.sp)
+                    catalog == null -> CircularProgressIndicator(color = Blue, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    else -> Text("المعروض حاليًا بيانات مرجعية محدودة، وسيظهر المحتوى المعتمد عند إضافته.", color = Muted, fontSize = 10.sp, lineHeight = 17.sp)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SectionTile(section: ConanSection, modifier: Modifier, onClick: () -> Unit) {
-    Card(
-        modifier = modifier.height(112.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel)
+private fun SectionTile(section: ConanSection, imageUrl: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(4.dp)).background(Panel)
+            .border(1.dp, Hairline, RoundedCornerShape(4.dp)).clickable(onClick = onClick)
     ) {
-        Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(section.glyph, color = Blue, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Column {
-                Text(section.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(section.subtitle, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.fillMaxWidth().height(118.dp).background(Raised)) {
+            if (imageUrl.isNotBlank()) {
+                AsyncImage(model = imageUrl, contentDescription = section.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x88000000)))))
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(section.glyph, color = Blue.copy(alpha = .55f), fontSize = 44.sp, fontWeight = FontWeight.Light)
+                }
             }
+            Text(section.key.uppercase(), Modifier.align(Alignment.TopStart).padding(10.dp), color = if (imageUrl.isNotBlank()) Color.White else Red, fontSize = 8.sp, letterSpacing = 1.sp)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(section.title, color = InkText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(section.subtitle, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            Text("استكشف القسم  ↗", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -225,7 +271,7 @@ private fun SectionHeading(title: String, subtitle: String) {
 private fun MetricTile(label: String, value: Int?, modifier: Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.fillMaxWidth().padding(11.dp)) {
-            Text(value?.toString() ?: "—", color = Blue, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(value?.toString() ?: "—", color = Blue, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text(label, color = Muted, fontSize = 10.sp)
         }
     }
@@ -302,8 +348,8 @@ private fun CatalogRow(item: ConanCatalogItem, favorite: Boolean, onFavorite: ()
 
 @Composable
 private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (String) -> Unit, onOpen: (ConanCatalogItem) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text("البحث", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Text("البحث", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(vertical = 9.dp), label = { Text("حلقة أو فيلم أو شخصية أو مانجا") }, singleLine = true)
         val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news }.orEmpty()
         val results = if (query.isBlank()) emptyList() else all.filter {
@@ -321,8 +367,8 @@ private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (St
 private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onOpen: (ConanCatalogItem) -> Unit) {
     val all = catalog?.let { it.episodes + it.movies + it.specials + it.characters + it.manga + it.trivia + it.news }.orEmpty()
     val saved = all.filter { it.id in ids }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text("المفضلة", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Text("المفضلة", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(10.dp))
         if (saved.isEmpty()) EmptyMessage("العناصر التي تضيفها للمفضلة ستظهر هنا.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -333,17 +379,17 @@ private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onOpen
 
 @Composable
 private fun SettingsScreen() {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("الإعدادات", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("إعدادات المستخدم", color = Color.White, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().background(Ink).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("الإعدادات", color = InkText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                Text("إعدادات المستخدم", color = InkText, fontWeight = FontWeight.Bold)
                 Text("تفضيلات المظهر والإشعارات وسجل المشاهدة ستُستكمل ضمن إعدادات النسخة النهائية.", color = Muted, fontSize = 12.sp)
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("إدارة المنصة", color = Color.White, fontWeight = FontWeight.Bold)
+        Card(shape = RoundedCornerShape(4.dp), colors = CardDefaults.cardColors(containerColor = Panel), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("إدارة المنصة", color = InkText, fontWeight = FontWeight.Bold)
                 Text("منطقة المالك محمية وليست تسجيلًا عامًا. المالك وحده يربط الحساب المركزي ويعيّن المدير.", color = Muted, fontSize = 12.sp)
                 Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("دخول المالك — قيد التجهيز") }
             }
@@ -360,17 +406,17 @@ private fun EmptyMessage(message: String) {
 
 @Composable
 private fun BottomNavigation(current: String, onSelect: (String) -> Unit) {
-    Surface(color = Panel, shadowElevation = 8.dp) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+    Surface(color = Panel, shadowElevation = 8.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf("home" to "الرئيسية", "favorites" to "المفضلة", "search" to "بحث", "settings" to "الإعدادات").forEach { (key, label) ->
                 Column(
                     Modifier.clickable { onSelect(key) }.padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(label, color = if (current == key) Blue else Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(label, color = if (current == key) Blue else Muted, fontSize = 12.sp, fontWeight = if (current == key) FontWeight.Bold else FontWeight.Medium)
                     if (current == key) {
                         Spacer(Modifier.height(3.dp))
-                        Surface(Modifier.width(18.dp).height(2.dp), color = Red, shape = RoundedCornerShape(2.dp)) {}
+                        Surface(Modifier.width(22.dp).height(3.dp), color = Red, shape = RoundedCornerShape(2.dp)) {}
                     }
                 }
             }
