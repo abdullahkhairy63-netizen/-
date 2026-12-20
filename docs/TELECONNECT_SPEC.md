@@ -74,3 +74,38 @@ Supported content includes episodes/qualities, movies, specials, manga volumes/c
 - Staff approvals correlate only to their exact upload request and channel messages.
 - Available quality choices exactly match verified catalog media.
 - Playback start, middle/end seeking, interrupted network, large MP4/MKV files and low-memory Android behavior are tested on real devices before release.
+
+
+## 8. Integrated video player and offline behavior — approved 2026-12-20
+
+- Playback remains inside the Conan app; never send viewers to an external video player as the normal path.
+- The embedded VLC experience is the current engine baseline. Keep it behind the player-controller boundary so Media3 can be evaluated for a lighter/default engine without changing the viewer-facing controls.
+- The detail page offers only qualities that exist for that exact item. The viewer chooses a quality before opening playback; do not add a second quality selector inside the player.
+- Provide play/pause, seek, fullscreen, playback speed, audio-track and subtitle selection/delay where the source supports them.
+- Telegram playback must be progressive and range-capable on the viewer's own TDLib session. Do not download the entire episode before starting playback and do not route video bytes through the owner phone or Cloudflare.
+- Optional downloads support pause/resume, local playback and offline access. Cache cleanup must not delete account data, ratings, comments or watch progress; downloads are managed separately.
+- If a source cannot stream reliably, show a clear fallback to an optional local download rather than a blank/black player.
+- Quality labels and source availability must come from verified uploaded media, never fabricated options.
+
+## 9. Manga reader — approved 2026-12-20
+
+- Manga chapters open in an in-app reader, not an external browser or image viewer.
+- Support vertical page scrolling and page-by-page mode, pinch zoom, fit-width/fit-height, and restoration of the last read page.
+- Support optional chapter downloads and offline reading, with individual and bulk download management.
+- Manga page assets must be represented explicitly in the catalog and correlated to the correct approved chapter/request. Do not treat a chapter's video quality records as manga pages or invent image URLs.
+- Load pages lazily and release off-screen image memory to protect low-memory Android devices.
+
+## 10. Ratings, comments and notifications — approved 2026-12-20
+
+- After a viewer has watched an episode, they may submit a rating and a comment. A viewer has one editable rating per episode.
+- New ratings/comments appear immediately; do not put normal comments in a pre-publication moderation queue.
+- Show rating average and count. Authorized staff can reply, hide/remove abusive comments and review reports; moderation actions are audited.
+- Viewers control notification preferences. Notify opted-in viewers after new content is actually published, not when a staff upload request is merely created. Notify the manager when a staff access request arrives.
+
+## 11. Empty catalog and administrative numbering — approved 2026-12-20
+
+- The viewer-facing catalog starts completely empty. Do not bundle demo episodes, chapters, media links, redirects or legacy routing rules.
+- Administrative numbering slots are not catalog content and must never appear to viewers: episodes 1–1225 and manga chapters 1–1000 are selectable starting slots for authorized staff.
+- After the current highest number, the next add action allocates the next number automatically (episode 1226+, chapter 1001+). Allocation must be atomic and prevent duplicates under concurrent staff actions.
+- Staff choose the content type and press Add; the app/bot generates the numbered title and creates the tracked request. Staff should not have to type a generated label such as "الحلقة الأولى".
+- A catalog item becomes visible only after its exact media request is approved, the media is verified and the item is explicitly published/ready.
