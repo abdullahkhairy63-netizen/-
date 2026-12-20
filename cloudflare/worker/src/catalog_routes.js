@@ -276,6 +276,45 @@ async function adminCatalog(request, env, user, path, method) {
     return reply(request, env, { id, status: "draft" }, 201);
   }
 
+  const entryPatchMatch = path.match(/^\/v1\/admin\/catalog\/entries\/([a-f0-9-]{36})$/i);
+  if (method === "PATCH" && entryPatchMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch {
+      return reply(request, env, { error: "invalid_request_body" }, 400);
+    }
+    const id = entryPatchMatch[1];
+    const existing = await env.DB.prepare(
+      "SELECT entry_type, season_number, entry_number, title, synopsis, sort_order FROM catalog_entries WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!existing) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
+    const title = body.title === undefined ? existing.title : (typeof body.title === "string" ? body.title.trim() : "");
+    const synopsis = body.synopsis === undefined ? existing.synopsis : body.synopsis;
+    const season = body.season_number === undefined ? existing.season_number : body.season_number;
+    const number = body.entry_number === undefined ? existing.entry_number : body.entry_number;
+    const sortOrder = body.sort_order === undefined ? existing.sort_order : body.sort_order;
+    if (!validText(title, 160) ||
+        (synopsis != null && !validText(synopsis, 3000, 0)) ||
+        (season != null && (!Number.isInteger(season) || season < 0)) ||
+        (number != null && (!Number.isInteger(number) || number < 0)) ||
+        !Number.isInteger(sortOrder)) {
+      return reply(request, env, { error: "invalid_catalog_entry_update" }, 400);
+    }
+    if ((existing.entry_type === "episode" && (season === null || number === null)) ||
+        (existing.entry_type === "chapter" && number === null)) {
+      return reply(request, env, { error: "entry_number_required" }, 400);
+    }
+    try {
+      await env.DB.prepare(
+        "UPDATE catalog_entries SET title = ?, synopsis = ?, season_number = ?, entry_number = ?, sort_order = ?, updated_at = ? WHERE id = ?"
+      ).bind(title, synopsis?.trim() || null, season, number, sortOrder, new Date().toISOString(), id).run();
+    } catch {
+      return reply(request, env, { error: "entry_number_conflict" }, 409);
+    }
+    await audit(env, user.id, "catalog.entry.updated", "catalog_entry", id);
+    return reply(request, env, { id, updated: true });
+  }
+
   const entryMatch = path.match(/^\/v1\/admin\/catalog\/items\/([a-f0-9-]{36})\/entries$/i);
   if (method === "POST" && entryMatch) {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
