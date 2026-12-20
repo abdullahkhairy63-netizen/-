@@ -46,6 +46,25 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val signingStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!signingStoreFile.isNullOrBlank()) {
+                storeFile = file(signingStoreFile)
+            }
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     // Produce a single installable APK so users do not have to choose ABI split files.
     splits {
         abi {
