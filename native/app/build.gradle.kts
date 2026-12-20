@@ -70,6 +70,7 @@ dependencies {
     // TeleDrive-derived Telegram storage engine. TDLib session stays on-device.
     implementation("com.github.tdlibx:td:1.8.56")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
