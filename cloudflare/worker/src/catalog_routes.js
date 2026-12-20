@@ -423,9 +423,11 @@ async function adminUploads(request, env, user, path, method) {
       "SELECT id, catalog_item_id, catalog_entry_id, quality_label, status FROM media_assets WHERE id = ? LIMIT 1"
     ).bind(replaceMatch[1]).first();
     const replacement = await env.DB.prepare(
-      "SELECT id, catalog_item_id, catalog_entry_id, upload_request_id, quality_label, status FROM media_assets WHERE id = ? LIMIT 1"
+      "SELECT id, catalog_item_id, catalog_entry_id, upload_request_id, quality_label, status, ingestion_status FROM media_assets WHERE id = ? LIMIT 1"
     ).bind(body.replacement_media_asset_id).first();
-    if (!current || current.status !== "ready" || !replacement || replacement.status !== "pending") {
+    if (!current || current.status !== "ready" || !replacement ||
+        replacement.status !== "pending" || replacement.ingestion_status !== "queued" ||
+        !replacement.upload_request_id) {
       return reply(request, env, { error: "replacement_media_not_found" }, 404);
     }
     if (current.catalog_item_id !== replacement.catalog_item_id ||
@@ -433,34 +435,32 @@ async function adminUploads(request, env, user, path, method) {
         current.quality_label !== replacement.quality_label) {
       return reply(request, env, { error: "replacement_media_mismatch" }, 409);
     }
+    const approval = await env.DB.prepare(
+      "SELECT upload_request_id FROM telegram_upload_approvals WHERE upload_request_id = ? LIMIT 1"
+    ).bind(replacement.upload_request_id).first();
+    if (!approval) return reply(request, env, { error: "telegram_approval_required" }, 403);
     const now = new Date().toISOString();
     try {
       await env.DB.batch([
-        env.DB.prepare("UPDATE media_assets SET status = 'replaced', updated_at = ? WHERE id = ? AND status = 'ready'")
-          .bind(now, current.id),
-        env.DB.prepare("UPDATE media_assets SET status = 'ready', updated_at = ? WHERE id = ? AND status = 'pending'")
-          .bind(now, replacement.id)
+        env.DB.prepare(
+          "UPDATE media_assets SET replaces_media_asset_id = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND ingestion_status = 'queued'"
+        ).bind(current.id, now, replacement.id),
+        env.DB.prepare(
+          "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? WHERE id = ? AND status IN ('pending', 'collecting')"
+        ).bind(user.id, now, now, replacement.upload_request_id)
       ]);
     } catch {
       return reply(request, env, { error: "media_replace_conflict" }, 409);
     }
-    const remaining = await env.DB.prepare(
-      "SELECT COUNT(*) AS count FROM media_assets WHERE upload_request_id = ? AND status = 'pending'"
-    ).bind(replacement.upload_request_id).first();
-    if ((remaining?.count || 0) === 0) {
-      await env.DB.prepare(
-        "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? " +
-        "WHERE id = ? AND status IN ('pending', 'collecting')"
-      ).bind(user.id, now, now, replacement.upload_request_id).run();
-    }
-    await audit(env, user.id, "media.asset.replaced", "media_asset", current.id, {
+    await audit(env, user.id, "media.asset.replacement_queued", "media_asset", current.id, {
       replacement_media_asset_id: replacement.id,
       quality_label: current.quality_label
     });
     return reply(request, env, {
-      replaced_media_asset_id: current.id,
-      active_media_asset_id: replacement.id,
-      quality_label: current.quality_label
+      current_media_asset_id: current.id,
+      replacement_media_asset_id: replacement.id,
+      status: "queued_for_ingestion",
+      current_variant_remains_active: true
     });
   }
 
