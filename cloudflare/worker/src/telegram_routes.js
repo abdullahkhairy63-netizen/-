@@ -106,7 +106,15 @@ async function webhook(request, env) {
   const insert = await env.DB.prepare(
     "INSERT OR IGNORE INTO telegram_updates (update_id, update_type, processing_status, received_at) VALUES (?, ?, 'received', ?)"
   ).bind(update.update_id, update.channel_post ? "channel_post" : update.edited_channel_post ? "edited_channel_post" : "other", new Date().toISOString()).run();
-  if ((insert.meta?.changes ?? 0) === 0) return json({ ok: true, duplicate: true });
+  if ((insert.meta?.changes ?? 0) === 0) {
+    const prior = await env.DB.prepare(
+      "SELECT processing_status FROM telegram_updates WHERE update_id = ? LIMIT 1"
+    ).bind(update.update_id).first();
+    if (prior?.processing_status !== "failed") return json({ ok: true, duplicate: true });
+    await env.DB.prepare(
+      "UPDATE telegram_updates SET processing_status = 'received', processed_at = NULL, error_code = NULL WHERE update_id = ?"
+    ).bind(update.update_id).run();
+  }
 
   try {
     const message = update.channel_post || update.edited_channel_post;
@@ -223,7 +231,7 @@ export async function handleTelegramRoute(request, env, user = null) {
     if (method === "GET" && path.endsWith("/status")) {
       try {
         const info = await telegramApi(env, "getWebhookInfo");
-        return json({
+        return corsJson(request, env, {
           url_configured: Boolean(info.url),
           pending_update_count: info.pending_update_count || 0,
           last_error_date: info.last_error_date || null,
