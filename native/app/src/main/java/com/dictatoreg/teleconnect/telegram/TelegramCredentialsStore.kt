@@ -41,18 +41,18 @@ class TelegramCredentialsStore(context: Context) {
             channel.telegramUserId.toString(),
             channel.inviteLink
         ).joinToString("\n").toByteArray(Charsets.UTF_8)
-        preferences.edit().putString("pending_owner_storage_channel", encrypt(payload)).apply()
+        preferences.edit().remove("pending_owner_storage_channel").putString("pending_owner_storage_channel_v2", encrypt(payload)).apply()
     }
 
     fun loadPendingStorageChannel(): TelegramUserSession.StorageChannel? = runCatching {
-        val encoded = preferences.getString("pending_owner_storage_channel", null) ?: return null
+        val encoded = preferences.getString("pending_owner_storage_channel_v2", null) ?: return null
         val parts = decrypt(encoded).toString(Charsets.UTF_8).split("\n", limit = 3)
         require(parts.size == 3 && parts[2].startsWith("https://t.me/"))
         TelegramUserSession.StorageChannel(parts[0].toLong(), parts[1].toLong(), parts[2])
     }.getOrNull()
 
     fun clearPendingStorageChannel() {
-        preferences.edit().remove("pending_owner_storage_channel").apply()
+        preferences.edit().remove("pending_owner_storage_channel").remove("pending_owner_storage_channel_v2").apply()
     }
 
     fun clearCredentials() { preferences.edit().remove("credentials").apply() }
