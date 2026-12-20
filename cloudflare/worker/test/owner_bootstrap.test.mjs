@@ -99,8 +99,9 @@ test("owner setup rejects a Telegram account that is not the channel creator", a
   };
   try {
     const response = await worker.fetch(ownerRequest(), env);
-    assert.equal(response.status, 403);
-    assert.deepEqual(await response.json(), { error: "telegram_channel_ownership_not_verified" });
+    const payload = await response.json();
+    assert.equal(response.status, 403, JSON.stringify(payload));
+    assert.deepEqual(payload, { error: "telegram_channel_ownership_not_verified" });
     assert.equal(env.batchCalls, 0);
   } finally {
     globalThis.fetch = originalFetch;
