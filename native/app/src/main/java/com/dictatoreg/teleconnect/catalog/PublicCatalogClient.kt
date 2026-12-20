@@ -15,6 +15,46 @@ class PublicCatalogClient {
         val message: String?
     )
 
+    fun fetchNews(baseUrl: String): List<ConanCatalogItem> {
+        require(baseUrl.startsWith("https://")) { "News API must use HTTPS" }
+        val connection = (URL(baseUrl.trimEnd('/') + "/v1/news").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(status in 200..299) { "News API returned HTTP $status" }
+            val rows = JSONObject(body).optJSONArray("items") ?: return emptyList()
+            return buildList {
+                for (index in 0 until rows.length()) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    val title = row.optString("title").takeIf { it.isNotBlank() } ?: continue
+                    val isNew = row.optBoolean("is_new", false)
+                    val publishedAt = row.optString("published_at").takeIf { it.isNotBlank() && it != "null" }
+                    add(
+                        ConanCatalogItem(
+                            id = id,
+                            title = title,
+                            description = row.optString("synopsis").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+                            imageUrl = row.optString("poster_url").takeIf { it.startsWith("https://") }.orEmpty(),
+                            subtitle = if (isNew) "خبر جديد" else publishedAt.orEmpty(),
+                            status = "published",
+                            kind = "news",
+                            remoteSlug = row.optString("slug")
+                        )
+                    )
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun fetchQualities(
         baseUrl: String,
         parentSlug: String,
