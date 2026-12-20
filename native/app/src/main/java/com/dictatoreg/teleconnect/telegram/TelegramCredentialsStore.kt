@@ -14,6 +14,20 @@ import javax.crypto.spec.GCMParameterSpec
 class TelegramCredentialsStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("telegram_owner_secure", Context.MODE_PRIVATE)
     data class Credentials(val apiId: Int, val apiHash: String)
+    data class RelayCredentials(val workerUrl: String, val ownerBearerToken: String)
+
+    fun saveRelayCredentials(credentials: RelayCredentials) {
+        require(credentials.workerUrl.startsWith("https://") && credentials.ownerBearerToken.isNotBlank())
+        preferences.edit().putString("stream_relay", encrypt((credentials.workerUrl.trimEnd('/') + "\\n" + credentials.ownerBearerToken).toByteArray(Charsets.UTF_8))).apply()
+    }
+
+    fun loadRelayCredentials(): RelayCredentials? = runCatching {
+        val encoded = preferences.getString("stream_relay", null) ?: return null
+        val parts = decrypt(encoded).toString(Charsets.UTF_8).split("\\n", limit = 2)
+        RelayCredentials(parts[0], parts[1])
+    }.getOrNull()
+
+    fun clearRelayCredentials() { preferences.edit().remove("stream_relay").apply() }
 
     fun save(credentials: Credentials) {
         require(credentials.apiId > 0 && credentials.apiHash.isNotBlank())
