@@ -49,21 +49,22 @@ function extractMedia(message) {
     return {
       file: message.video,
       fileName: message.video.file_name || "",
+      mimeType: message.video.mime_type || "video/mp4",
       kind: "video",
       durationMs: Number.isFinite(message.video.duration) ? message.video.duration * 1000 : null
     };
   }
   if (message.document) {
-    return { file: message.document, fileName: message.document.file_name || "", kind: "document", durationMs: null };
+    return { file: message.document, fileName: message.document.file_name || "", mimeType: message.document.mime_type || null, kind: "document", durationMs: null };
   }
   if (message.audio) {
-    return { file: message.audio, fileName: message.audio.file_name || "", kind: "audio", durationMs: Number.isFinite(message.audio.duration) ? message.audio.duration * 1000 : null };
+    return { file: message.audio, fileName: message.audio.file_name || "", mimeType: message.audio.mime_type || "audio/mpeg", kind: "audio", durationMs: Number.isFinite(message.audio.duration) ? message.audio.duration * 1000 : null };
   }
   if (message.animation) {
-    return { file: message.animation, fileName: message.animation.file_name || "", kind: "animation", durationMs: Number.isFinite(message.animation.duration) ? message.animation.duration * 1000 : null };
+    return { file: message.animation, fileName: message.animation.file_name || "", mimeType: message.animation.mime_type || "video/mp4", kind: "animation", durationMs: Number.isFinite(message.animation.duration) ? message.animation.duration * 1000 : null };
   }
   if (Array.isArray(message.photo) && message.photo.length) {
-    return { file: message.photo[message.photo.length - 1], fileName: "", kind: "photo", durationMs: null };
+    return { file: message.photo[message.photo.length - 1], fileName: "", mimeType: "image/jpeg", kind: "photo", durationMs: null };
   }
   return null;
 }
@@ -149,14 +150,15 @@ async function webhook(request, env) {
     await env.DB.prepare(
       "INSERT OR IGNORE INTO media_assets " +
       "(id, catalog_item_id, catalog_entry_id, upload_request_id, quality_label, container, duration_ms, file_size_bytes, " +
-      "telegram_chat_id, telegram_message_id, telegram_file_id, telegram_file_unique_id, status, created_at, updated_at) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
+      "telegram_chat_id, telegram_message_id, telegram_file_id, telegram_file_unique_id, file_name, mime_type, source_kind, status, created_at, updated_at) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
     ).bind(
       id, requestRow.catalog_item_id, requestRow.catalog_entry_id, requestRow.id,
       quality, containerFrom(media.fileName), media.durationMs,
       Number.isFinite(media.file.file_size) ? media.file.file_size : null,
       String(message.chat.id), String(message.message_id),
-      media.file.file_id || null, media.file.file_unique_id || null, now, now
+      media.file.file_id || null, media.file.file_unique_id || null,
+      media.fileName || null, media.mimeType || null, media.kind || "unknown", now, now
     ).run();
 
     await env.DB.prepare(
