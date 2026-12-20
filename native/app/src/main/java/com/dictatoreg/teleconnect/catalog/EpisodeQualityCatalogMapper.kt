@@ -47,13 +47,17 @@ object EpisodeQualityCatalogMapper {
             val size = row.optLong("file_size_bytes", 0L).takeIf { it > 0L }
             val height = Regex("(2160|1440|1080|720|540|480|360)")
                 .find(label)?.value?.toIntOrNull() ?: 0
-            val ready = row.optString("status") == "ready"
+            val playbackUrl = row.optString("playback_url")
+                .takeIf { it.startsWith("https://") }
+            val ready = row.optString("status") == "ready" &&
+                row.optString("ingestion_status") == "imported" &&
+                playbackUrl != null
             result += EpisodeQuality(
                 id = id,
                 label = label,
                 height = height,
                 fileSizeBytes = size,
-                playbackUri = null,
+                playbackUri = if (ready) playbackUrl else null,
                 isApproved = true,
                 isReady = ready
             )
