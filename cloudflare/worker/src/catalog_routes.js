@@ -146,7 +146,7 @@ async function publicCatalog(request, env, path, url) {
       "SELECT id, catalog_entry_id, quality_label, container, source_kind, mime_type, duration_ms, " +
       "COALESCE(ingested_file_size_bytes, file_size_bytes) AS file_size_bytes, status, ingestion_status, " +
       "telegram_chat_id, telegram_message_id " +
-      "FROM media_assets WHERE catalog_item_id = ? AND (" +
+      "FROM media_assets WHERE catalog_item_id = ? AND status IN ('pending', 'ready') AND (" +
       "(status = 'ready' AND ingestion_status = 'imported') OR EXISTS (" +
       "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
       "WHERE ur.id = media_assets.upload_request_id)) " +
@@ -253,7 +253,7 @@ async function adminCatalog(request, env, user, path, method) {
     if (action === "publish") {
       if (!["news", "post"].includes(item.content_type)) {
         const media = await env.DB.prepare(
-          "SELECT id FROM media_assets WHERE catalog_item_id = ? AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
+          "SELECT id FROM media_assets WHERE catalog_item_id = ? AND status IN ('pending', 'ready') AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
         ).bind(id).first();
         if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
       }
@@ -307,7 +307,7 @@ async function adminCatalog(request, env, user, path, method) {
     ).bind(id).first();
     if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
     const media = await env.DB.prepare(
-      "SELECT id FROM media_assets WHERE catalog_entry_id = ? AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
+      "SELECT id FROM media_assets WHERE catalog_entry_id = ? AND status IN ('pending', 'ready') AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
     ).bind(id).first();
     if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
     const now = new Date().toISOString();
