@@ -15,12 +15,16 @@ See docs/DICTATOR_ENGINEERING.md. No unapproved paid services, no R2, no VPS req
 ## Approved product scope
 All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons, movies, OVA, Specials, characters, news, manga, quizzes, search, favorites, watch history/progress, bookmarks/notes, ratings, settings, notifications, user profile, admin CMS, content/image/news/trivia management, staff RBAC, dynamic updates.
 
-### Episode routing
-- Bootstrap cutoff: 1122, only a temporary default.
-- Trusted remote/admin config must supply the actual cutoff and optional fallback.
-- At/below cutoff: exact admin-managed Telegram deep links, per-quality; opaque start tokens are never guessed.
-- Above cutoff: admin-managed sources and quality choices; in-app playback only for compatible streaming/HTTP Range/HLS sources.
-- Missing links produce an explicit unavailable state.
+### Episode and manga routing
+- Episode bootstrap cutoff: 1122, only a temporary default; it is never a hardcoded permanent rule.
+- The owner/admin can change the episode cutoff, route mode, destination URLs, and per-item links at runtime without publishing a new APK.
+- Episodes routed to the bot show the explicit action label "التشغيل في البوت" and open only the exact admin-managed Telegram deep link; opaque start tokens are never guessed.
+- Episodes routed to the app show "التشغيل داخل التطبيق" only when an admin-managed source is configured and compatible with the in-app player (HTTP Range/HLS or another supported stream).
+- Manga chapters use the same bot-versus-in-app routing capability, but have their own independently configurable routing policy/cutoff so the admin can manage manga separately from episodes.
+- Each manga chapter can have its own bot link or in-app page/source, optional multiple qualities, and editable/replaceable/disableable links.
+- Manga chapters routed to the bot show "الفتح في البوت"; chapters routed to the app show "القراءة داخل التطبيق" only when a real readable source is configured.
+- Missing links produce an explicit unavailable state; no placeholder destinations or guessed Telegram tokens.
+- Route mode, cutoffs, URLs, and per-item links must be loaded from the app's own trusted remote admin configuration/backend so changes apply without an APK update.
 
 ### Admin and security
 - Do not collect Telegram passwords, Telegram login codes, or 2FA passwords.
@@ -46,6 +50,7 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [x] Local favorites and bounded watch history/progress persistence implemented with unit tests.
 - [x] Staff role/capability model added with identity matching and least-privilege tests; UI hints only, not a security boundary.
 - [x] Legacy episode resolver supports an optional explicitly admin-approved Telegram fallback and rejects non-Telegram fallback destinations; tests cover both paths.
+- [ ] Extend the configurable route resolver and admin CMS to manga chapters, with an independent manga routing policy/cutoff, explicit bot/app action labels, and per-chapter quality/source management.
 - [x] CI analyzer configured so informational notices do not fail the run; warnings/errors remain fatal.
 
 - [x] Fixed analyzer warning caused by an unused section description constructor parameter.
