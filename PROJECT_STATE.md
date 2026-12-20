@@ -54,3 +54,14 @@ No production deployment, remote D1 migration, R2 bucket, VPS, bot token or owne
 - [ ] Connect catalog sections to the paginated Cloudflare API and approved media quality model.
 - [ ] Add TMDB artwork enrichment only after owner configures a key; keep provider credentials out of the APK and add attribution. IMDb API access is licensed through AWS Data Exchange and is not assumed free.
 - [ ] Verify latest native CI and fix any compile/runtime issues before sharing a new APK.
+
+
+## TeleDrive source merge milestone — 2026-12-20
+
+- [x] Kept the Conan app as the only product shell; no stock TeleDrive app/UI clone was added.
+- [x] Added the first TeleDrive-derived random-access byte-source contract and bounded read-ahead cache inside the existing Conan native player package.
+- [x] Added a Media3 DataSource bridge and its datasource dependency to the same Android app module.
+- [x] Kept the existing player engine in place until the new transport is connected and tested.
+- [ ] Connect the byte source to the existing TDLib owner session using actual offset/limit file reads and update-driven readiness.
+- [ ] Wire Media3 transport to the existing episode/quality selection flow.
+- [ ] Run Android CI and device tests before claiming progressive playback.
