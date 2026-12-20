@@ -4,5 +4,6 @@ CREATE TABLE IF NOT EXISTS platform_owner (
   staff_id TEXT NOT NULL UNIQUE REFERENCES staff(id) ON DELETE RESTRICT,
   telegram_user_id TEXT NOT NULL UNIQUE,
   storage_chat_id TEXT NOT NULL UNIQUE,
+  storage_invite_link TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
