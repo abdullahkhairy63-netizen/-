@@ -25,19 +25,22 @@ Migrations are forward-only. Never rewrite migrations that may already have been
 - `GET /v1/catalog/:slug` — published item, entries and ready media variants.
 
 ### Authenticated staff
-- Existing legacy auth routes: `POST /v1/auth/login`, `GET /v1/auth/me`, staff request and owner staff-management routes.
+- `POST /v1/auth/login`, `GET /v1/auth/me`, `POST /v1/staff-requests` (staff chooses their own username/password; owner approval is required), plus owner staff-management routes.
 - `POST /v1/admin/catalog/items` — create a draft catalog item.
 - `POST /v1/admin/catalog/items/:id/entries` — create a season, episode, chapter or part.
 - `POST /v1/admin/upload-requests` — create a pending media collection request.
 - `GET /v1/admin/upload-requests` — list pending/collecting requests.
+- `GET /v1/admin/upload-requests/:id` — inspect files received for a request.
+- `POST /v1/admin/upload-requests/:id/notify` — retry a channel notification when a bot is configured.
+- `POST /v1/admin/media/:id/quality` — correct an automatically detected quality label.
 - `POST /v1/admin/upload-requests/:id/confirm` — publish only after pending media rows exist.
 - `POST /v1/admin/upload-requests/:id/cancel` — cancel a pending request.
 
-The bot webhook and channel-to-media ingestion routes are not implemented yet. Confirmation currently fails safely when no media file has been registered for the request.
+Telegram integration routes are implemented in `src/telegram_routes.js`: `POST /v1/telegram/webhook`, `GET /v1/admin/telegram/status`, and `POST /v1/admin/telegram/webhook/register`. The bot posts upload requests and ingests media replies into pending D1 rows. Confirmation fails safely when no media file has been registered for the request. See `docs/TELEGRAM_BOT_SETUP.md` for the later setup sequence.
 
 ## Security and operational notes
 - Never commit credentials, Telegram bot tokens, Telegram API hashes, owner session files or Cloudflare secrets.
-- The current historical staff request flow still has a shared-password implementation. Replace it with individual staff credentials/invitations before production use.
+- New staff requests store each applicant's own PBKDF2 password hash and salt; approval creates an individual staff login. The historical `shared_password` column remains only for compatibility with any pre-existing legacy staff rows.
 - New routes enforce role checks, bounded request bodies, prepared D1 statements and page-size limits.
 - Audit events are append-only by application design; do not expose update/delete endpoints.
 - No remote D1 migration, Worker deploy or Firebase production change has been performed by this rebuild.
