@@ -23,6 +23,8 @@ Build an in-app player with VLC-class format coverage, a TeleConnect-owned inter
 ## Implemented in this branch
 - Native Android player Activity using LibVLC.
 - Embedded VLC video surface, play/pause and ±10 second seek controls.
+- Audio-track and subtitle-track selection, subtitle off, subtitle delay adjustment and playback speed presets (0.5x–4x).
+- Keeps the screen awake during playback; resumes after lifecycle changes only if playback was active.
 - Network caching option and hardware-decoder preference.
 - Home-screen URL/URI field for development testing.
 - Supported URI schemes currently accepted by the test launcher: HTTPS, HTTP, RTSP, RTMP, content, file, SMB and FTP.
