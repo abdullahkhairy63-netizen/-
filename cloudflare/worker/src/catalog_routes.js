@@ -555,6 +555,12 @@ async function adminUploads(request, env, user, path, method) {
     const [, id, action] = match;
     const capability = action === "confirm" ? "media.confirm" : "media.request";
     if (!allowed(user, capability)) return reply(request, env, { error: "forbidden" }, 403);
+    if (action === "confirm") {
+      const approval = await env.DB.prepare(
+        "SELECT upload_request_id FROM telegram_upload_approvals WHERE upload_request_id = ? LIMIT 1"
+      ).bind(id).first();
+      if (!approval) return reply(request, env, { error: "telegram_approval_required" }, 403);
+    }
     const requestRow = await env.DB.prepare(
       "SELECT id, catalog_item_id, catalog_entry_id, status FROM upload_requests WHERE id = ? LIMIT 1"
     ).bind(id).first();
