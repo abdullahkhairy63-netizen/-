@@ -45,10 +45,9 @@ class LittleDetectiveApp extends StatelessWidget {
 }
 
 class _Section {
-  const _Section(this.title, this.icon, {this.description = 'سيظهر المحتوى هنا بعد ربط مصدر البيانات.'});
+  const _Section(this.title, this.icon);
   final String title;
   final IconData icon;
-  final String description;
 }
 
 class _DetectiveHomePageState extends State<DetectiveHomePage> {
@@ -283,7 +282,7 @@ class _CatalogSectionPage extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              section.description,
+              'سيظهر المحتوى هنا بعد ربط مصدر البيانات.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
