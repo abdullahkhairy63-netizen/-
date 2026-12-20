@@ -188,6 +188,29 @@ async function processApprovalCallback(update, env) {
   return json({ ok: true, approved });
 }
 
+async function processPrivateCommand(update, env) {
+  const message = update.message;
+  const chat = message?.chat;
+  const text = String(message?.text || "").trim();
+  const command = text.match(/^\\/(start|help)(?:@[a-z0-9_]+)?(?:\\s|$)/i)?.[1]?.toLowerCase();
+  if (chat?.type !== "private" || !command) return false;
+  const reply = [
+    "🕵️‍♂️ أهلًا بك في بوت TeleConnect — المتحري الصغير.", "",
+    "البوت مخصص لاستقبال ملفات المحتوى في قناة التخزين الخاصة بالمالك وربطها بطلبات الرفع داخل التطبيق.", "",
+    "طريقة الاستخدام:",
+    "1) ينشئ المسؤول طلب رفع من تطبيق TeleConnect.",
+    "2) ينشر البوت الطلب في قناة التخزين.",
+    "3) ارفع الملف كرد مباشر على رسالة الطلب، واكتب الجودة في التعليق أو اسم الملف.",
+    "4) يعتمد المالك أو أحد المعتمدين الملفات من زر الاعتماد.", "",
+    "الأوامر المتاحة:", "/start — بدء الاستخدام", "/help — عرض المساعدة", "",
+    "ملاحظة: لا ترسل ملفاتك إلى محادثة البوت الخاصة؛ ارفعها كرد على رسالة الطلب داخل قناة التخزين."
+  ].join("\\n");
+  await telegramApi(env, "sendMessage", { chat_id: chat.id, text: reply, disable_web_page_preview: true });
+  await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?")
+    .bind(new Date().toISOString(), update.update_id).run();
+  return true;
+}
+
 async function webhook(request, env) {
   const storageId = await getStorageChatId(env);
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET || !storageId) {
@@ -210,7 +233,7 @@ async function webhook(request, env) {
 
   const insert = await env.DB.prepare(
     "INSERT OR IGNORE INTO telegram_updates (update_id, update_type, processing_status, received_at) VALUES (?, ?, 'received', ?)"
-  ).bind(update.update_id, update.callback_query ? "callback_query" : update.channel_post ? "channel_post" : update.edited_channel_post ? "edited_channel_post" : "other", new Date().toISOString()).run();
+  ).bind(update.update_id, update.callback_query ? "callback_query" : update.message ? "message" : update.channel_post ? "channel_post" : update.edited_channel_post ? "edited_channel_post" : "other", new Date().toISOString()).run();
   if ((insert.meta?.changes ?? 0) === 0) {
     const prior = await env.DB.prepare(
       "SELECT processing_status FROM telegram_updates WHERE update_id = ? LIMIT 1"
@@ -223,6 +246,7 @@ async function webhook(request, env) {
 
   try {
     if (update.callback_query) return await processApprovalCallback(update, env);
+    if (update.message && await processPrivateCommand(update, env)) return json({ ok: true, command_handled: true });
     const message = update.channel_post || update.edited_channel_post;
     if (!message || String(message.chat?.id) !== storageId) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
@@ -520,7 +544,7 @@ export async function handleTelegramRoute(request, env, user = null) {
         const result = await telegramApi(env, "setWebhook", {
           url: env.TELEGRAM_WEBHOOK_URL,
           secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-          allowed_updates: ["channel_post", "edited_channel_post", "callback_query"]
+          allowed_updates: ["message", "channel_post", "edited_channel_post", "callback_query"]
         });
         return corsJson(request, env, { ok: result === true });
       } catch {
