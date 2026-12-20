@@ -1,5 +1,8 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'data/reference_content_repository.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -346,7 +349,7 @@ class _NewsFeature extends StatelessWidget {
                   children: [
                     Text('مركز أخبار المحقق كونان', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
                     SizedBox(height: 5),
-                    Text('آخر الإعلانات والتحديثات ستظهر هنا', style: TextStyle(fontSize: 11, color: Colors.white70)),
+                    Text('لا توجد أخبار مستوردة بعد؛ ستظهر أخبار الإدارة عند ربط الخادم', style: TextStyle(fontSize: 11, color: Colors.white70)),
                   ],
                 ),
               ),
@@ -401,6 +404,277 @@ class _CatalogSectionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<ReferenceContent>(
+      future: ReferenceContentRepository.load(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError || !snapshot.hasData) {
+          return _emptyState(
+            context,
+            'تعذر تحميل المحتوى',
+            'تحقق من ملفات بيانات التطبيق ثم أعد المحاولة.',
+          );
+        }
+        return _buildSection(context, snapshot.data!);
+      },
+    );
+  }
+
+  Widget _buildSection(BuildContext context, ReferenceContent content) {
+    if (section.title == 'الحلقات') {
+      final items = content.episodes
+          .where((item) => item['status'] == 'published')
+          .toList()
+        ..sort((a, b) => _number(a, 'episodeNumber').compareTo(_number(b, 'episodeNumber')));
+      return _episodeList(context, items, 'الحلقات');
+    }
+    if (section.title == 'الأفلام') {
+      final items = [...content.movies]
+        ..sort((a, b) => _number(a, 'episodeNumber').compareTo(_number(b, 'episodeNumber')));
+      return _episodeList(context, items, 'الأفلام');
+    }
+    if (section.title == 'OVA و Specials') {
+      final items = content.episodes
+          .where((item) => item['status'] == 'published' && item['type'] == 'special')
+          .toList();
+      return _episodeList(context, items, 'الأعمال الخاصة');
+    }
+    if (section.title == 'الشخصيات') {
+      return _characterList(context, content.characters);
+    }
+    if (section.title == 'المسابقات') {
+      return _triviaList(context, content.trivia);
+    }
+    if (section.title == 'المانجا') {
+      return _mangaList(context, content.manga);
+    }
+    if (section.title == 'آخر الأخبار') {
+      if (content.news.isEmpty) {
+        return _emptyState(
+          context,
+          'لا توجد أخبار مستوردة',
+          'الموقع المرجعي لا يحتوي على قائمة أخبار ثابتة داخل ملفات البداية. ستظهر الأخبار عند توصيل قاعدة بيانات التطبيق وإضافتها من لوحة الإدارة.',
+        );
+      }
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          for (final item in content.news)
+            Card(
+              child: ListTile(
+                title: Text(_string(item, 'title')),
+                subtitle: Text(_string(item, 'content'), maxLines: 3, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+        ],
+      );
+    }
+    return _emptyState(
+      context,
+      section.title,
+      'القسم موجود ضمن خطة التطبيق، وسيتم ربط بياناته ووظائفه في مرحلة الاستكمال.',
+    );
+  }
+
+  Widget _episodeList(
+    BuildContext context,
+    List<Map<String, dynamic>> items,
+    String label,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+      children: [
+        _sourceNote(
+          'بيانات مرجعية محدودة',
+          'المعروض هو السجل الثابت الموجود في مستودع الموقع فقط، وليس أرشيف الحلقات الكامل. روابط المشاهدة والجودات تُدار من لوحة الأدمن ولم نضع روابط تجريبية.',
+        ),
+        const SizedBox(height: 8),
+        if (items.isEmpty)
+          _emptyCard('لا توجد عناصر منشورة في هذا القسم حاليًا.')
+        else
+          for (final item in items)
+            Card(
+              margin: const EdgeInsets.only(bottom: 9),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: const Color(0xFF1D355B),
+                  child: Text(
+                    _number(item, 'episodeNumber').toString(),
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFB9D7FF)),
+                  ),
+                ),
+                title: Text(
+                  _string(item, 'title', 'بدون عنوان'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                subtitle: Text(
+                  [
+                    if (_number(item, 'seasonNumber') > 0) 'الموسم ${_number(item, 'seasonNumber')}',
+                    if (_string(item, 'arc').isNotEmpty) _string(item, 'arc'),
+                    if (_string(item, 'duration').isNotEmpty) _string(item, 'duration'),
+                  ].join(' • '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.link_off_rounded, color: Colors.white54, size: 19),
+              ),
+            ),
+        const SizedBox(height: 4),
+        Text(
+          'عدد عناصر $label المعروضة: ${items.length}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
+  Widget _characterList(BuildContext context, List<Map<String, dynamic>> items) {
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        _sourceNote('ملفات الشخصيات', 'تم استيراد ملفات الشخصيات التعريفية من بيانات الموقع المرجعي.'),
+        const SizedBox(height: 8),
+        for (final item in items)
+          Card(
+            margin: const EdgeInsets.only(bottom: 9),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              leading: _portrait(_string(item, 'portraitImage')),
+              title: Text(_string(item, 'nameAr'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(
+                [
+                  _string(item, 'nameEn'),
+                  _string(item, 'aliasAr'),
+                  _string(item, 'roleAr'),
+                ].where((value) => value.isNotEmpty).join(' • '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              isThreeLine: true,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _triviaList(BuildContext context, List<Map<String, dynamic>> items) {
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        _sourceNote('اختبارات المعلومات', 'أسئلة الموقع المرجعي مع خياراتها. افتح السؤال لإظهار الإجابة والتفسير.'),
+        const SizedBox(height: 8),
+        for (final item in items.where((entry) => entry['isActive'] == true))
+          Card(
+            margin: const EdgeInsets.only(bottom: 9),
+            child: ExpansionTile(
+              title: Text(_string(item, 'questionAr'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('المستوى: ${_difficulty(_string(item, 'difficulty'))}'),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              children: [
+                for (var i = 0; i < _stringList(item, 'optionsAr').length; i++)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      i == _number(item, 'correctIndex') ? Icons.check_circle_rounded : Icons.circle_outlined,
+                      color: i == _number(item, 'correctIndex') ? const Color(0xFF61C995) : Colors.white38,
+                    ),
+                    title: Text(_stringList(item, 'optionsAr')[i]),
+                  ),
+                if (_string(item, 'explanationAr').isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(_string(item, 'explanationAr')),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _mangaList(BuildContext context, List<Map<String, dynamic>> items) {
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        _sourceNote('فهرس المانجا', 'تم استيراد بيانات تعريفية للفصول فقط. صفحات المانجا المصورة لم تُنقل إلى التطبيق.'),
+        const SizedBox(height: 8),
+        for (final item in items)
+          Card(
+            margin: const EdgeInsets.only(bottom: 9),
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFF39243D),
+                child: Icon(Icons.menu_book_rounded, color: Color(0xFFE8B9FF)),
+              ),
+              title: Text(_string(item, 'titleAr'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(
+                '${_string(item, 'fileNumber')} • المجلد ${_number(item, 'volume')} • ${_string(item, 'arcAr')}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _portrait(String url) {
+    if (url.isEmpty) {
+      return const CircleAvatar(child: Icon(Icons.person_rounded));
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: CachedNetworkImage(
+        imageUrl: url,
+        width: 58,
+        height: 68,
+        fit: BoxFit.cover,
+        placeholder: (context, url) => const SizedBox(
+          width: 58,
+          height: 68,
+          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        ),
+        errorWidget: (context, url, error) => const SizedBox(
+          width: 58,
+          height: 68,
+          child: Icon(Icons.person_outline_rounded),
+        ),
+      ),
+    );
+  }
+
+  Widget _sourceNote(String title, String body) {
+    return Card(
+      color: const Color(0xFF172642),
+      child: Padding(
+        padding: const EdgeInsets.all(13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFB9D7FF))),
+            const SizedBox(height: 5),
+            Text(body, style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.45)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyCard(String message) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Text(message, textAlign: TextAlign.center),
+      ),
+    );
+  }
+
+  Widget _emptyState(BuildContext context, String title, String message) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(28),
@@ -415,22 +689,39 @@ class _CatalogSectionPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            Text(section.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             Text(
-              'المحتوى الحقيقي لهذا القسم لم يتم تحميله بعد.',
+              message,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'لن نعرض بيانات تجريبية أو روابط غير معتمدة على أنها محتوى حقيقي.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.white54),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5),
             ),
           ],
         ),
       ),
     );
+  }
+
+  static String _string(Map<String, dynamic> item, String key, [String fallback = '']) {
+    return (item[key] as String?) ?? fallback;
+  }
+
+  static int _number(Map<String, dynamic> item, String key) {
+    return (item[key] as num?)?.toInt() ?? 0;
+  }
+
+  static List<String> _stringList(Map<String, dynamic> item, String key) {
+    return (item[key] as List<dynamic>? ?? const []).whereType<String>().toList(growable: false);
+  }
+
+  static String _difficulty(String value) {
+    switch (value) {
+      case 'easy':
+        return 'سهل';
+      case 'hard':
+        return 'صعب';
+      default:
+        return 'متوسط';
+    }
   }
 }
