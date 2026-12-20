@@ -336,3 +336,13 @@ These requirements supersede older historical notes where they conflict. The cur
 - [ ] Test progressive playback and seek using a real private-channel media message and two independent viewer accounts; test manga page assets and offline reading before release.
 
 The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in commits `56212cc` and `5fa69c5`. Native CI run 50657404491 was triggered for the second commit; do not claim it passed until its final result and APK artifact are checked.
+
+
+## Work log — 2026-12-20
+- Created a clean rebuild branch from the previously reviewed native implementation; `main` remains untouched.
+- Removed the unrelated imported reference-seed asset. The viewer catalog repository now returns empty lists by default.
+- Added typed public catalog retrieval for published movie, special, OVA, ONA, manga, news and post records from the Worker `/v1/catalog?type=...` endpoint. Episodes continue to use the approved episode endpoint. OVA/ONA are grouped into the dedicated OVA/ONA section while specials remain separate.
+- Wired these remote collections into the Android home/catalog state. No bundled episode/movie/character sample items are injected.
+- Added a persisted local notification-preference toggle and the agreed official channel, developer and support links in Settings.
+- Reworked the content detail screen colors/branding to match the app's dark navy/cobalt/crimson identity and removed the unrelated “DICTATOR ARCHIVE” label.
+- Build verification is pending for the latest commit. No live Worker/D1 migration, bot bootstrap, Telegram viewer login, media playback, notifications delivery, or device install has been claimed or tested yet.
