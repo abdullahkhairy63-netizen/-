@@ -81,5 +81,5 @@ Positive foundations:
 2. Define D1 schemas for catalog, media variants, upload requests, Telegram updates, publication and watch progress.
 3. Implement bot webhook verification, replay protection and channel allowlisting only after a bot is created.
 4. Build a native Android shell and player spike separately from the old Flutter tree.
-5. Prove the Telegram Bot API → channel message → owner TDLib indexing → stream/playback path with test media before adopting it as the production media pipeline.
+5. Prove the Telegram Bot API → private-channel message → bot approval → public catalog metadata → each viewer's own TDLib session → loopback player path with test media. Cloudflare must never proxy video bytes or depend on the owner's device.
 6. Run Worker syntax, migration, authorization and integration tests. No remote deploy yet.
