@@ -5,13 +5,13 @@
 The actual product is **كونان المتحري الصغير**. TeleConnect is only the internal engineering codename for the native Android/storage rebuild. The previous generic TeleConnect viewer framing is superseded.
 
 - Ordinary users see a normal Conan app: episodes, manga, news/posts, movies, specials, OVA/ONA, search and built-in playback.
-- Ordinary users do not sign in and do not see TeleDrive branding, cloud-drive folders as the primary product, owner setup or staff administration.
-- The TeleDrive-derived shared library is an internal engine. All viewers browse the same central owner's library, as if it were their own, without receiving or sharing the owner's Telegram account/session.
-- Only the owner can initialize the central Telegram/TDLib/TeleDrive account and connect the private storage channel, from a protected Settings area.
+- Ordinary viewers sign in to Telegram with their own account only when needed for playback; they do not see TeleDrive branding or cloud-drive folders as the primary product. Staff/manager authentication remains separate.
+- The TeleDrive-derived shared library is an internal engine. All viewers browse the same approved catalog, but each viewer resolves and reads Telegram media through their own local TDLib session; no owner's Telegram session is shared.
+- The owner controls the private Telegram storage channel and invite access. Each viewer joins the private channel once with their own Telegram account. The owner's device is not a media relay and need not remain online.
 - There is one owner. The owner can appoint one administrator/manager. The administrator can invite/approve staff within delegated permissions but cannot access owner settings, central Telegram session or owner controls.
 - Staff add episodes, manga and news through tracked bot/channel requests. The bot verifies exact uploads and approves when staff press Done. Bot approval allows central pull; it does not itself publish media.
 - The central TeleDrive-derived client pulls approved files, verifies them and indexes them. Only complete, verified items/qualities become visible to viewers.
-- No viewer Telegram login. No individual viewer drives.
+- Viewer Telegram login is required for direct private-channel playback. No individual viewer drives or cloud-side Telegram sessions are created.
 - No R2, VPS, paid infrastructure, production deployment, remote D1 migration or main merge without explicit owner approval.
 - The unresolved gate remains anonymous multi-viewer delivery from the shared library. A local owner TDLib session is not itself a public streaming origin; the implementation must prove a suitable no-login delivery path without assuming paid infrastructure.
 
