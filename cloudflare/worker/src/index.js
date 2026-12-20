@@ -1,3 +1,4 @@
+import { handleCatalogRoute } from "./catalog_routes.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const ROLES = new Set(["administrator", "editor", "moderator", "viewer"]);
 const PBKDF2_ITERATIONS = 210000;
@@ -120,6 +121,10 @@ async function handle(request, env) {
   if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   if (method === "GET" && path === "/health") return response(request, env, { ok: true, service: "little-detective-api" });
 
+  if (method === "GET" && (path === "/v1/catalog" || path.startsWith("/v1/catalog/"))) {
+    return handleCatalogRoute(request, env, null);
+  }
+
   if (method === "POST" && path === "/v1/setup/owner") {
     if (!env.BOOTSTRAP_TOKEN) return response(request, env, { error: "bootstrap_disabled" }, 404);
     const supplied = request.headers.get("x-bootstrap-token") || "";
@@ -205,6 +210,10 @@ async function handle(request, env) {
 
   const user = await authenticate(request, env);
   if (!user) return response(request, env, { error: "unauthorized" }, 401);
+
+  if (path.startsWith("/v1/admin/catalog") || path.startsWith("/v1/admin/upload-requests")) {
+    return handleCatalogRoute(request, env, user);
+  }
 
   if (method === "GET" && path === "/v1/auth/me") {
     return response(request, env, { user: { id: user.id, username: user.username, role: user.role } });
