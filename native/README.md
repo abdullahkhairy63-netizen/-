@@ -11,7 +11,7 @@ This is the new native Android application. It is intentionally isolated from th
 - No Telegram credentials, bot token, storage session or production backend configuration is included.
 
 ## Build
-Use JDK 21, Android SDK platform 36 and Gradle 9.7.0:
+Use JDK 21, Android SDK platform 37.2 and Gradle 9.7.0:
 
 ```sh
 gradle -p native :app:assembleDebug
