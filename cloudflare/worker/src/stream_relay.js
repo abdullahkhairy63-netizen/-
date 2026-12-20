@@ -76,7 +76,7 @@ export class TelegramStreamRelay {
         const pending = this.pending.get(packet.request_id.replace(/-/g, ""));
         if (pending) {
           clearTimeout(pending.timer);
-          this.pending.delete(packet.request_id);
+          this.pending.delete(packet.request_id.replace(/-/g, ""));
           pending.reject(new Error("owner_read_failed"));
         }
       }
