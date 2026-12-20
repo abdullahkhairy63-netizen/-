@@ -584,15 +584,8 @@ async function adminUploads(request, env, user, path, method) {
 
     try {
       const statements = [
-        env.DB.prepare(
-          "UPDATE media_assets SET status = 'ready', updated_at = ? WHERE upload_request_id = ? AND status = 'pending'"
-        ).bind(now, id),
-        env.DB.prepare(
-          "UPDATE catalog_items SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
-        ).bind(now, now, requestRow.catalog_item_id),
-        ...(requestRow.catalog_entry_id ? [env.DB.prepare(
-          "UPDATE catalog_entries SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
-        ).bind(now, now, requestRow.catalog_entry_id)] : []),
+        // Approval authorizes owner-side ingestion only. Public readiness is a
+        // separate state and is never granted by a Telegram "Done" callback.
         env.DB.prepare(
           "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? WHERE id = ? AND status IN ('pending', 'collecting')"
         ).bind(user.id, now, now, id)
@@ -604,7 +597,7 @@ async function adminUploads(request, env, user, path, method) {
     await audit(env, user.id, "media.upload_request.confirmed", "upload_request", id, {
       media_asset_ids: assets.results.map(asset => asset.id)
     });
-    return reply(request, env, { id, status: "confirmed", published_variants: assets.results.length });
+    return reply(request, env, { id, status: "confirmed", queued_for_owner_ingestion: assets.results.length, published_variants: 0 });
   }
 
   return null;
