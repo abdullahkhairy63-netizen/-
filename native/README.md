@@ -17,7 +17,7 @@ Use JDK 21, Android SDK platform 37.2 and Gradle 9.7.0:
 gradle -p native :app:assembleDebug
 ```
 
-The dedicated GitHub Actions workflow installs the Android SDK packages and builds a debug APK. Check the workflow result before treating the APK as usable.
+The dedicated GitHub Actions workflow installs the Android SDK packages and builds separate debug APKs for `arm64-v8a` and `armeabi-v7a` to avoid bundling every LibVLC ABI into one oversized APK. Choose the APK matching the device architecture. Check the workflow result before treating an APK as usable.
 
 ## Player engine and licensing
 The app currently uses VideoLAN's official Android artifact:
