@@ -216,7 +216,7 @@ private fun ConanApp(resumeCounter: Int) {
                             baseUrl = baseUrl,
                             parentSlug = item.remoteSlug,
                             entryNumber = item.entryNumber,
-                            standalone = item.kind.lowercase() == "movie"
+                            standalone = item.kind.lowercase() in setOf("movie", "special", "ova", "ona")
                         )
                     }
                 }
