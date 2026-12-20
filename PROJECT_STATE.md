@@ -1,3 +1,27 @@
+# MEGA REBUILD — authoritative status (2026-12-20)
+
+This branch, `feature/detective-conan-mega-rebuild`, is the active rebuild branch. The product is **المتحري الصغير | Detective Conan**. The reference website is design/reference material only; it is not embedded, framed, or used as the app backend.
+
+Important correction: the old `assets/data/reference_seed.json` file was unrelated imported website sample data, not a live website integration and not approved app catalog content. It has been removed from this branch. The viewer catalog must start empty and load only real published records from the platform API.
+
+The previous checklist below is historical implementation notes, not proof of completion. Existing screens/prototypes must be treated as unverified until they pass implementation tests and real-device acceptance tests. No feature may be marked complete based only on a screen, stub, or successful APK compilation.
+
+## Release acceptance gates
+- [ ] Full Conan product UI and approved identity/assets; no generic TeleConnect UI, no unrelated website content.
+- [ ] Viewer catalog, search, favorites, history, progress, profile, notifications and settings fully implemented and persistent.
+- [ ] Owner bootstrap, Telegram bot/storage-channel setup, one manager, staff requests and server-enforced permissions fully functional.
+- [ ] Atomic episode/chapter numbering and exact bot upload-request correlation, approval, verification and publication workflow.
+- [ ] Viewer-owned Telegram session, private-channel membership and progressive in-app playback with seeking, interruption recovery and low-memory behavior proven on device.
+- [ ] Offline downloads/resume and manga reader/offline chapters fully functional.
+- [ ] Ratings, comments, replies, reports and audited moderation fully functional.
+- [ ] CI green; install/update verified on the target Android device without changing applicationId or signing keys.
+- [ ] Final review of every agreed feature; no release claims before evidence.
+
+Current active branch: `feature/detective-conan-mega-rebuild`.
+Protected branches: do not modify `main`; do not deploy production Worker/D1 or publish a release without explicit approval.
+
+---
+
 # Project State — كونان المتحري الصغير
 
 ## Current approved architecture — 2026-12-20
