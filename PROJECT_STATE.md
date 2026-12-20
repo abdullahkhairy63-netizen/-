@@ -126,3 +126,14 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [ ] Implement and test the admin-only email/password sign-in UI; keep normal visitor startup free of authentication.
 - [x] Updated the widget-test scroll helper to use the target's actual scrollable ancestor rather than assuming the first Scrollable belongs to the active page.
 - [ ] Confirm the new CI run passes all tests and produces a debug APK; the previous run failed 3 widget tests and skipped APK build.
+
+
+## Newly confirmed admin workflow and publishing scope (2026-12-20)
+- [x] Product decision: no Telegram sign-in. Staff application starts with a username and the one shared password agreed by the owner; the applicant then waits for explicit approval by the owner or an authorized manager before admin access is granted.
+- [ ] Implement the pending staff-request queue, approval/rejection, activation/deactivation, and audit trail in the admin CMS.
+- [ ] Preserve visitor mode: regular viewers do not create accounts or sign in.
+- [ ] Admin CMS must manage posts/news (text, images, video/link attachments, draft/publish/hide/edit/delete), episode releases (episode number, metadata, route mode, sources, qualities, publish state), and manga chapter releases.
+- [ ] Publishing a new episode or post should update public catalog feeds without requiring an APK update.
+- [ ] Add in-app notification inbox/history and optional push notifications for selected new episodes and announcements; notification preferences and permission-denied behavior must be handled.
+- [ ] End-to-end acceptance: submit a staff request, approve it as owner/manager, publish a news post and a new episode, and verify that a separate visitor device sees the updates and receives the configured notification.
+- Security/implementation gate: the shared-password-plus-username request flow is the explicitly requested product behavior, but it is not yet implemented. Do not store the shared password or applicant password in Firestore or ship it in the APK. Before enabling it, choose a server-side verification mechanism compatible with the current no-cost constraint; Firestore client rules alone cannot safely verify a shared secret while keeping it secret. Until then, do not claim admin authentication is operational.
