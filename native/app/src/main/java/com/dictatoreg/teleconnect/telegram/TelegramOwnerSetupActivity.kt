@@ -20,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,19 +116,25 @@ class TelegramOwnerSetupActivity : ComponentActivity() {
                             Text("جلسة Worker بصلاحية المالك فقط، ولا تُحفظ في التطبيق.", color = Color(0xFF777D8B))
                             Button(
                                 onClick = {
-                                    runCatching {
-                                        TelegramCredentialsStore(this@TelegramOwnerSetupActivity).saveRelayCredentials(
-                                            TelegramCredentialsStore.RelayCredentials(workerUrl.trimEnd('/'), ownerToken.trim())
+                                    importing = true
+                                    scope.launch {
+                                        val result = runCatching {
+                                            val relayTicket = OwnerStreamRelayTicketClient().issue(workerUrl, ownerToken.trim())
+                                            TelegramCredentialsStore(this@TelegramOwnerSetupActivity).saveRelayCredentials(
+                                                TelegramCredentialsStore.RelayCredentials(workerUrl.trimEnd('/'), relayTicket)
+                                            )
+                                            val intent = android.content.Intent(this@TelegramOwnerSetupActivity, OwnerStreamRelayService::class.java)
+                                            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                                        }
+                                        importStatus = result.fold(
+                                            onSuccess = { "تم تشغيل خدمة المكتبة. رمز البث مشفر ومخصص للبث فقط، وصلاحيته 30 يومًا." },
+                                            onFailure = { "تعذر تشغيل خدمة البث: " + (it.message ?: "خطأ") }
                                         )
-                                        val intent = android.content.Intent(this@TelegramOwnerSetupActivity, OwnerStreamRelayService::class.java)
-                                        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                                        importStatus = "تم حفظ إعدادات الربط المشفرة وبدء خدمة البث. اترك هذا الجهاز متصلًا بالإنترنت."
-                                    }.onFailure {
-                                        importStatus = "تعذر تشغيل خدمة البث: " + (it.message ?: "خطأ")
+                                        importing = false
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = workerUrl.startsWith("https://") && ownerToken.isNotBlank()
+                                enabled = !importing && workerUrl.startsWith("https://") && ownerToken.isNotBlank()
                             ) { Text("تشغيل خدمة المكتبة المشتركة") }
                             Button(
                                 onClick = {
