@@ -57,6 +57,10 @@ class ApprovedMediaPullCoordinator(
                 }
             }
             check(target.exists() && target.length() > 0L) { "Imported file is empty" }
+            check(asset.expectedSizeBytes <= 0L || target.length() == asset.expectedSizeBytes) {
+                "Imported file size does not match the approved Telegram metadata"
+            }
+            queueClient.markImported(workerBaseUrl, ownerBearerToken, asset.mediaAssetId, target)
             imported += ImportedMedia(
                 requestId = asset.requestId,
                 mediaAssetId = asset.mediaAssetId,
