@@ -137,3 +137,20 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [ ] Add in-app notification inbox/history and optional push notifications for selected new episodes and announcements; notification preferences and permission-denied behavior must be handled.
 - [ ] End-to-end acceptance: submit a staff request, approve it as owner/manager, publish a news post and a new episode, and verify that a separate visitor device sees the updates and receives the configured notification.
 - Security/implementation gate: the shared-password-plus-username request flow is the explicitly requested product behavior, but it is not yet implemented. Do not store the shared password or applicant password in Firestore or ship it in the APK. Before enabling it, choose a server-side verification mechanism compatible with the current no-cost constraint; Firestore client rules alone cannot safely verify a shared secret while keeping it secret. Until then, do not claim admin authentication is operational.
+
+
+## Admin publishing implementation progress (2026-12-20)
+- [x] Initialize the app-owned Firebase app during startup using the Android google-services configuration.
+- [x] Add a visitor-facing staff access request entry and username form.
+- [x] Add anonymous Firebase identity for request tracking; each pending request is keyed to the Firebase UID so approval can bind to one device identity rather than trusting a typed username.
+- [x] Add Firestore rules draft for anonymous pending requests, owner/administrator approval, and role assignment; applicants cannot grant themselves staff access.
+- [x] Add an admin content data layer for creating news posts and episode records, validating media URLs/Telegram links, publishing or saving drafts, and generating in-app notification records on publish.
+- [x] Add a live in-app notification feed (latest 20) for published posts and new episodes.
+- [ ] Implement the authenticated admin console UI for reviewing/approving/rejecting staff requests and for composing/editing/deleting news and episodes.
+- [ ] Implement the requested shared-password verification through a trusted server. The current client intentionally does not transmit or store the shared password; a client-only check would be extractable and bypassable. Do not claim the shared-password gate is active.
+- [ ] Enable Firebase Anonymous Authentication in the Firebase Console before testing staff request submission.
+- [ ] Ensure the existing owner staff document has `active: true` (Boolean) so owner-only rules recognize it.
+- [ ] Validate the complete Firestore rules against the actual schema in Rules Playground/emulator; do not deploy the draft yet.
+- [ ] Verify the newest Android CI run; no APK readiness claim until analysis, tests, and build all pass.
+- [ ] Push notifications are not implemented. Current work creates an in-app live feed only; FCM delivery requires a trusted server-side sender and user permission/token handling.
+- [ ] End-to-end acceptance still required: submit request, approve it as owner/admin, publish news and episode, and verify the visitor feed on a separate device.
