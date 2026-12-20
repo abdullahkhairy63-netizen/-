@@ -74,9 +74,10 @@ class OwnerStreamRelayService : Service() {
         }
         if (session.status.state != TelegramOwnerSession.AuthState.READY) {
             session.startSavedSession()
-            repeat(180) {
-                if (session.status.state == TelegramOwnerSession.AuthState.READY) return@repeat
+            var attempts = 0
+            while (attempts < 180 && session.status.state != TelegramOwnerSession.AuthState.READY) {
                 delay(1_000)
+                attempts++
             }
         }
         if (session.status.state != TelegramOwnerSession.AuthState.READY) {
