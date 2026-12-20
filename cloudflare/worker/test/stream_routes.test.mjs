@@ -58,8 +58,8 @@ test("scoped relay ticket cannot access staff administration", async () => {
   const response = await worker.fetch(new Request("https://api.example/v1/admin/staff", {
     headers: { authorization: "Bearer " + ticket }
   }), { DB: ownerDb(), SESSION_SECRET: secret });
-  assert.equal(response.status, 403);
-  assert.deepEqual(await response.json(), { error: "forbidden" });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "unauthorized" });
 });
 
 test("anonymous media route passes only ready Telegram metadata to the relay and preserves Range", async () => {
@@ -121,4 +121,31 @@ test("anonymous media route refuses imported-but-unpublished media", async () =>
   const response = await worker.fetch(new Request("https://api.example/v1/media/" + assetId + "/stream"), env);
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "media_not_publicly_ready" });
+});
+
+test("scoped relay ticket is accepted only for the owner WebSocket route", async () => {
+  const secret = "test-session-secret";
+  const login = await ownerToken(secret);
+  const issued = await worker.fetch(new Request("https://api.example/v1/owner/stream-relay-ticket", {
+    method: "POST",
+    headers: { authorization: "Bearer " + login }
+  }), { DB: ownerDb(), SESSION_SECRET: secret });
+  const ticket = (await issued.json()).token;
+  let forwarded = false;
+  const response = await worker.fetch(new Request("https://api.example/v1/owner/stream-relay", {
+    headers: { authorization: "Bearer " + ticket, upgrade: "websocket" }
+  }), {
+    DB: ownerDb(),
+    SESSION_SECRET: secret,
+    STREAM_RELAY: {
+      idFromName: name => name,
+      get: () => ({ fetch: async request => {
+        forwarded = request.url === "https://relay/owner" &&
+          request.headers.get("authorization") === "Bearer " + ticket;
+        return new Response("owner socket accepted");
+      }})
+    }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(forwarded, true);
 });
