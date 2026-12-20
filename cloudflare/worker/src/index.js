@@ -214,7 +214,7 @@ async function handle(request, env) {
       };
       [chat, creator, botInfo] = await Promise.all([
         callBot("getChat", { chat_id: body.storage_chat_id }),
-        callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: body.telegram_user_id }),
+        callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: Number(body.telegram_user_id) }),
         callBot("getMe", {})
       ]);
       bot = await callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: botInfo.id });
