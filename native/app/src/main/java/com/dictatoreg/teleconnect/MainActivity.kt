@@ -39,6 +39,7 @@ import com.dictatoreg.teleconnect.catalog.ConanCatalogRepository
 import com.dictatoreg.teleconnect.catalog.ConanItemDetailDialog
 import com.dictatoreg.teleconnect.catalog.PublicCatalogClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Detective Conan — cinematic navy, cobalt and restrained crimson.
