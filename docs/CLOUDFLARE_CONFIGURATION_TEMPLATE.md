@@ -64,4 +64,4 @@ The bot is a workflow/approval gate. It does not store, download or move the med
 - Do not deploy the Worker or apply remote D1 migrations without explicit approval.
 - Do not enable R2, paid storage, a VPS or any billable service without explicit approval.
 - Do not configure the bot before the latest Worker/native CI and owner authorization flow have been reviewed.
-- Do not claim anonymous multi-viewer video delivery is complete until range streaming, large files and concurrency have passed tests.
+- Cloudflare is metadata/auth/bot orchestration only; it does not proxy video bytes. Direct playback must be verified on viewer devices using each viewer's TDLib session and the private-channel membership flow.
