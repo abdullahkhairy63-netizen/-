@@ -7,9 +7,10 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
-import com.dictatoreg.teleconnect.R
+import com.dictatoreg.teleconnect.player.stream.MediaByteSource
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.LinkedHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,7 @@ import java.util.concurrent.TimeUnit
 class OwnerStreamRelayService : Service() {
     private val credentials by lazy { TelegramCredentialsStore(this) }
     private val session by lazy { TelegramSessionProvider.get(this) }
-    private val readMutex = Mutex()
+    private val readMutex = Mutex()\n    private data class CachedSource(val source: MediaByteSource, var lastAccessMs: Long)\n    private val mediaSources = LinkedHashMap<Pair<Long, Long>, CachedSource>(8, 0.75f, true)
     private var serviceScope: CoroutineScope? = null
     private var socket: WebSocket? = null
     private var client: OkHttpClient? = null
@@ -53,6 +54,12 @@ class OwnerStreamRelayService : Service() {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
+        serviceScope?.launch {
+            while (isActive) {
+                delay(60_000)
+                readMutex.withLock { evictIdleSources() }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -134,12 +141,32 @@ class OwnerStreamRelayService : Service() {
             require(offset >= 0L && length in 1..(256 * 1024))
 
             val bytes = readMutex.withLock {
-                val remote = session.resolveApprovedMessage(chatId, messageId)
-                val source = session.openApprovedMediaByteSource(remote)
+                val key = chatId to messageId
+                var cached = mediaSources[key]
+                if (cached == null) {
+                    val remote = session.resolveApprovedMessage(chatId, messageId)
+                    cached = CachedSource(session.openApprovedMediaByteSource(remote), System.currentTimeMillis())
+                    mediaSources[key] = cached
+                    evictExcessSources()
+                }
                 try {
-                    source.read(offset, length)
-                } finally {
-                    source.close()
+                    val data = cached.source.read(offset, length)
+                    check(data.size == length) { "TDLib returned an incomplete byte range" }
+                    cached.lastAccessMs = System.currentTimeMillis()
+                    data
+                } catch (firstError: Throwable) {
+                    mediaSources.remove(key)?.source?.close()
+                    val refreshed = session.resolveApprovedMessage(chatId, messageId)
+                    val replacement = CachedSource(
+                        session.openApprovedMediaByteSource(refreshed),
+                        System.currentTimeMillis()
+                    )
+                    mediaSources[key] = replacement
+                    evictExcessSources()
+                    val data = replacement.source.read(offset, length)
+                    check(data.size == length) { "TDLib returned an incomplete byte range" }
+                    replacement.lastAccessMs = System.currentTimeMillis()
+                    data
                 }
             }
             val uuid = UUID.fromString(requestId)
@@ -156,6 +183,19 @@ class OwnerStreamRelayService : Service() {
                 .put("code", "owner_read_failed")
             webSocket.send(message.toString())
         }
+    }
+
+    private fun evictExcessSources() {
+        while (mediaSources.size > MAX_CACHED_MEDIA_SOURCES) {
+            val eldestKey = mediaSources.entries.firstOrNull()?.key ?: return
+            mediaSources.remove(eldestKey)?.source?.close()
+        }
+    }
+
+    private fun evictIdleSources() {
+        val cutoff = System.currentTimeMillis() - SOURCE_IDLE_TTL_MS
+        val expired = mediaSources.filterValues { it.lastAccessMs < cutoff }.keys.toList()
+        expired.forEach { key -> mediaSources.remove(key)?.source?.close() }
     }
 
     private fun createNotificationChannel() {
@@ -203,6 +243,6 @@ class OwnerStreamRelayService : Service() {
         const val ACTION_START = "com.dictatoreg.teleconnect.STREAM_RELAY_START"
         const val ACTION_STOP = "com.dictatoreg.teleconnect.STREAM_RELAY_STOP"
         private const val CHANNEL_ID = "telegram_stream_relay"
-        private const val NOTIFICATION_ID = 7402
+        private const val NOTIFICATION_ID = 7402\n        private const val MAX_CACHED_MEDIA_SOURCES = 4\n        private const val SOURCE_IDLE_TTL_MS = 3 * 60 * 1000L
     }
 }
