@@ -47,6 +47,25 @@ void main() {
       expect(route.options.single.quality, '1080p');
     });
 
+    test('uses only an explicitly supplied Telegram fallback for a missing legacy link', () {
+      final episode = const Episode(number: 10, title: 'الحلقة 10');
+      final route = EpisodeRouteResolver(
+        legacyCutoff: 1122,
+        legacyFallback: Uri.parse('https://t.me/ec4869bot'),
+      ).resolve(episode);
+      expect(route.kind, EpisodeRouteKind.telegram);
+      expect(route.options.single.quality, 'فتح البوت');
+    });
+
+    test('rejects a non-Telegram fallback', () {
+      final episode = const Episode(number: 10, title: 'الحلقة 10');
+      final route = EpisodeRouteResolver(
+        legacyCutoff: 1122,
+        legacyFallback: Uri.parse('https://example.org/'),
+      ).resolve(episode);
+      expect(route.kind, EpisodeRouteKind.unavailable);
+    });
+
     test('cutoff is configurable and not embedded in resolver logic', () {
       final episode = Episode(
         number: 1123,
