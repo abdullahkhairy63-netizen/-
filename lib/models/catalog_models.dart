@@ -159,3 +159,51 @@ class TriviaQuestion {
         isActive: map['isActive'] as bool? ?? true,
       );
 }
+
+
+/// A manga chapter catalog entry. Page/image URLs are admin-managed and may
+/// point to the bot or to an in-app reader, according to the chapter route.
+class CatalogMangaChapter {
+  const CatalogMangaChapter({
+    required this.id,
+    required this.title,
+    required this.orderIndex,
+    this.volume,
+    this.chapterNumber,
+    this.routeMode = 'bot',
+    this.botUrl,
+    this.readerPages = const [],
+    this.isPublished = false,
+    this.publishedAt,
+  });
+
+  final String id;
+  final String title;
+  final int orderIndex;
+  final int? volume;
+  final int? chapterNumber;
+  final String routeMode;
+  final String? botUrl;
+  final List<String> readerPages;
+  final bool isPublished;
+  final DateTime? publishedAt;
+
+  factory CatalogMangaChapter.fromMap(
+    String id,
+    Map<String, dynamic> map,
+  ) =>
+      CatalogMangaChapter(
+        id: id,
+        title: (map['title'] as String?) ?? id,
+        orderIndex: (map['orderIndex'] as num?)?.toInt() ?? 0,
+        volume: (map['volume'] as num?)?.toInt(),
+        chapterNumber: (map['chapterNumber'] as num?)?.toInt(),
+        routeMode: (map['routeMode'] as String?) == 'app' ? 'app' : 'bot',
+        botUrl: map['botUrl'] as String?,
+        readerPages: (map['readerPages'] as List<dynamic>? ?? const [])
+            .whereType<String>()
+            .toList(growable: false),
+        isPublished: map['isPublished'] == true,
+        publishedAt: (map['publishedAt'] as Timestamp?)?.toDate(),
+      );
+}
