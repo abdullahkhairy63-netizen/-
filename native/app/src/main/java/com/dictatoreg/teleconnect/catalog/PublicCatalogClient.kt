@@ -102,7 +102,9 @@ class PublicCatalogClient {
         }
     }
 
-    fun fetchNews(baseUrl: String): List<ConanCatalogItem> {
+    fun fetchNews(baseUrl: String): List<ConanCatalogItem> = fetchPublishedItems(baseUrl, "news")
+
+    private fun legacyFetchNews(baseUrl: String): List<ConanCatalogItem> {
         require(baseUrl.startsWith("https://")) { "News API must use HTTPS" }
         val connection = (URL(baseUrl.trimEnd('/') + "/v1/news").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
