@@ -204,3 +204,7 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [ ] Prove Bot API channel uploads are visible and playable through the owner's TDLib session; do not assume Bot API file IDs equal TDLib file IDs.
 - [ ] Deploy Cloudflare Worker/D1 and configure bot secrets only after explicit account-side setup and security review.
 - [ ] No production backend, Telegram bot, owner session, or APK has been deployed/built as part of this pivot yet.
+
+- [x] Added `docs/REPOSITORY_MIGRATION_MATRIX.md`: keep/port/retire decisions for the existing Flutter app, Worker/D1, Firebase artifacts, and CI.
+- [ ] Audit Worker source and D1 migrations endpoint-by-endpoint before extending them for content publishing and Telegram Bot API webhooks.
+- [ ] Replace Flutter CI only after the Kotlin/Compose scaffold is ready; current workflow still runs Flutter and does not validate a Kotlin port.
