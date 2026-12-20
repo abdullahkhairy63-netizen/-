@@ -3,6 +3,7 @@ package com.dictatoreg.teleconnect.telegram
 import android.content.Context
 import android.os.Build
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -160,12 +161,20 @@ class TelegramOwnerSession(context: Context) {
                 }
 
                 check(!closed) { "Telegram media source was closed during read" }
-                val part = sendAwait<TdApi.FilePart>(
-                    TdApi.ReadFilePart(media.fileId, position, wanted)
-                )
-                check(part.data.isNotEmpty()) { "Telegram returned an empty media range" }
-                check(part.data.size.toLong() <= wanted) { "Telegram returned more bytes than requested" }
-                return part.data
+                val localPath = state.local?.path?.takeIf { it.isNotBlank() }
+                    ?: error("TDLib has no local path for the requested media range")
+                RandomAccessFile(localPath, "r").use { file ->
+                    file.seek(position)
+                    val buffer = ByteArray(wanted.toInt())
+                    var offset = 0
+                    while (offset < buffer.size) {
+                        val read = file.read(buffer, offset, buffer.size - offset)
+                        if (read < 0) break
+                        offset += read
+                    }
+                    check(offset > 0) { "Telegram returned an empty media range" }
+                    return if (offset == buffer.size) buffer else buffer.copyOf(offset)
+                }
             }
 
             override fun close() {
