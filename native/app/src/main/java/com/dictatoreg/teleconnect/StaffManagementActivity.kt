@@ -93,6 +93,10 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                 val state = api.call("/v1/admin/telegram/status", token = current.token)
                 val connected = state.optBoolean("url_configured")
                 val matches = state.optBoolean("webhook_matches_expected_url")
+                val channelConfigured = state.optBoolean("owner_channel_configured")
+                val botIsAdmin = state.optBoolean("bot_is_channel_admin")
+                val ownerTelegramId = state.optString("owner_telegram_id").takeIf { it.isNotBlank() && it != "null" }
+                val storageChatId = state.optString("storage_chat_id").takeIf { it.isNotBlank() && it != "null" }
                 val pending = state.optInt("pending_update_count", 0)
                 val lastError = state.optString("last_error_message").takeIf { it.isNotBlank() && it != "null" }
                 botStatus = buildString {
@@ -101,8 +105,13 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                         connected -> "Webhook مسجل، لكنه يشير إلى عنوان Worker مختلف. اضغط تصحيح الربط."
                         else -> "البوت لم يسجل Webhook حتى الآن."
                     })
-                    append("\nالتحديثات المعلقة: $pending")
-                    if (lastError != null) append("\nآخر خطأ من Telegram: $lastError")
+                    append("\\nحالة قناة المالك: ")
+                    append(if (channelConfigured) "تم إنشاء قناة التخزين." else "لم يتم تأسيس قناة التخزين بعد.")
+                    if (ownerTelegramId != null) append("\\nحساب Telegram المالك: $ownerTelegramId")
+                    if (storageChatId != null) append("\\nقناة التخزين: $storageChatId")
+                    if (channelConfigured) append("\\nصلاحية البوت في القناة: ${if (botIsAdmin) "مشرف" else "غير متأكد / ليس مشرفًا"}")
+                    append("\\nالتحديثات المعلقة: $pending")
+                    if (lastError != null) append("\\nآخر خطأ من Telegram: $lastError")
                 }
             } catch (e: Exception) {
                 botStatus = e.message ?: "تعذر فحص اتصال البوت."
@@ -119,12 +128,21 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
             try {
                 api.call("/v1/admin/telegram/webhook/register", "POST", current.token, JSONObject())
                 val state = api.call("/v1/admin/telegram/status", token = current.token)
-                botStatus = when {
-                    state.optBoolean("webhook_matches_expected_url") ->
-                        "تم تسجيل Webhook والتحقق من عنوان Worker الصحيح. التحديثات المعلقة: ${state.optInt("pending_update_count", 0)}"
-                    state.optBoolean("url_configured") ->
-                        "Telegram ما زال يشير إلى عنوان مختلف. أعد الفحص أو راجع إعدادات Worker."
-                    else -> "تم إرسال طلب التسجيل، لكن Telegram لم يؤكد وجود Webhook بعد."
+                botStatus = buildString {
+                    append(when {
+                        state.optBoolean("webhook_matches_expected_url") ->
+                            "تم تسجيل Webhook والتحقق من عنوان Worker الصحيح."
+                        state.optBoolean("url_configured") ->
+                            "Telegram ما زال يشير إلى عنوان مختلف. أعد الفحص أو راجع إعدادات Worker."
+                        else -> "تم إرسال طلب التسجيل، لكن Telegram لم يؤكد وجود Webhook بعد."
+                    })
+                    if (state.optBoolean("owner_channel_configured")) {
+                        append("\\nقناة التخزين: ${state.optString("storage_chat_id")}")
+                        append("\\nصلاحية البوت: ${if (state.optBoolean("bot_is_channel_admin")) "مشرف" else "غير متأكد / ليس مشرفًا"}")
+                    } else {
+                        append("\\nلم يتم تأسيس قناة المالك بعد.")
+                    }
+                    append("\\nالتحديثات المعلقة: ${state.optInt("pending_update_count", 0)}")
                 }
             } catch (e: Exception) {
                 botStatus = e.message ?: "تعذر تسجيل Webhook البوت."
