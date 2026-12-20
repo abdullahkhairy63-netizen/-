@@ -24,7 +24,9 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 
 ### Admin and security
 - Do not collect Telegram passwords, Telegram login codes, or 2FA passwords.
-- Use verified identity + server-side RBAC/allowlist.
+- Use an independent app-specific admin account (username + password), not Telegram login.
+- First owner account must be provisioned through a one-time secure bootstrap; no public self-registration.
+- Store password hashes server-side; enforce role permissions on the backend; never ship admin secrets in the APK.
 - Default-deny security rules, owner isolation, staff-only notes, strict payload validation.
 - Reference owner credentials/email are not automatically this app's owner.
 
@@ -58,12 +60,20 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - Supplied icon image is not yet committed as an asset.
 
 - [ ] Replace placeholder latest-news panel and section empty states with live repository-backed data; do not invent sample content.
-- [ ] Implement the admin entry point and secure independent admin authentication / official Telegram identity verification. Never request Telegram account passwords, login codes, or 2FA secrets.
+- [ ] Implement the admin entry point and secure independent app-specific admin authentication (username/password), owner bootstrap, password reset, and server-enforced RBAC. Telegram sign-in is out of scope.
+- [ ] Import verified reference content into a versioned local seed and remote catalog. Keep the small sample catalog distinct from the complete live catalog; never invent episode links or news.
+
+## Reference content audit (2026-12-20)
+- The reference repository contains a small static seed: 2 show records (episodes and movies), 8 episode records (one draft), and 6 movie records. This is not a complete episode archive.
+- Static reference files also contain 14 character profiles, 12 trivia questions, and 5 manga chapter metadata entries.
+- No static news seed was found in `initialData.ts`; news is handled through the site's dynamic store/catalog. Do not invent news items.
+- The reference includes 22 named character/brand image assets in `public/assets/aistudio`; migrate only assets that are actually used and keep the APK lightweight.
+- The reference's live catalog also integrates Firestore and optional Google Sheets. Do not copy its Firebase credentials, admin email, or private backend configuration into this app. Import only data that is verifiably public/authorized, then use this app's own backend.
 
 ## Current next steps
-1. Verify the corrected Android core library desugaring configuration and complete debug APK build.
-2. Add a reproducible Firebase initialization path once the app's actual Firebase project configuration is available.
-3. Implement remote admin settings (cutoff/fallback) and secure staff access.
-4. Complete native sections, player, admin CMS, and reference parity.
-5. Add supplied icon image and verify launcher rendering.
-6. Run full regression and release gates before producing APK.
+1. Confirm the latest home-screen regression tests and debug APK build.
+2. Convert verified reference seed records into app-native data models and render real episodes/movies, character profiles, trivia, and manga metadata.
+3. Build the separate app-admin authentication and server-enforced RBAC; no Telegram login.
+4. Add the app's own backend configuration and secure dynamic catalog/news once the owner provisions it.
+5. Complete playback, CMS, notifications, remaining reference parity, and image optimization.
+6. Add the supplied app icon and run full regression/release gates before producing the APK.
