@@ -7,6 +7,15 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
 
+
+function corsJson(request, env, data, status = 200) {
+  const origin = request.headers.get("origin");
+  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean);
+  const headers = { ...JSON_HEADERS, vary: "Origin", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type" };
+  if (origin && allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
+  return new Response(JSON.stringify(data), { status, headers });
+}
+
 function equalBytes(a, b) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -208,8 +217,8 @@ export async function handleTelegramRoute(request, env, user = null) {
   if (method === "POST" && path === "/v1/telegram/webhook") return webhook(request, env);
 
   if (path === "/v1/admin/telegram/status" || path === "/v1/admin/telegram/webhook/register") {
-    if (!roleIsOwner(user)) return json({ error: "forbidden" }, 403);
-    if (!env.TELEGRAM_BOT_TOKEN) return json({ error: "telegram_bot_not_configured" }, 503);
+    if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
+    if (!env.TELEGRAM_BOT_TOKEN) return corsJson(request, env, { error: "telegram_bot_not_configured" }, 503);
 
     if (method === "GET" && path.endsWith("/status")) {
       try {
@@ -221,13 +230,13 @@ export async function handleTelegramRoute(request, env, user = null) {
           last_error_message: info.last_error_message || null
         });
       } catch {
-        return json({ error: "telegram_api_unavailable" }, 502);
+        return corsJson(request, env, { error: "telegram_api_unavailable" }, 502);
       }
     }
 
     if (method === "POST" && path.endsWith("/register")) {
       if (!env.TELEGRAM_WEBHOOK_SECRET || !env.TELEGRAM_WEBHOOK_URL) {
-        return json({ error: "telegram_webhook_configuration_missing" }, 503);
+        return corsJson(request, env, { error: "telegram_webhook_configuration_missing" }, 503);
       }
       try {
         const result = await telegramApi(env, "setWebhook", {
@@ -235,9 +244,9 @@ export async function handleTelegramRoute(request, env, user = null) {
           secret_token: env.TELEGRAM_WEBHOOK_SECRET,
           allowed_updates: ["channel_post", "edited_channel_post"]
         });
-        return json({ ok: result === true });
+        return corsJson(request, env, { ok: result === true });
       } catch {
-        return json({ error: "telegram_webhook_registration_failed" }, 502);
+        return corsJson(request, env, { error: "telegram_webhook_registration_failed" }, 502);
       }
     }
   }
