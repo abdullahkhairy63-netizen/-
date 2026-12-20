@@ -1,0 +1,346 @@
+const JSON_HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store"
+};
+const PAGE_SIZE = 20;
+const CONTENT_TYPES = new Set(["series", "movie", "special", "ova", "ona", "manga", "news", "post"]);
+const ENTRY_TYPES = new Set(["season", "episode", "chapter", "part"]);
+const QUALITY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,23}$/;
+
+function cors(request, env) {
+  const origin = request.headers.get("origin");
+  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean);
+  const headers = {
+    vary: "Origin",
+    "access-control-allow-methods": "GET,POST,OPTIONS",
+    "access-control-allow-headers": "Authorization,Content-Type"
+  };
+  if (origin && allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
+  return headers;
+}
+
+function reply(request, env, data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...JSON_HEADERS, ...cors(request, env) }
+  });
+}
+
+function allowed(user, capability) {
+  const permissions = {
+    owner: ["*"],
+    administrator: ["catalog.manage", "media.request", "media.confirm"],
+    editor: ["catalog.manage", "media.request"],
+    moderator: [],
+    viewer: []
+  };
+  const permissionsForRole = permissions[user?.role] || [];
+  return permissionsForRole.includes("*") || permissionsForRole.includes(capability);
+}
+
+async function bodyJson(request) {
+  if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+    throw new Error("CONTENT_TYPE");
+  }
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > 16 * 1024) throw new Error("BODY_TOO_LARGE");
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > 16 * 1024) throw new Error("BODY_TOO_LARGE");
+  return JSON.parse(raw);
+}
+
+function validText(value, max, min = 1) {
+  return typeof value === "string" && value.trim().length >= min && value.trim().length <= max;
+}
+
+function cursorEncode(timestamp, id) {
+  return btoa(unescape(encodeURIComponent(timestamp + "~" + id)))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function cursorDecode(value) {
+  try {
+    const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = decodeURIComponent(escape(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4))));
+    const splitAt = decoded.indexOf("~");
+    if (splitAt <= 0) return null;
+    return { timestamp: decoded.slice(0, splitAt), id: decoded.slice(splitAt + 1) };
+  } catch {
+    return null;
+  }
+}
+
+async function audit(env, actorId, action, entityType, entityId, metadata = {}) {
+  await env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_staff_id, action, entity_type, entity_id, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(
+    crypto.randomUUID(),
+    actorId || null,
+    action,
+    entityType,
+    entityId,
+    JSON.stringify(metadata),
+    new Date().toISOString()
+  ).run();
+}
+
+async function publicCatalog(request, env, path, url) {
+  if (path === "/v1/catalog") {
+    const type = url.searchParams.get("type");
+    if (type && !CONTENT_TYPES.has(type)) return reply(request, env, { error: "invalid_content_type" }, 400);
+    const cursorValue = url.searchParams.get("cursor");
+    const cursor = cursorValue ? cursorDecode(cursorValue) : null;
+    if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
+
+    const rows = await env.DB.prepare(
+      "SELECT id, content_type, slug, title, synopsis, poster_url, banner_url, release_year, published_at " +
+      "FROM catalog_items WHERE status = 'published' " +
+      "AND (? IS NULL OR content_type = ?) " +
+      "AND (? IS NULL OR published_at < ? OR (published_at = ? AND id < ?)) " +
+      "ORDER BY published_at DESC, id DESC LIMIT ?"
+    ).bind(
+      type || null, type || null,
+      cursor?.timestamp || null,
+      cursor?.timestamp || null, cursor?.timestamp || null, cursor?.id || null,
+      PAGE_SIZE + 1
+    ).all();
+
+    const items = rows.results || [];
+    const hasMore = items.length > PAGE_SIZE;
+    if (hasMore) items.pop();
+    const last = items[items.length - 1];
+    return reply(request, env, {
+      items,
+      next_cursor: hasMore && last ? cursorEncode(last.published_at, last.id) : null,
+      page_size: PAGE_SIZE
+    });
+  }
+
+  const slug = decodeURIComponent(path.slice("/v1/catalog/".length));
+  if (!validText(slug, 100)) return reply(request, env, { error: "invalid_slug" }, 400);
+  const item = await env.DB.prepare(
+    "SELECT id, content_type, slug, title, synopsis, poster_url, banner_url, release_year, published_at " +
+    "FROM catalog_items WHERE slug = ? AND status = 'published' LIMIT 1"
+  ).bind(slug).first();
+  if (!item) return reply(request, env, { error: "catalog_item_not_found" }, 404);
+
+  const [entriesResult, mediaResult] = await Promise.all([
+    env.DB.prepare(
+      "SELECT id, entry_type, season_number, entry_number, title, synopsis, sort_order, published_at " +
+      "FROM catalog_entries WHERE catalog_item_id = ? AND status = 'published' " +
+      "ORDER BY sort_order ASC, season_number ASC, entry_number ASC LIMIT 500"
+    ).bind(item.id).all(),
+    env.DB.prepare(
+      "SELECT id, catalog_entry_id, quality_label, container, duration_ms, file_size_bytes " +
+      "FROM media_assets WHERE catalog_item_id = ? AND status = 'ready' " +
+      "ORDER BY catalog_entry_id, quality_label"
+    ).bind(item.id).all()
+  ]);
+
+  return reply(request, env, {
+    item,
+    entries: entriesResult.results || [],
+    media: mediaResult.results || []
+  });
+}
+
+async function adminCatalog(request, env, user, path, method) {
+  if (method === "POST" && path === "/v1/admin/catalog/items") {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch (error) {
+      return reply(request, env, { error: error.message === "BODY_TOO_LARGE" ? "payload_too_large" : "invalid_request_body" }, error.message === "BODY_TOO_LARGE" ? 413 : 400);
+    }
+    const type = body.content_type;
+    const slug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    if (!CONTENT_TYPES.has(type) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 100 ||
+        !validText(title, 160) || (body.synopsis != null && !validText(body.synopsis, 3000, 0))) {
+      return reply(request, env, { error: "invalid_catalog_item" }, 400);
+    }
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    try {
+      await env.DB.prepare(
+        "INSERT INTO catalog_items (id, content_type, slug, title, synopsis, poster_url, banner_url, release_year, status, created_by, created_at, updated_at) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?)"
+      ).bind(
+        id, type, slug, title, body.synopsis?.trim() || null,
+        body.poster_url || null, body.banner_url || null,
+        Number.isInteger(body.release_year) && body.release_year >= 1900 && body.release_year <= 2200 ? body.release_year : null,
+        user.id, now, now
+      ).run();
+    } catch {
+      return reply(request, env, { error: "slug_unavailable" }, 409);
+    }
+    await audit(env, user.id, "catalog.item.created", "catalog_item", id, { content_type: type, slug });
+    return reply(request, env, { id, status: "draft" }, 201);
+  }
+
+  const entryMatch = path.match(/^\/v1\/admin\/catalog\/items\/([a-f0-9-]{36})\/entries$/i);
+  if (method === "POST" && entryMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch (error) {
+      return reply(request, env, { error: error.message === "BODY_TOO_LARGE" ? "payload_too_large" : "invalid_request_body" }, error.message === "BODY_TOO_LARGE" ? 413 : 400);
+    }
+    const parentId = entryMatch[1];
+    const parent = await env.DB.prepare("SELECT id, content_type FROM catalog_items WHERE id = ? LIMIT 1").bind(parentId).first();
+    if (!parent) return reply(request, env, { error: "catalog_item_not_found" }, 404);
+    const entryType = body.entry_type;
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const validParent =
+      (parent.content_type === "series" && ["season", "episode", "part"].includes(entryType)) ||
+      (parent.content_type === "manga" && entryType === "chapter") ||
+      (["movie", "special", "ova", "ona"].includes(parent.content_type) && entryType === "part");
+    if (!ENTRY_TYPES.has(entryType) || !validParent || !validText(title, 160)) {
+      return reply(request, env, { error: "invalid_catalog_entry" }, 400);
+    }
+    const season = Number.isInteger(body.season_number) && body.season_number >= 0 ? body.season_number : null;
+    const number = Number.isInteger(body.entry_number) && body.entry_number >= 0 ? body.entry_number : null;
+    if ((entryType === "episode" && (season === null || number === null)) ||
+        (entryType === "chapter" && number === null)) {
+      return reply(request, env, { error: "entry_number_required" }, 400);
+    }
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    try {
+      await env.DB.prepare(
+        "INSERT INTO catalog_entries (id, catalog_item_id, entry_type, season_number, entry_number, title, synopsis, sort_order, status, created_at, updated_at) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)"
+      ).bind(
+        id, parentId, entryType, season, number, title,
+        body.synopsis || null,
+        Number.isInteger(body.sort_order) ? body.sort_order : 0,
+        now, now
+      ).run();
+    } catch {
+      return reply(request, env, { error: "entry_number_conflict" }, 409);
+    }
+    await audit(env, user.id, "catalog.entry.created", "catalog_entry", id, { parent_id: parentId, entry_type: entryType });
+    return reply(request, env, { id, status: "draft" }, 201);
+  }
+
+  return null;
+}
+
+async function adminUploads(request, env, user, path, method) {
+  if (method === "POST" && path === "/v1/admin/upload-requests") {
+    if (!allowed(user, "media.request")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch (error) {
+      return reply(request, env, { error: error.message === "BODY_TOO_LARGE" ? "payload_too_large" : "invalid_request_body" }, error.message === "BODY_TOO_LARGE" ? 413 : 400);
+    }
+    if (typeof body.catalog_item_id !== "string") return reply(request, env, { error: "catalog_item_required" }, 400);
+    const item = await env.DB.prepare("SELECT id FROM catalog_items WHERE id = ? LIMIT 1").bind(body.catalog_item_id).first();
+    if (!item) return reply(request, env, { error: "catalog_item_not_found" }, 404);
+    if (body.catalog_entry_id != null) {
+      const entry = await env.DB.prepare(
+        "SELECT id FROM catalog_entries WHERE id = ? AND catalog_item_id = ? LIMIT 1"
+      ).bind(body.catalog_entry_id, body.catalog_item_id).first();
+      if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
+    }
+    const qualities = body.expected_qualities ?? [];
+    if (!Array.isArray(qualities) || qualities.length > 10 ||
+        qualities.some(value => typeof value !== "string" || !QUALITY_PATTERN.test(value.trim()))) {
+      return reply(request, env, { error: "invalid_quality_list" }, 400);
+    }
+    if (body.notes != null && !validText(body.notes, 500, 0)) {
+      return reply(request, env, { error: "invalid_notes" }, 400);
+    }
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "INSERT INTO upload_requests (id, catalog_item_id, catalog_entry_id, requested_by, expected_qualities_json, status, notes, created_at, updated_at) " +
+      "VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)"
+    ).bind(
+      id, body.catalog_item_id, body.catalog_entry_id || null,
+      user.id, JSON.stringify([...new Set(qualities.map(value => value.trim()))]),
+      body.notes?.trim() || null, now, now
+    ).run();
+    await audit(env, user.id, "media.upload_request.created", "upload_request", id, { catalog_item_id: body.catalog_item_id });
+    return reply(request, env, { id, status: "pending" }, 201);
+  }
+
+  if (method === "GET" && path === "/v1/admin/upload-requests") {
+    if (!allowed(user, "media.request")) return reply(request, env, { error: "forbidden" }, 403);
+    const rows = await env.DB.prepare(
+      "SELECT r.id, r.catalog_item_id, r.catalog_entry_id, r.expected_qualities_json, r.status, r.notes, r.created_at, " +
+      "i.title AS item_title, e.title AS entry_title " +
+      "FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id " +
+      "LEFT JOIN catalog_entries e ON e.id = r.catalog_entry_id " +
+      "WHERE r.status IN ('pending', 'collecting') ORDER BY r.created_at ASC LIMIT 20"
+    ).all();
+    return reply(request, env, { items: rows.results || [] });
+  }
+
+  const match = path.match(/^\/v1\/admin\/upload-requests\/([a-f0-9-]{36})\/(confirm|cancel)$/i);
+  if (method === "POST" && match) {
+    const [, id, action] = match;
+    const capability = action === "confirm" ? "media.confirm" : "media.request";
+    if (!allowed(user, capability)) return reply(request, env, { error: "forbidden" }, 403);
+    const requestRow = await env.DB.prepare(
+      "SELECT id, catalog_item_id, catalog_entry_id, status FROM upload_requests WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!requestRow || !["pending", "collecting"].includes(requestRow.status)) {
+      return reply(request, env, { error: "upload_request_not_open" }, 404);
+    }
+
+    const now = new Date().toISOString();
+    if (action === "cancel") {
+      await env.DB.prepare(
+        "UPDATE upload_requests SET status = 'cancelled', updated_at = ? WHERE id = ? AND status IN ('pending', 'collecting')"
+      ).bind(now, id).run();
+      await audit(env, user.id, "media.upload_request.cancelled", "upload_request", id);
+      return reply(request, env, { id, status: "cancelled" });
+    }
+
+    const assets = await env.DB.prepare(
+      "SELECT id, quality_label FROM media_assets WHERE upload_request_id = ? AND status = 'pending' LIMIT 20"
+    ).bind(id).all();
+    if (!assets.results?.length) return reply(request, env, { error: "no_media_files_received" }, 409);
+
+    try {
+      const statements = [
+        env.DB.prepare(
+          "UPDATE media_assets SET status = 'ready', updated_at = ? WHERE upload_request_id = ? AND status = 'pending'"
+        ).bind(now, id),
+        env.DB.prepare(
+          "UPDATE catalog_items SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
+        ).bind(now, now, requestRow.catalog_item_id),
+        ...(requestRow.catalog_entry_id ? [env.DB.prepare(
+          "UPDATE catalog_entries SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
+        ).bind(now, now, requestRow.catalog_entry_id)] : []),
+        env.DB.prepare(
+          "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? WHERE id = ? AND status IN ('pending', 'collecting')"
+        ).bind(user.id, now, now, id)
+      ];
+      await env.DB.batch(statements);
+    } catch {
+      return reply(request, env, { error: "media_publish_conflict" }, 409);
+    }
+    await audit(env, user.id, "media.upload_request.confirmed", "upload_request", id, {
+      media_asset_ids: assets.results.map(asset => asset.id)
+    });
+    return reply(request, env, { id, status: "confirmed", published_variants: assets.results.length });
+  }
+
+  return null;
+}
+
+export async function handleCatalogRoute(request, env, user = null) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method.toUpperCase();
+
+  if (method === "GET" && (path === "/v1/catalog" || path.startsWith("/v1/catalog/"))) {
+    return publicCatalog(request, env, path, url);
+  }
+
+  if (!user) return reply(request, env, { error: "unauthorized" }, 401);
+  const catalogResponse = await adminCatalog(request, env, user, path, method);
+  if (catalogResponse) return catalogResponse;
+  const uploadResponse = await adminUploads(request, env, user, path, method);
+  if (uploadResponse) return uploadResponse;
+  return reply(request, env, { error: "not_found" }, 404);
+}
