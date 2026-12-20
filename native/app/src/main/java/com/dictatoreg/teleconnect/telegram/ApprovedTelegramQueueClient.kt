@@ -76,7 +76,7 @@ class ApprovedTelegramQueueClient {
                 digest.update(buffer, 0, count)
             }
         }
-        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+        val hash = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         val endpoint = baseUrl.trimEnd('/') + "/v1/admin/telegram/media/" + assetId + "/imported"
         val payload = JSONObject()
             .put("file_size_bytes", file.length())
