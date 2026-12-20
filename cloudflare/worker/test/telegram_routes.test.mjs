@@ -219,7 +219,7 @@ test("indexing rejects mismatched Telegram file size before changing readiness",
   assert.equal(batchCalled, false);
 });
 
-test("owner webhook status reports channel and webhook readiness without exposing invite links", async () => {
+test("owner webhook status returns the private invite only to the authenticated owner", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
     const method = String(url).split("/").pop();
@@ -258,6 +258,7 @@ test("owner webhook status reports channel and webhook readiness without exposin
       owner_channel_configured: true,
       owner_telegram_id: "123456789",
       storage_chat_id: "-100123456",
+      owner_storage_invite_link: "must-not-be-returned",
       owner_created_at: "2026-12-20T00:00:00.000Z",
       bot_is_channel_admin: true,
       url_configured: true,
