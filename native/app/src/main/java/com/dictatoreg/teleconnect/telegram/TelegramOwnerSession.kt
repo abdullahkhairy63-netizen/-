@@ -214,11 +214,13 @@ class TelegramUserSession(context: Context) {
 
     fun logout() {
         val active = client ?: return
-        active.send(TdApi.LogOut()) { }
-        active.send(TdApi.Close()) { }
+        active.send(TdApi.LogOut()) {
+            active.send(TdApi.Close()) { sessionDir.deleteRecursively() }
+        }
         client = null
         parametersConfigured = false
         credentialStore.clearCredentials()
+        credentialStore.clearDatabaseKey()
         setStatus(AuthState.CLOSED)
     }
 
