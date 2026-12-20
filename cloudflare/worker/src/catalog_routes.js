@@ -1,3 +1,4 @@
+import { sendUploadRequestToTelegram } from "./telegram_routes.js";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store"
@@ -259,7 +260,12 @@ async function adminUploads(request, env, user, path, method) {
       body.notes?.trim() || null, now, now
     ).run();
     await audit(env, user.id, "media.upload_request.created", "upload_request", id, { catalog_item_id: body.catalog_item_id });
-    return reply(request, env, { id, status: "pending" }, 201);
+    const notification = await sendUploadRequestToTelegram(env, id);
+    return reply(request, env, {
+      id,
+      status: notification.ok ? "collecting" : "pending",
+      notification_status: notification.ok ? "sent" : notification.reason
+    }, 201);
   }
 
   if (method === "GET" && path === "/v1/admin/upload-requests") {
