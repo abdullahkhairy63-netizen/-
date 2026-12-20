@@ -223,15 +223,15 @@ async function handle(request, env) {
     // The Bot API verifies the Telegram account is the actual creator of this channel.
     // Client-supplied Telegram IDs alone are never trusted.
     let chat, creator, bot, botInfo, storageInviteLink;
+    const callBot = async (method, payload) => {
+      const result = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
+      });
+      const data = await result.json().catch(() => null);
+      if (!result.ok || data?.ok !== true) throw new Error("TELEGRAM_API_ERROR");
+      return data.result;
+    };
     try {
-      const callBot = async (method, payload) => {
-        const result = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
-          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
-        });
-        const data = await result.json().catch(() => null);
-        if (!result.ok || data?.ok !== true) throw new Error("TELEGRAM_API_ERROR");
-        return data.result;
-      };
       [chat, creator, botInfo] = await Promise.all([
         callBot("getChat", { chat_id: body.storage_chat_id }),
         callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: Number(body.telegram_user_id) }),
