@@ -66,9 +66,9 @@ void main() {
     expect(find.text('بيانات مرجعية محدودة'), findsOneWidget);
     // The first catalog ListTile is the first published episode. Using the
     // row avoids coupling this route test to a localized title string.
-    final episodeRow = find.byType(ListTile).first;
+    final episodeRow = find.byType(ListTile);
     await scrollTo(tester, episodeRow);
-    await tester.tap(episodeRow);
+    await tester.tap(episodeRow.first);
     await settlePage(tester);
 
     expect(find.text('360p'), findsOneWidget);
