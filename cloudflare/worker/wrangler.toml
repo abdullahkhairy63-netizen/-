@@ -17,10 +17,3 @@ TELEGRAM_WEBHOOK_URL = ""
 # Comma-separated numeric Telegram user IDs allowed to press the approval button.
 TELEGRAM_APPROVER_IDS = ""
 
-[[durable_objects.bindings]]
-name = "STREAM_RELAY"
-class_name = "TelegramStreamRelay"
-
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["TelegramStreamRelay"]
