@@ -81,7 +81,7 @@ class PlayerActivity : ComponentActivity() {
                                 color = Color.Black,
                                 contentColor = Color.White
                             ) {
-                                LibVlcPlayerScreen(Uri.parse(server.playbackUrl))
+                                LibVlcPlayerScreen(Uri.parse(server.playbackUrl), intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty())
                             }
                         }
                     }
@@ -98,7 +98,7 @@ class PlayerActivity : ComponentActivity() {
                         color = Color.Black,
                         contentColor = Color.White
                     ) {
-                        LibVlcPlayerScreen(Uri.parse(rawUri))
+                        LibVlcPlayerScreen(Uri.parse(rawUri), intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty())
                     }
                 }
             }
@@ -120,11 +120,12 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_TELEGRAM_CHAT_ID = "com.dictatoreg.teleconnect.player.TELEGRAM_CHAT_ID"
         const val EXTRA_TELEGRAM_MESSAGE_ID = "com.dictatoreg.teleconnect.player.TELEGRAM_MESSAGE_ID"
         const val EXTRA_MEDIA_TITLE = "com.dictatoreg.teleconnect.player.MEDIA_TITLE"
+        const val EXTRA_CATALOG_ITEM_ID = "com.dictatoreg.teleconnect.player.CATALOG_ITEM_ID"
     }
 }
 
 @Composable
-private fun LibVlcPlayerScreen(mediaUri: Uri) {
+private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val controller = remember { LibVlcPlaybackController(context) }
@@ -141,6 +142,7 @@ private fun LibVlcPlayerScreen(mediaUri: Uri) {
     var speedMenuOpen by remember { mutableStateOf(false) }
     var playbackRate by remember { mutableFloatStateOf(1f) }
     var subtitleDelayMs by remember { mutableLongStateOf(0L) }
+    var lastProgressWriteMs by remember { mutableLongStateOf(0L) }
 
     DisposableEffect(controller, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -164,6 +166,14 @@ private fun LibVlcPlayerScreen(mediaUri: Uri) {
             durationMs = controller.durationMs()
             if (!userSeeking && durationMs > 0L) {
                 sliderPosition = positionMs.toFloat() / durationMs.toFloat()
+            }
+            if (catalogItemId.isNotBlank() && durationMs > 0L &&
+                (positionMs - lastProgressWriteMs >= 10_000L || positionMs >= durationMs * 0.9f)
+            ) {
+                com.dictatoreg.teleconnect.catalog.ViewerLocalState.saveProgress(
+                    context, catalogItemId, positionMs, durationMs
+                )
+                lastProgressWriteMs = positionMs
             }
             audioTracks = controller.audioTracks()
             subtitleTracks = controller.subtitleTracks()
