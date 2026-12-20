@@ -133,6 +133,8 @@ The owner-origin relay architecture is superseded. The approved direction is a p
 
 - [x] Added a local per-install TelegramUserSession; TDLib credentials and database stay on the viewer device.
 - [x] Added Telegram phone/code/2FA login screen and Settings entry.
+- [x] Moved Telegram API ID/hash to one-time app build configuration; GitHub Actions reads TELEGRAM_API_ID and TELEGRAM_API_HASH secrets so viewers do not enter developer credentials.
+- [ ] Add the app's Telegram API ID/hash to GitHub Actions secrets before producing the release APK.
 - [x] Added private channel invite-link joining through the viewer's own TDLib account. Each viewer must join the private channel once; there is no bypass of Telegram channel membership.
 - [x] Public catalog now exposes Telegram chat/message coordinates only for media with a bot approval record. Bot API file IDs are not used as TDLib file IDs.
 - [x] Catalog publishing accepts bot-approved media without requiring an owner device to import it.
