@@ -46,6 +46,8 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 - [x] Legacy episode resolver supports an optional explicitly admin-approved Telegram fallback and rejects non-Telegram fallback destinations; tests cover both paths.
 - [x] CI analyzer configured so informational notices do not fail the run; warnings/errors remain fatal.
 
+- [x] Fixed analyzer warning caused by an unused section description constructor parameter.
+
 ## Verification status
 - GitHub Actions is enabled and has started Android CI runs.
 - An early run failed at dependency installation before the expanded dependency manifest was committed; analysis/tests/build were skipped on that run.
