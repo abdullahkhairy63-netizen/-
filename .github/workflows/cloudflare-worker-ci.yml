@@ -108,6 +108,21 @@ jobs:
               f"INSERT INTO media_assets {asset_columns} VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 'video')",
               ("asset-3", "item-1", "entry-1", "request-1", "720p", "-1001", "103", now, now),
           )
-          print("D1 migrations and media quality constraints validated:", ", ".join(m.name for m in migrations))
+          db.execute(
+              "INSERT INTO audit_events (id, actor_staff_id, action, entity_type, entity_id, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+              ("audit-1", "owner-1", "test.created", "test", "test-1", "{}", now),
+          )
+          for sql in [
+              "UPDATE audit_events SET action = 'tampered' WHERE id = 'audit-1'",
+              "DELETE FROM audit_events WHERE id = 'audit-1'",
+          ]:
+              try:
+                  db.execute(sql)
+              except sqlite3.IntegrityError:
+                  pass
+              else:
+                  raise SystemExit("Audit event immutability trigger did not block mutation")
+
+          print("D1 migrations, media quality and audit immutability validated:", ", ".join(m.name for m in migrations))
           print("TeleConnect tables validated:", ", ".join(sorted(expected)))
           PY
