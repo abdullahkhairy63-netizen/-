@@ -185,3 +185,22 @@ All sections in docs/REFERENCE_PARITY.md remain in scope: home, episodes/seasons
 
 - Authentication detail retained from the approved product decision: the owner has a separate bootstrap password; approved staff use the shared team password stored only as the Cloudflare `STAFF_SHARED_PASSWORD` secret. Staff requests require that shared secret and remain pending until owner approval. Rotating the Worker secret rotates all staff login credentials.
 - D1 migration `0002_shared_staff_password.sql` marks approved staff accounts as shared-password accounts; owner accounts remain individually PBKDF2-hashed.
+
+
+## TeleConnect product pivot (2026-12-20)
+- [x] Owner approved retiring the Little Detective website-linked product direction and rebuilding a new media app in this same repository.
+- [x] Working product name set to TeleConnect (provisional; final brand can change).
+- [x] Created isolated branch `feature/teleconnect-rebuild`; `main` remains untouched.
+- [x] Replaced branch README with the new product direction.
+- [x] Added `docs/TELECONNECT_SPEC.md` with the approved product and channel workflow.
+- [x] Added `docs/TELEDRIVE_INTEGRATION_ASSESSMENT.md` documenting source review, architecture recommendation, risks, and acceptance tests.
+- [x] Verified TeleDrive is Kotlin/Compose Multiplatform with Android/shared/UI modules, TDLib, Media3, Room, WorkManager, and minSdk 26; upstream repository declares Apache-2.0.
+- [ ] Inventory existing Flutter features, Cloudflare Worker/D1 implementation, Firebase config/rules, and CI into keep/port/retire matrix.
+- [ ] Inventory TeleDrive source modules, third-party notices, native libraries, and build toolchain before copying.
+- [ ] Establish Kotlin/Compose Android build on the feature branch and verify a clean debug APK.
+- [ ] Port TeleDrive storage engine with required attribution and notices.
+- [ ] Implement new viewer catalog, built-in playback, download manager, and offline progress.
+- [ ] Implement staff workflow: create request → channel bot post → staff upload → quality mapping → confirm → publish.
+- [ ] Prove Bot API channel uploads are visible and playable through the owner's TDLib session; do not assume Bot API file IDs equal TDLib file IDs.
+- [ ] Deploy Cloudflare Worker/D1 and configure bot secrets only after explicit account-side setup and security review.
+- [ ] No production backend, Telegram bot, owner session, or APK has been deployed/built as part of this pivot yet.
