@@ -271,7 +271,8 @@ test("owner webhook status returns the private invite only to the authenticated 
     globalThis.fetch = originalFetch;
   }
 });
-\ntest("storage channel join requests are automatically approved only for the configured storage channel", async () => {
+
+test("storage channel join requests are automatically approved only for the configured storage channel", async () => {
   const originalFetch = globalThis.fetch;
   const approved = [];
   globalThis.fetch = async (url, options = {}) => {
