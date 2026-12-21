@@ -325,3 +325,11 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [ ] Add remote rewarded-ad configuration and an in-app provider adapter. No ad network has been selected; switching to an SDK not already included may require an APK update.
 - [ ] Add tests for owner singleton lock, viewer/staff role paths, Telegram identity binding, publishing lifecycle and ad reward/fallback policy.
 - [ ] Run current Worker and Android CI, then real-device tests. No production deploy or APK release is implied by this planning commit.
+
+## Release identity and About credits hardening — 2026-12-21
+
+- [x] Added the About section credit: **تطوير: Dictator_EG** / **@Dictator_EG**, with the app version read from BuildConfig.
+- [x] Removed the CI behavior that generated a fresh random signing key for every APK. Release CI now restores the existing keystore from `ANDROID_KEYSTORE_BASE64` and uses the existing password/alias secrets, preventing updates from silently changing signing identity.
+- [ ] Verify the newest native CI run reaches signature verification and artifact upload using the existing key. If a required secret is missing or invalid, the build must fail clearly; do not generate a replacement key.
+- [ ] Continue the implementation gaps in `docs/FEATURE_GAP_PLAN.md`: Telegram-verified staff requests, full publishing UI, complete persistent viewer features, and rewarded-ad integration after provider selection.
+- [ ] No production deployment, D1 migration, main merge or release has been performed.
