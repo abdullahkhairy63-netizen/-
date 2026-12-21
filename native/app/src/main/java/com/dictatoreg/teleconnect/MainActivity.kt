@@ -7,6 +7,7 @@ import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -283,9 +285,12 @@ private fun ConanApp(resumeCounter: Int) {
 @Composable
 private fun AppTopBar(onProfile: () -> Unit, onSearch: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 17.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Blue, Color(0xFF1B3C78)))), contentAlignment = Alignment.Center) {
-            Text("م", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
-        }
+        Image(
+            painter = painterResource(id = R.drawable.app_icon),
+            contentDescription = "شعار المتحري الصغير",
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)),
+            contentScale = ContentScale.Crop
+        )
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text("المتحري الصغير", color = InkText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
