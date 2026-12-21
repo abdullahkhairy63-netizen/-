@@ -104,8 +104,9 @@ fun ConanItemDetailDialog(
                                         modifier = Modifier.fillMaxWidth()
                                     ) { Text("تشغيل المصدر الخارجي داخل التطبيق") }
                                 }
-                                EpisodeQualitySelector(
-                                qualities = qualities,
+                                if (qualities.isNotEmpty() || item.externalPlaybackUrl.isNullOrBlank()) {
+                                    EpisodeQualitySelector(
+                                    qualities = qualities,
                                 onPlay = { quality ->
                                     val chatId = quality.telegramChatId
                                     val messageId = quality.telegramMessageId
@@ -128,9 +129,10 @@ fun ConanItemDetailDialog(
                                                 .putExtra(PlayerActivity.EXTRA_MEDIA_URI, uri)
                                         )
                                     }
+                                    }
+                                    )
+                                    qualityMessage?.let { Text(it, color = Color(0xFFD5D9E2), style = MaterialTheme.typography.bodySmall) }
                                 }
-                                )
-                                qualityMessage?.let { Text(it, color = Color(0xFFD5D9E2), style = MaterialTheme.typography.bodySmall) }
                             }
                         }
                     }
