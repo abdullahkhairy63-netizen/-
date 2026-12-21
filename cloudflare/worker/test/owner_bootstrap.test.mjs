@@ -80,6 +80,17 @@ test("first-owner setup status reports whether the one-time bootstrap is availab
   });
 });
 
+test("owner setup remains available when webhook configuration is absent", async () => {
+  const env = makeEnv();
+  env.TELEGRAM_WEBHOOK_URL = "";
+  env.TELEGRAM_WEBHOOK_SECRET = "";
+  const response = await worker.fetch(new Request(base + "/v1/setup/status"), env);
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.owner_setup_available, true);
+  assert.equal(payload.telegram_webhook_ready, false);
+});
+
 test("owner setup rejects a Telegram account that is not the channel creator", async () => {
   const env = makeEnv();
   const originalFetch = globalThis.fetch;
