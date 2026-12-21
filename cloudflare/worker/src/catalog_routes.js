@@ -90,6 +90,10 @@ async function audit(env, actorId, action, entityType, entityId, metadata = {}) 
 }
 
 async function publicApprovedEpisodes(request, env, url) {
+  const requestedPageSize = Number(url.searchParams.get("limit") || PAGE_SIZE);
+  const pageSize = Number.isInteger(requestedPageSize) && requestedPageSize > 0
+    ? Math.min(requestedPageSize, 100)
+    : PAGE_SIZE;
   const cursorValue = url.searchParams.get("cursor");
   const cursor = cursorValue ? cursorDecode(cursorValue) : null;
   if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
@@ -111,10 +115,10 @@ async function publicApprovedEpisodes(request, env, url) {
     "ORDER BY e.created_at DESC, e.id DESC LIMIT ?"
   ).bind(
     cursor?.timestamp || null, cursor?.timestamp || null, cursor?.timestamp || null,
-    cursor?.id || null, PAGE_SIZE + 1
+    cursor?.id || null, pageSize + 1
   ).all();
   const rows = entries.results || [];
-  const hasMore = rows.length > PAGE_SIZE;
+  const hasMore = rows.length > pageSize;
   if (hasMore) rows.pop();
   const ids = rows.map(row => row.id);
   let mediaByEntry = new Map();
@@ -144,7 +148,7 @@ async function publicApprovedEpisodes(request, env, url) {
   return reply(request, env, {
     items,
     next_cursor: hasMore && last ? cursorEncode(last.created_at, last.id) : null,
-    page_size: PAGE_SIZE
+    page_size: pageSize
   });
 }
 
