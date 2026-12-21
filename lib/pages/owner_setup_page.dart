@@ -83,12 +83,13 @@ class _OwnerSetupPageState extends State<OwnerSetupPage> {
       final user = await _api.login(username: _username.text, password: _password.text);
       if (!mounted) return;
       final botActive = result['bot_activation'] == 'active';
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => AdminDashboardPage(username: user['username'] as String? ?? _username.text),
+          builder: (_) => AdminDashboardPage(username: user['username'] as String? ?? _username.text, isOwner: true),
         ),
       );
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(content: Text(botActive
             ? 'تم إنشاء حساب المالك وتفعيل البوت بنجاح.'
             : 'تم إنشاء الحساب. البوت لم يتصل بعد؛ يمكنك إعادة تفعيله من لوحة الإدارة.')),
