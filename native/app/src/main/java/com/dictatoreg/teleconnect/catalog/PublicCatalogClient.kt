@@ -39,7 +39,10 @@ class PublicCatalogClient {
                     val title = row.optString("title").takeIf { it.isNotBlank() }
                         ?: number?.let { "الحلقة $it" } ?: "حلقة"
                     val media = row.optJSONArray("media")
-                    if (media == null || media.length() == 0) continue
+                    val playbackRoute = row.optString("playback_route", "in_app")
+                    val legacyBotLink = row.optString("legacy_bot_link")
+                        .takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") }
+                    if ((media == null || media.length() == 0) && playbackRoute != "legacy_bot") continue
                     add(
                         ConanCatalogItem(
                             id = id,
@@ -50,8 +53,8 @@ class PublicCatalogClient {
                             kind = "episode",
                             remoteSlug = parentSlug,
                             entryNumber = number,
-                            playbackRoute = row.optString("playback_route", "in_app"),
-                            legacyBotLink = row.optString("legacy_bot_link").takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") }
+                            playbackRoute = playbackRoute,
+                            legacyBotLink = legacyBotLink
                         )
                     )
                 }
