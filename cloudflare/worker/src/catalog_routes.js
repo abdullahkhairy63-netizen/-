@@ -334,7 +334,7 @@ async function adminCatalog(request, env, user, path, method) {
       "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < ?) " +
       "INSERT OR IGNORE INTO catalog_entries " +
       "(id, catalog_item_id, entry_type, season_number, entry_number, title, sort_order, status, created_at, updated_at) " +
-      "SELECT lower(hex(randomblob(16))), ?, ?, ?, n, ? || n, n, 'draft', ?, ? FROM seq " +
+      "SELECT lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6))), ?, ?, ?, n, ? || n, n, 'draft', ?, ? FROM seq " +
       "WHERE NOT EXISTS (SELECT 1 FROM catalog_entries e WHERE e.catalog_item_id = ? AND e.entry_type = ? AND e.entry_number = n)"
     ).bind(count, parent.id, kind, isEpisode ? 1 : null, label, now, now, parent.id, kind).run();
     return reply(request, env, { created_entries: result.meta?.changes ?? 0, through: count, entry_type: kind, idempotent: true });
