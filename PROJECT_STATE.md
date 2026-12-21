@@ -353,3 +353,14 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [ ] Staff registration still requires server-verifiable Telegram identity binding before release; a client-supplied Telegram ID must not be trusted.
 - [ ] Rewarded ads remain provider-unselected and must stay disabled/non-blocking until an SDK is selected and integrated.
 - [ ] No Worker deployment, D1 migration, main merge, or production release performed.
+
+## Telegram-bound staff registration — 2026-12-21
+
+- [x] Added one-time, expiring Telegram identity challenges for staff applications. The bot verifies the actual Telegram sender through a private `/start` deep link; the API stores only a hash of the challenge token.
+- [x] Staff request API rejects client-supplied Telegram IDs without a verified challenge, prevents duplicate Telegram identities, and consumes the challenge with the pending request.
+- [x] Approved staff records inherit the verified Telegram identity; owner bootstrap also records the verified owner Telegram ID on the staff record.
+- [x] Staff request screen now creates the bot deep link, opens Telegram, checks verification, and only then enables request submission.
+- [x] Added D1 migration `0011_staff_telegram_identity.sql`; it has not been applied to production.
+- [ ] Verify latest Worker CI after all Telegram challenge tests and schema checks.
+- [ ] Verify latest Android CI after staff publishing and Telegram challenge UI.
+- [ ] The Telegram bot webhook must be registered before staff deep-link verification can complete; app should show a retryable pending state if not active.
