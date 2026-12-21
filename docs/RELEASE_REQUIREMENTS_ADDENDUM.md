@@ -1,0 +1,7 @@
+# Release requirements addendum
+Preserve all existing product specifications and approved features. This addendum does not replace them.
+- Owner/developer attribution in the lower side menu: development credit and owner channel, both openable. Existing settings contain https://t.me/Dictator_EG (developer), https://t.me/detective1196 (official channel), and http://t.me/Detective1196?direct (support). Verify the owner channel against the user's original link; do not assume official channel is the owner channel.
+- Provide optional advertising placements between episodes. Disabled by default until configured. No advertising provider has been selected.
+- Developer-only configuration for advertising and invitation links; do not grant ordinary staff access. Keep secrets server-side and enforce permissions on the server. Use remotely configurable settings so supported placements and links can be enabled or changed without an APK update. A new SDK or unsupported provider may require an update; do not promise arbitrary integrations without one.
+- Preserve the approved Conan identity, icon, polished visual design, owner and staff onboarding, bot approval, content management and embedded playback. No unapproved paid services.
+- Test fresh install, upgrade signing, login, bot workflow, playback and configuration permissions before release. No production deployment or main merge without approval.
