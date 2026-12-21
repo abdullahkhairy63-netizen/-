@@ -10,7 +10,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
   Future<void> _login() async {
     if (_busy) return; setState(() { _busy = true; _error = null; });
     try { final user = await _api.login(username: _username.text, password: _password.text); if (!mounted) return;
-      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => AdminDashboardPage(username: user['username'] as String? ?? '')));
+      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => AdminDashboardPage(username: user['username'] as String? ?? '', isOwner: user['role'] == 'owner')));
     } on CloudflareApiException catch (error) { if (mounted) setState(() => _error = error.message); }
     catch (_) { if (mounted) setState(() => _error = 'تعذر تسجيل الدخول. حاول مرة أخرى.'); }
     finally { if (mounted) setState(() => _busy = false); }
