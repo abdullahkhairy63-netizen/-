@@ -136,8 +136,20 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
         scope.launch {
             publishingBusy = true
             try {
-                val result = api.call("/v1/admin/catalog/items/$seriesId/entries", token = current.token)
-                    .optJSONArray("items") ?: JSONArray()
+                val result = JSONArray()
+                var offset = 0
+                do {
+                    val page = api.call("/v1/admin/catalog/items/$seriesId/entries?offset=$offset", token = current.token)
+                    val rows = page.optJSONArray("items") ?: JSONArray()
+                    for (i in 0 until rows.length()) result.put(rows.optJSONObject(i))
+                    offset = if (page.isNull("next_offset")) -1 else page.optInt("next_offset", -1)
+                } while (offset >= 0 && offset <= 1000000)
+                val next = api.call("/v1/admin/catalog/items/$seriesId/entries?next_number=1", token = current.token)
+                    .optInt("next_number", 1)
+                if (episodeInput.isBlank()) {
+                    episodeInput = next.toString()
+                    episodeTitle = "الحلقة $next"
+                }
                 episodeEntries = (0 until result.length()).mapNotNull { i ->
                     result.optJSONObject(i)?.let { row ->
                         ConanAdminEntry(
@@ -176,6 +188,21 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                 else publishingMessage = "لا يوجد مسلسل في الفهرس بعد. أنشئ سجل المحقق كونان أولًا."
             } catch (e: Exception) {
                 publishingMessage = e.message ?: "تعذر تحميل فهرس كونان."
+            } finally { publishingBusy = false }
+        }
+    }
+
+    fun seedEpisodeSlots(current: StaffSession) {
+        if (publishingBusy || selectedSeriesId.isBlank()) return
+        scope.launch {
+            publishingBusy = true
+            try {
+                val result = api.call("/v1/admin/catalog/items/$selectedSeriesId/seed-slots", "POST", current.token, JSONObject())
+                publishingMessage = "تم تجهيز خانات الحلقات حتى 1225. خانات جديدة: ${result.optInt("created_entries", 0)}"
+                episodeInput = ""
+                loadEpisodeEntries(current, selectedSeriesId)
+            } catch (e: Exception) {
+                publishingMessage = e.message ?: "تعذر تجهيز خانات الحلقات."
             } finally { publishingBusy = false }
         }
     }
@@ -822,6 +849,9 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                                 })
                                             }
                                         }
+                                    }
+                                    OutlinedButton(onClick = { seedEpisodeSlots(current) }, enabled = !publishingBusy, modifier = Modifier.fillMaxWidth()) {
+                                        Text("تجهيز خانات الحلقات 1 إلى 1225")
                                     }
                                     Text("أو إنشاء حلقة جديدة", style = MaterialTheme.typography.titleSmall)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
