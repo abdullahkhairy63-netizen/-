@@ -312,3 +312,16 @@ These requirements supersede older historical notes where they conflict. The cur
 - [ ] Test progressive playback and seek using a real private-channel media message and two independent viewer accounts; test manga page assets and offline reading before release.
 
 The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in commits `56212cc` and `5fa69c5`. Native CI run 50657404491 was triggered for the second commit; do not claim it passed until its final result and APK artifact are checked.
+
+
+## Approved account, publishing and rewarded-ad gap review — 2026-12-21
+
+- [x] Compared the requested first-owner / viewer / staff flow against the current native app, Worker and D1 migrations.
+- [x] Added `docs/FEATURE_GAP_PLAN.md` with the target flow, reuse inventory, missing work, implementation order and release gates.
+- [ ] Implement first-run Viewer / Staff role selection and owner-only first-run bootstrap UX.
+- [ ] Bind staff requests to a verified Telegram identity; current staff request API accepts username/password and does not itself prove Telegram identity.
+- [ ] Complete viewer registration/account-state UX while keeping TDLib phone/code/2FA/session local to the device.
+- [ ] Finish app-side series/season/episode publishing and one-to-three quality upload-request UI against existing Worker APIs.
+- [ ] Add remote rewarded-ad configuration and an in-app provider adapter. No ad network has been selected; switching to an SDK not already included may require an APK update.
+- [ ] Add tests for owner singleton lock, viewer/staff role paths, Telegram identity binding, publishing lifecycle and ad reward/fallback policy.
+- [ ] Run current Worker and Android CI, then real-device tests. No production deploy or APK release is implied by this planning commit.
