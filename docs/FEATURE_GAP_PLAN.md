@@ -50,6 +50,8 @@ This plan reconciles the approved product flow with the current repository. It i
 - Episodes above the cutoff use an administrator-managed direct HTTPS video source or the existing approved Telegram-media quality flow, played inside the app.
 - Changing the cutoff is a server-side setting and immediately changes which route the public catalogue exposes.
 - The API must not expose a legacy link as the active route above the cutoff, or an external source as the active route below it.
+- An idempotent admin bootstrap action creates any missing published episode-number slots from 1 through the current cutoff, so legacy routing does not depend on manually creating 1,122 rows.
+- Public episode listing supports up to 100 rows per page with numeric episode ordering; the Android client follows cursors to load the complete configured catalogue.
 - External playback accepts direct HTTPS media URLs only; DRM, login-gated pages, and ordinary watch-page URLs are not guaranteed to play in the embedded player.
 
 ### Rewarded advertising — provider-ready, remotely configurable
