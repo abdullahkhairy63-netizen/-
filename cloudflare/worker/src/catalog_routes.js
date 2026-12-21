@@ -494,11 +494,16 @@ async function adminCatalog(request, env, user, path, method) {
       "SELECT id FROM catalog_items WHERE id = ? LIMIT 1"
     ).bind(parentId).first();
     if (!parent) return reply(request, env, { error: "catalog_item_not_found" }, 404);
+    const episodeNumberRaw = new URL(request.url).searchParams.get("episode_number");
+    const episodeNumber = episodeNumberRaw == null ? null : Number(episodeNumberRaw);
+    if (episodeNumberRaw != null && (!Number.isInteger(episodeNumber) || episodeNumber < 1 || episodeNumber > 20000)) {
+      return reply(request, env, { error: "invalid_episode_number" }, 400);
+    }
     const result = await env.DB.prepare(
       "SELECT id, entry_type, season_number, entry_number, title, synopsis, status, sort_order, created_at, legacy_bot_link " +
-      "FROM catalog_entries WHERE catalog_item_id = ? " +
+      "FROM catalog_entries WHERE catalog_item_id = ? AND (? IS NULL OR (entry_type = 'episode' AND entry_number = ?)) " +
       "ORDER BY COALESCE(season_number, 0) ASC, COALESCE(entry_number, 0) ASC, sort_order ASC, id ASC LIMIT 100"
-    ).bind(parentId).all();
+    ).bind(parentId, episodeNumber, episodeNumber).all();
     return reply(request, env, { items: result.results || [], page_size: 100 });
   }
   if (method === "POST" && entryMatch) {
