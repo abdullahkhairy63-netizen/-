@@ -93,6 +93,17 @@ fun ConanItemDetailDialog(
                                     Text("رابط الحلقة القديمة لم يضفه المشرف بعد.", color = Color(0xFFD5D9E2))
                                 }
                             } else {
+                                if (!item.externalPlaybackUrl.isNullOrBlank()) {
+                                    Button(
+                                        onClick = {
+                                            context.startActivity(
+                                                Intent(context, PlayerActivity::class.java)
+                                                    .putExtra(PlayerActivity.EXTRA_MEDIA_URI, item.externalPlaybackUrl)
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("تشغيل المصدر الخارجي داخل التطبيق") }
+                                }
                                 EpisodeQualitySelector(
                                 qualities = qualities,
                                 onPlay = { quality ->
