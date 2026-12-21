@@ -62,6 +62,12 @@ jobs:
           echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS:-teleconnect-release}" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+      - name: Validate Conan routing integration
+        run: |
+          grep -q 'catalog/routing' native/app/src/main/java/com/dictatoreg/teleconnect/StaffManagementActivity.kt
+          grep -q 'legacyBotLink' native/app/src/main/java/com/dictatoreg/teleconnect/StaffManagementActivity.kt
+          grep -q 'externalPlaybackUrl' native/app/src/main/java/com/dictatoreg/teleconnect/StaffManagementActivity.kt
+          grep -q 'playback_route' native/app/src/main/java/com/dictatoreg/teleconnect/catalog/PublicCatalogClient.kt
       - name: Build signed universal Release APK
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
