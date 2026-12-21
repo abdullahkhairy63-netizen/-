@@ -97,6 +97,7 @@ async function publicApprovedEpisodes(request, env, url) {
     "SELECT e.id, e.catalog_item_id, e.entry_number, e.season_number, e.title, e.synopsis, e.created_at, " +
     "CASE WHEN e.entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN 'legacy_bot' ELSE 'in_app' END AS playback_route, " +
     "CASE WHEN e.entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN e.legacy_bot_link ELSE NULL END AS legacy_bot_link, " +
+    "CASE WHEN e.entry_number > COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN e.external_playback_url ELSE NULL END AS external_playback_url, " +
     "i.slug AS parent_slug, i.title AS parent_title " +
     "FROM catalog_entries e JOIN catalog_items i ON i.id = e.catalog_item_id " +
     "WHERE i.status = 'published' AND i.content_type = 'series' AND e.status = 'published' " +
@@ -200,7 +201,8 @@ async function publicCatalog(request, env, path, url) {
     env.DB.prepare(
       "SELECT id, entry_type, season_number, entry_number, title, synopsis, sort_order, published_at, " +
       "CASE WHEN entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN 'legacy_bot' ELSE 'in_app' END AS playback_route, " +
-      "CASE WHEN entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN legacy_bot_link ELSE NULL END AS legacy_bot_link " +
+      "CASE WHEN entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN legacy_bot_link ELSE NULL END AS legacy_bot_link, " +
+      "CASE WHEN entry_number > COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN external_playback_url ELSE NULL END AS external_playback_url " +
       "FROM catalog_entries WHERE catalog_item_id = ? AND status = 'published' " +
       "ORDER BY sort_order ASC, season_number ASC, entry_number ASC LIMIT 500"
     ).bind(item.id).all(),
@@ -461,6 +463,47 @@ async function adminCatalog(request, env, user, path, method) {
     return reply(request, env, { id, updated: true });
   }
 
+  const externalSourceMatch = new RegExp("^/v1/admin/catalog/entries/([a-f0-9-]{36})/video-source$", "i").exec(path);
+  if (method === "PATCH" && externalSourceMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch {
+      return reply(request, env, { error: "invalid_request_body" }, 400);
+    }
+    const raw = body.external_playback_url;
+    const source = typeof raw === "string" ? raw.trim() : raw == null ? null : false;
+    if (source === false || !validHttpsUrl(source)) {
+      return reply(request, env, { error: "invalid_external_playback_url" }, 400);
+    }
+    if (source) {
+      try {
+        const parsed = new URL(source);
+        if (parsed.username || parsed.password || ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname.toLowerCase())) {
+          return reply(request, env, { error: "invalid_external_playback_url" }, 400);
+        }
+      } catch {
+        return reply(request, env, { error: "invalid_external_playback_url" }, 400);
+      }
+    }
+    const id = externalSourceMatch[1];
+    const entry = await env.DB.prepare(
+      "SELECT id, entry_type, entry_number FROM catalog_entries WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
+    if (entry.entry_type !== "episode") return reply(request, env, { error: "video_source_requires_episode" }, 400);
+    const settings = await env.DB.prepare(
+      "SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1 LIMIT 1"
+    ).first();
+    if (entry.entry_number <= (settings?.legacy_cutoff ?? 1122)) {
+      return reply(request, env, { error: "legacy_route_active" }, 409);
+    }
+    await env.DB.prepare(
+      "UPDATE catalog_entries SET external_playback_url = ?, updated_at = ? WHERE id = ?"
+    ).bind(source || null, new Date().toISOString(), id).run();
+    await audit(env, user.id, "catalog.external_source.updated", "catalog_entry", id, { has_source: Boolean(source) });
+    return reply(request, env, { id, external_playback_url: source || null, updated: true });
+  }
+
   const legacyLinkMatch = new RegExp("^/v1/admin/catalog/entries/([a-f0-9-]{36})/legacy-link$", "i").exec(path);
   if (method === "PATCH" && legacyLinkMatch) {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
@@ -500,7 +543,7 @@ async function adminCatalog(request, env, user, path, method) {
       return reply(request, env, { error: "invalid_episode_number" }, 400);
     }
     const result = await env.DB.prepare(
-      "SELECT id, entry_type, season_number, entry_number, title, synopsis, status, sort_order, created_at, legacy_bot_link " +
+      "SELECT id, entry_type, season_number, entry_number, title, synopsis, status, sort_order, created_at, legacy_bot_link, external_playback_url " +
       "FROM catalog_entries WHERE catalog_item_id = ? AND (? IS NULL OR (entry_type = 'episode' AND entry_number = ?)) " +
       "ORDER BY COALESCE(season_number, 0) ASC, COALESCE(entry_number, 0) ASC, sort_order ASC, id ASC LIMIT 100"
     ).bind(parentId, episodeNumber, episodeNumber).all();
