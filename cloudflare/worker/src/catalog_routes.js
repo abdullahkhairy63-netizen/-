@@ -268,6 +268,53 @@ function validHttpsUrl(value) {
 }
 
 async function adminCatalog(request, env, user, path, method) {
+  // Allocate a draft in a numbered collection. A single INSERT ... SELECT
+  // computes the next number and inserts it in the same SQLite statement.
+  if (method === "POST" && path === "/v1/admin/catalog/slots") {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch {
+      return reply(request, env, { error: "invalid_request_body" }, 400);
+    }
+    const type = body.type;
+    if (type !== "episodes" && type !== "manga") return reply(request, env, { error: "invalid_type" }, 400);
+    const entryType = type === "episodes" ? "episode" : "chapter";
+    const parentType = type === "episodes" ? "series" : "manga";
+    const slug = type === "episodes" ? "conan-episodes" : "conan-manga";
+    const floor = type === "episodes" ? 1225 : 1000;
+    const parent = await env.DB.prepare(
+      "SELECT id FROM catalog_items WHERE slug = ? AND content_type = ? LIMIT 1"
+    ).bind(slug, parentType).first();
+    if (!parent) return reply(request, env, { error: "numbered_parent_not_found" }, 404);
+    const requested = body.number;
+    if (requested != null && (!Number.isSafeInteger(requested) || requested < 1 || requested > 999999999)) {
+      return reply(request, env, { error: "invalid_number" }, 400);
+    }
+    const existing = requested == null ? null : await env.DB.prepare(
+      "SELECT id, entry_number, title, status FROM catalog_entries WHERE catalog_item_id = ? AND entry_type = ? AND entry_number = ? LIMIT 1"
+    ).bind(parent.id, entryType, requested).first();
+    if (existing) return reply(request, env, { entry: existing, existing: true });
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    // Titles are generated from the selected number, including the automatic case.
+    const prefix = type === "episodes" ? "الحلقة " : "الفصل ";
+    try {
+      const result = await env.DB.prepare(
+        "INSERT INTO catalog_entries (id, catalog_item_id, entry_type, season_number, entry_number, title, sort_order, status, created_at, updated_at) " +
+        "SELECT ?, ?, ?, ?, n, ? || n, n, 'draft', ?, ? FROM " +
+        "(SELECT COALESCE(?, MAX(?, COALESCE(MAX(entry_number), 0)) + 1) AS n FROM catalog_entries WHERE catalog_item_id = ? AND entry_type = ?)"
+      ).bind(id, parent.id, entryType, type === "episodes" ? 1 : null, prefix, now, now, requested ?? null, floor, parent.id, entryType).run();
+      if (!result.success) return reply(request, env, { error: "slot_allocation_conflict" }, 409);
+    } catch {
+      return reply(request, env, { error: "slot_allocation_conflict" }, 409);
+    }
+    const entry = await env.DB.prepare(
+      "SELECT id, entry_number, title, status FROM catalog_entries WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    await audit(env, user.id, "catalog.slot.created", "catalog_entry", id, { type, number: entry?.entry_number });
+    return reply(request, env, { entry, existing: false }, 201);
+  }
+
   if (method === "GET" && path === "/v1/admin/catalog/items") {
     return adminCatalogList(request, env, user, new URL(request.url));
   }
