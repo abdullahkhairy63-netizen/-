@@ -368,3 +368,29 @@ test("viewers cannot bootstrap legacy Conan episode slots", async () => {
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: "forbidden" });
 });
+
+
+test("public Conan episode pagination uses ascending numeric episode order", async () => {
+  const cursor = btoa("1122~episode-1122").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  let sql = "";
+  let values = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        sql = statement;
+        return { bind: (...args) => {
+          values = args;
+          return { all: async () => ({ results: [] }) };
+        } };
+      }
+    }
+  };
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/catalog/episodes?limit=100&cursor=" + cursor),
+    env
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(values.slice(0, 4), [1122, 1122, 1122, "episode-1122"]);
+  assert.equal(values[4], 101);
+  assert.match(sql, /ORDER BY e\.entry_number ASC, e\.id ASC/);
+});
