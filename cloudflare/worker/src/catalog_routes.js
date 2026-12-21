@@ -317,7 +317,7 @@ function validLegacyBotLink(value) {
 
 async function adminCatalog(request, env, user, path, method) {
   // Seed editable placeholders without changing playback routing or existing content.
-  const seedMatch = path.match(/^\\/v1\\/admin\\/catalog\\/items\\/([a-f0-9-]{36})\\/seed-slots$/i);
+  const seedMatch = path.match(/^\/v1\/admin\/catalog\/items\/([a-f0-9-]{36})\/seed-slots$/i);
   if (method === "POST" && seedMatch) {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
     const parent = await env.DB.prepare(
