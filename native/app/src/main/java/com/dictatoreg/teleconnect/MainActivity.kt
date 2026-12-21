@@ -755,8 +755,15 @@ private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Uni
         TextButton(onClick = {
             settingsContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://t.me/Detective1196?direct")))
         }, modifier = Modifier.fillMaxWidth()) { Text("الدعم الفني") }
-        Spacer(Modifier.weight(1f))
-        Text("المتحري الصغير  •  Detective Conan", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Surface(Modifier.fillMaxWidth(), color = Panel, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("المتحري الصغير  •  Detective Conan", color = Muted, fontSize = 11.sp)
+                Text("تطوير", color = Muted, fontSize = 11.sp)
+                TextButton(onClick = {
+                    settingsContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/Dictator_EG")))
+                }) { Text("Dictator_EG", color = Color(0xFF8BB4FF), fontWeight = FontWeight.Bold) }
+            }
+        }
     }
 }
 
