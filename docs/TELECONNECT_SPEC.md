@@ -102,10 +102,12 @@ Supported content includes episodes/qualities, movies, specials, manga volumes/c
 - Show rating average and count. Authorized staff can reply, hide/remove abusive comments and review reports; moderation actions are audited.
 - Viewers control notification preferences. Notify opted-in viewers after new content is actually published, not when a staff upload request is merely created. Notify the manager when a staff access request arrives.
 
-## 11. Empty catalog and administrative numbering — approved 2026-12-20
+## 11. Catalog placeholders and numbering — updated 2026-12-21
 
-- The viewer-facing catalog starts completely empty. Do not bundle demo episodes, chapters, media links, redirects or legacy routing rules.
-- Administrative numbering slots are not catalog content and must never appear to viewers: episodes 1–1225 and manga chapters 1–1000 are selectable starting slots for authorized staff.
-- After the current highest number, the next add action allocates the next number automatically (episode 1226+, chapter 1001+). Allocation must be atomic and prevent duplicates under concurrent staff actions.
-- Staff choose the content type and press Add; the app/bot generates the numbered title and creates the tracked request. Staff should not have to type a generated label such as "الحلقة الأولى".
-- A catalog item becomes visible only after its exact media request is approved, the media is verified and the item is explicitly published/ready.
+- The viewer's Episodes button opens numbered slots 1–1225; Manga opens chapters 1–1000. Preserve existing content and include any numbers beyond these ranges.
+- Empty slots are visible to viewers as numbers only. Opening one shows "لا يوجد شيء هنا حتى الآن". Never expose draft media, upload requests, or unapproved references to viewers.
+- Authorized staff can select a slot to add, edit or replace content. Existing content remains available until a replacement is approved, verified and published.
+- Movies are added manually; no preallocated movie slots.
+- The next add action allocates the next number after the highest existing or reserved number (episode 1226+, chapter 1001+). Allocation must be atomic and prevent duplicates under concurrent staff actions.
+- Staff choose a content type and slot; the app/bot generates the numbered title and tracked request. Staff should not have to type the generated label.
+- Approval, verification and publication remain distinct. Only approved, verified and explicitly published media is playable or readable. Use pagination for numbered lists and keep the viewer API free of draft media.
