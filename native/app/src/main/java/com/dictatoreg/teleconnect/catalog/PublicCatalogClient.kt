@@ -72,7 +72,7 @@ class PublicCatalogClient {
                 connection.disconnect()
             }
             pageCount++
-            check(pageCount <= 40 || cursor == null) { "Catalog pagination exceeded the safe page limit" }
+            check(pageCount <= 200 || cursor == null) { "Catalog pagination exceeded the safe page limit" }
         } while (cursor != null)
         return collected
     }
