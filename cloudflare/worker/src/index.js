@@ -261,9 +261,15 @@ async function handle(request, env) {
     } catch {
       return response(request, env, { error: "owner_already_initialized_or_username_unavailable" }, 409);
     }
-    await writeAudit(env, id, "staff.owner.initialized", "staff", id, {
-      telegram_user_id: String(body.telegram_user_id), storage_chat_id: String(body.storage_chat_id)
-    });
+    // Audit logging is secondary to owner bootstrap. Never report a failed
+    // registration after the owner rows have already been committed.
+    try {
+      await writeAudit(env, id, "staff.owner.initialized", "staff", id, {
+        telegram_user_id: String(body.telegram_user_id), storage_chat_id: String(body.storage_chat_id)
+      });
+    } catch (error) {
+      console.error("Owner created but audit logging failed", error instanceof Error ? error.message : "unknown");
+    }
 
     // Return immediately after the owner record is committed. The app activates
     // the webhook after the owner signs in; Telegram availability never delays setup.
