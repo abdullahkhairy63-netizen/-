@@ -337,9 +337,12 @@ private fun FirstLaunchErrorScreen(message: String, onRetry: () -> Unit) {
 private fun FirstOwnerWelcomeScreen(onStartSetup: () -> Unit, onRetry: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101D32), Ink))).padding(22.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(26.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(Blue.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
-                Text("م", color = Blue, fontSize = 30.sp, fontWeight = FontWeight.Black)
-            }
+            Image(
+                painter = painterResource(id = R.drawable.app_icon),
+                contentDescription = "أيقونة المتحري الصغير",
+                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)),
+                contentScale = ContentScale.Crop
+            )
             Text("أهلًا بك في المتحري الصغير", color = InkText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             Text("دي أول مرة يتم فيها تشغيل المنصة. هنبدأ بتأسيس حساب المالك وربط قناة التخزين الخاصة والبوت، وبعدها تفتح تجربة المشاهدة.", color = Muted, fontSize = 13.sp, lineHeight = 22.sp)
             Button(onClick = onStartSetup, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(15.dp)) { Text("ابدأ تأسيس المنصة", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
@@ -353,10 +356,10 @@ private fun EntryChoiceScreen(onViewer: () -> Unit, onStaff: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101D32), Ink))).padding(22.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(26.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
             Text("أهلاً بعودتك", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text("تدخل منين النهارده؟", color = InkText, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-            Text("اختار وضع الاستخدام المناسب ليك.", color = Muted, fontSize = 13.sp)
-            Button(onClick = onViewer, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(16.dp)) { Text("ابدأ المشاهدة", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-            OutlinedButton(onClick = onStaff, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftText)) { Text("دخول الإدارة", fontWeight = FontWeight.Bold) }
+            Text("اختار نوع الدخول", color = InkText, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+            Text("المشاهدة متاحة للجميع. تسجيل Telegram مطلوب عند تشغيل الحلقات من قناة التخزين الخاصة.", color = Muted, fontSize = 13.sp, lineHeight = 21.sp)
+            Button(onClick = onViewer, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(16.dp)) { Text("تسجيل كمستخدم", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            OutlinedButton(onClick = onStaff, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftText)) { Text("تسجيل كمشرف / دخول الإدارة", fontWeight = FontWeight.Bold) }
         }
     }
 }
