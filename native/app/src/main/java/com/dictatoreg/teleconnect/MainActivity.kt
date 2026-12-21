@@ -195,7 +195,7 @@ private fun ConanApp(resumeCounter: Int) {
         val item = selected
         selectedQualities = emptyList()
         qualityMessage = null
-        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video")) {
+        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video") && item.playbackRoute != "legacy_bot") {
             val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
             if (baseUrl.isBlank()) {
                 qualityMessage = "فهرس المكتبة المركزية غير مربوط في إعدادات نسخة التطوير."
