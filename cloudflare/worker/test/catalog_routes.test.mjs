@@ -245,10 +245,9 @@ test("catalog managers can assign an external HTTPS playback source after the le
       prepare(statement) {
         statements.push(statement);
         return {
+          first: async () => ({ legacy_cutoff: 1122 }),
           bind: (...values) => ({
-            first: async () => statement.includes("SELECT id, entry_type, entry_number")
-              ? { id: values[0], entry_type: "episode", entry_number: 1123 }
-              : { legacy_cutoff: 1122 },
+            first: async () => ({ id: values[0], entry_type: "episode", entry_number: 1123 }),
             run: async () => ({ meta: { changes: 1 } })
           })
         };
@@ -276,10 +275,9 @@ test("external playback URLs cannot override episodes still routed to the legacy
     DB: {
       prepare(statement) {
         return {
+          first: async () => ({ legacy_cutoff: 1122 }),
           bind: (...values) => ({
-            first: async () => statement.includes("SELECT id, entry_type, entry_number")
-              ? { id: values[0], entry_type: "episode", entry_number: 1122 }
-              : { legacy_cutoff: 1122 },
+            first: async () => ({ id: values[0], entry_type: "episode", entry_number: 1122 }),
             run: async () => ({ meta: { changes: 1 } })
           })
         };
