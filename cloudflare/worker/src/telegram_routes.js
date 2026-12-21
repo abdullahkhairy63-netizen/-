@@ -80,7 +80,7 @@ function extractMedia(message) {
 }
 
 function qualityFrom(text) {
-  const value = String(text || "").toLowerCase();
+  const value = String(text || "").toLowerCase().replace(/\b(2160|1440|1080|720|480|360)\b(?!p)/g, "$1p");
   if (/\b(2160p|4k|uhd)\b/.test(value)) return "2160p";
   if (/\b(1440p|2k)\b/.test(value)) return "1440p";
   if (/\b(1080p|fhd|full[ ._-]?hd)\b/.test(value)) return "1080p";
@@ -315,7 +315,7 @@ export async function sendUploadRequestToTelegram(env, requestId) {
 
   const expected = JSON.parse(row.expected_qualities_json || "[]");
   const lines = [
-    "📥 TeleConnect | طلب رفع محتوى",
+    "📥 المتحري الصغير | طلب إضافة محتوى",
     `العنوان: ${row.item_title}`,
     `النوع: ${row.content_type}`,
     row.entry_title ? `العنصر: ${row.entry_title}` : null,
@@ -324,7 +324,7 @@ export async function sendUploadRequestToTelegram(env, requestId) {
     `الجودات المطلوبة: ${expected.length ? expected.join("، ") : "أي جودة متاحة"}`,
     row.notes ? `ملاحظات: ${row.notes}` : null,
     `Request ID: ${row.id}`,
-    "ارفع الملف كردّ مباشر على هذه الرسالة. اكتب الجودة في التعليق أو اسم الملف."
+    "ردّ على هذه الرسالة بالملف المطلوب فقط. اكتب الجودة في التعليق أو اسم الملف، ثم اضغط تم بعد إرسال كل الجودات. الرسائل الأخرى لا تُنشر تلقائيًا."
   ].filter(Boolean);
 
   try {
