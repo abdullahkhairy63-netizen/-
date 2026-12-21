@@ -338,7 +338,7 @@ async function handle(request, env) {
     }, 201);
   }
 
-  const staffChallengeMatch = path.match(/^\\/v1\\/staff-requests\\/telegram-challenge\\/([A-Za-z0-9_-]{20,32})$/);
+  const staffChallengeMatch = path.match(/^\/v1\/staff-requests\/telegram-challenge\/([A-Za-z0-9_-]{20,32})$/);
   if (method === "GET" && staffChallengeMatch) {
     const tokenHash = b64url(await sha256(staffChallengeMatch[1]));
     const challenge = await env.DB.prepare(
