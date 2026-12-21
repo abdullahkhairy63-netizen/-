@@ -283,7 +283,7 @@ test("private /start command replies with the bot welcome and upload instruction
   };
   const inserted = [];
   const env = {
-    TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_WEBHOOK_SECRET: "correct-secret", TELEGRAM_STORAGE_CHAT_ID: "-100123",
+    TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_WEBHOOK_SECRET: "correct-secret",
     DB: { prepare(sql) { return { first: async () => null, bind(...args) { return {
       first: async () => null,
       run: async () => { if (sql.startsWith("INSERT OR IGNORE INTO telegram_updates")) inserted.push(args); return { meta: { changes: 1 } }; }

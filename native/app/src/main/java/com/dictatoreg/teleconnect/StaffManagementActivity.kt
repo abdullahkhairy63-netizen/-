@@ -34,7 +34,7 @@ private data class StaffMemberRow(val id: String, val username: String, val role
 private data class ConanAdminItem(val id: String, val slug: String, val title: String, val status: String)
 private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String, val legacyBotLink: String? = null, val externalPlaybackUrl: String? = null)
 private data class UploadRequestRow(val id: String, val entryId: String, val title: String, val status: String, val telegramApproved: Boolean, val receivedCount: Int)
-private data class UploadRequestDetail(val id: String, val entryId: String, val title: String, val status: String, val expectedQualities: List<String>, val receivedQualities: List<String>, val importedQualities: List<String>, val telegramApproved: Boolean)
+private data class UploadRequestDetail(val id: String, val entryId: String, val title: String, val status: String, val expectedQualities: List<String>, val receivedQualities: List<String>, val telegramApproved: Boolean)
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -496,11 +496,6 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                 val expected = (0 until expectedJson.length()).mapNotNull { expectedJson.optString(it).takeIf(String::isNotBlank) }
                 val media = result.optJSONArray("media") ?: JSONArray()
                 val received = (0 until media.length()).mapNotNull { media.optJSONObject(it)?.optString("quality_label")?.takeIf(String::isNotBlank) }
-                val imported = (0 until media.length()).mapNotNull { index ->
-                    media.optJSONObject(index)?.takeIf {
-                        it.optString("status") == "ready" && it.optString("ingestion_status") == "imported"
-                    }?.optString("quality_label")?.takeIf(String::isNotBlank)
-                }
                 selectedUploadRequest = UploadRequestDetail(
                     request.optString("id", row.id),
                     request.optString("catalog_entry_id", row.entryId),
@@ -508,7 +503,6 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     request.optString("status", row.status),
                     expected,
                     received,
-                    imported,
                     request.optInt("telegram_approved") == 1 || request.optBoolean("telegram_approved", row.telegramApproved)
                 )
                 uploadQueueMessage = "تم تحديث تفاصيل طلب الرفع."
@@ -521,9 +515,9 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     fun publishEpisodeFromRequest(current: StaffSession) {
         val detail = selectedUploadRequest ?: return
         val complete = detail.expectedQualities.isNotEmpty() &&
-            detail.expectedQualities.all { it in detail.importedQualities }
+            detail.expectedQualities.all { it in detail.receivedQualities }
         if (!detail.telegramApproved || !complete || detail.entryId.isBlank()) {
-            uploadQueueMessage = "لا يمكن النشر قبل اعتماد البوت واكتمال استيراد وفهرسة كل الجودات المطلوبة."
+            uploadQueueMessage = "لا يمكن النشر قبل اعتماد البوت واستلام كل الجودات المطلوبة."
             return
         }
         scope.launch {
@@ -928,23 +922,12 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                     Text("تفاصيل: ${detail.title}", style = MaterialTheme.typography.titleMedium)
                                     Text("الجودات المطلوبة: ${detail.expectedQualities.joinToString("، ")}")
                                     Text("الجودات المستلمة: ${detail.receivedQualities.joinToString("، ")}")
-                                    Text("الجودات المستوردة والمفهرسة: ${detail.importedQualities.joinToString("، ").ifBlank { "لم تكتمل بعد" }}")
                                     Text(if (detail.telegramApproved) "البوت اعتمد الطلب" else "لم يعتمد البوت الطلب بعد")
                                     val readyToPublish = detail.telegramApproved && detail.expectedQualities.isNotEmpty() &&
-                                        detail.expectedQualities.all { it in detail.importedQualities } && detail.entryId.isNotBlank()
+                                        detail.expectedQualities.all { it in detail.receivedQualities } && detail.entryId.isNotBlank()
                                     Button(onClick = { publishEpisodeFromRequest(current) }, enabled = readyToPublish && !uploadQueueBusy, modifier = Modifier.fillMaxWidth()) {
                                         Text("نشر الحلقة للمشاهدين")
                                     }
-                                    OutlinedButton(
-                                        onClick = {
-                                            loadUploadRequestDetail(
-                                                current,
-                                                UploadRequestRow(detail.id, detail.entryId, detail.title, detail.status, detail.telegramApproved, detail.receivedQualities.size)
-                                            )
-                                        },
-                                        enabled = !uploadQueueBusy,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("تحديث حالة الاستيراد والفهرسة") }
                                     TextButton(onClick = { selectedUploadRequest = null }) { Text("إغلاق التفاصيل") }
                                 }
                             }

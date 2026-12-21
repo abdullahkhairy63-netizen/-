@@ -259,7 +259,7 @@ async function processPrivateCommand(update, env) {
 
 async function webhook(request, env) {
   const storageId = await getStorageChatId(env);
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET || !storageId) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
     return json({ error: "telegram_not_configured" }, 503);
   }
   const supplied = request.headers.get("x-telegram-bot-api-secret-token") || "";
@@ -294,7 +294,7 @@ async function webhook(request, env) {
     if (update.callback_query) return await processApprovalCallback(update, env);
     if (update.message && await processPrivateCommand(update, env)) return json({ ok: true, command_handled: true });
     const message = update.channel_post || update.edited_channel_post;
-    if (!message || String(message.chat?.id) !== storageId) {
+    if (!message || !storageId || String(message.chat?.id) !== storageId) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
         .bind(new Date().toISOString(), update.update_id).run();
       return json({ ok: true, ignored: true });
