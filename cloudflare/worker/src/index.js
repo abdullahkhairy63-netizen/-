@@ -442,8 +442,8 @@ async function handle(request, env) {
     if (!requestRow || requestRow.status !== "pending") return response(request, env, { error: "request_not_pending" }, 404);
     if (approve) {
       const batch = env.DB.batch([
-        env.DB.prepare("INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, approved_by, created_at, shared_password) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, 0)")
-          .bind(crypto.randomUUID(), requestRow.username, requestRow.username_lower, requestRow.password_hash, requestRow.password_salt, role, user.id, new Date().toISOString()),
+        env.DB.prepare("INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, approved_by, created_at, shared_password, telegram_user_id, telegram_username) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, 0, ?, ?)")
+          .bind(crypto.randomUUID(), requestRow.username, requestRow.username_lower, requestRow.password_hash, requestRow.password_salt, role, user.id, new Date().toISOString(), requestRow.telegram_user_id, requestRow.telegram_username),
         env.DB.prepare("UPDATE staff_requests SET status = 'approved', decided_by = ?, decided_at = ?, password_hash = NULL, password_salt = NULL WHERE id = ? AND status = 'pending'")
           .bind(user.id, new Date().toISOString(), id)
       ]);
