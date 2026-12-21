@@ -308,6 +308,9 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                         }
                     }
                 }
+                if (current.role in listOf("owner", "administrator", "editor")) {
+                    item { StaffNumberedSlots(api, current.token) }
+                }
                 item { Text("طلبات الانضمام", style = MaterialTheme.typography.titleMedium) }
                 if (requests.isEmpty()) item { Text("لا توجد طلبات معلّقة.") }
                 items(requests, key = { it.id }) { row ->
@@ -353,5 +356,67 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
         }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+
+// Number slots are administrative drafts, not published viewer entries.
+@Composable
+private fun StaffNumberedSlots(api: StaffApi, token: String) {
+    val scope = rememberCoroutineScope()
+    var type by remember { mutableStateOf("episodes") }
+    var start by remember { mutableIntStateOf(1) }
+    var selected by remember { mutableStateOf<Int?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf("") }
+    val limit = if (type == "episodes") 1225 else 1000
+    fun allocate(number: Int?) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val body = JSONObject().put("type", type)
+                if (number != null) body.put("number", number)
+                val response = api.call("/v1/admin/catalog/slots", "POST", token, body)
+                val entry = response.getJSONObject("entry")
+                result = "${entry.optString("title")} — مسودة. معرّف: ${entry.optString("id")}"
+                selected = null
+            } catch (e: Exception) {
+                result = e.message ?: "تعذر فتح الخانة."
+            } finally { busy = false }
+        }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("خانات الحلقات والفصول", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { type = "episodes"; start = 1 }, enabled = !busy) { Text("الحلقات") }
+                OutlinedButton(onClick = { type = "manga"; start = 1 }, enabled = !busy) { Text("المانجا") }
+            }
+            Text("الخانات $start – ${minOf(start + 19, limit)}")
+            for (row in 0 until 4) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (col in 0 until 5) {
+                        val n = start + row * 5 + col
+                        if (n <= limit) {
+                            OutlinedButton(onClick = { selected = n }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("$n", maxLines = 1) }
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { start = maxOf(1, start - 20) }, enabled = start > 1 && !busy) { Text("السابق") }
+                TextButton(onClick = { start += 20 }, enabled = start + 20 <= limit && !busy) { Text("التالي") }
+            }
+            Button(onClick = { allocate(null) }, enabled = !busy) { Text("إضافة الرقم التالي") }
+            if (result.isNotBlank()) Text(result)
+        }
+    }
+    selected?.let { n ->
+        AlertDialog(onDismissRequest = { if (!busy) selected = null },
+            title = { Text(if (type == "episodes") "الحلقة $n" else "الفصل $n") },
+            text = { Text("فتح أو إنشاء مسودة لهذه الخانة؟") },
+            confirmButton = { TextButton(onClick = { allocate(n) }, enabled = !busy) { Text("فتح المسودة") } },
+            dismissButton = { TextButton(onClick = { selected = null }, enabled = !busy) { Text("إلغاء") } })
     }
 }
