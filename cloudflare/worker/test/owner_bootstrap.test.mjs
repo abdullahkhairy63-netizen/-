@@ -154,7 +154,7 @@ test("owner setup can be retried on the same saved channel after the bot becomes
     botIsAdmin = true;
     const second = await worker.fetch(ownerRequest(), env);
     assert.equal(second.status, 201);
-    assert.deepEqual(await second.json(), { ok: true, message: "owner_initialized", bot_activation: "active" });
+    assert.deepEqual(await second.json(), { ok: true, message: "owner_initialized", bot_activation: "pending" });
     assert.equal(env.batchCalls, 1);
   } finally {
     globalThis.fetch = originalFetch;
@@ -162,7 +162,7 @@ test("owner setup can be retried on the same saved channel after the bot becomes
 });
 
 
-test("owner registration succeeds even when Telegram webhook activation fails", async () => {
+test("owner registration returns immediately without waiting for webhook activation", async () => {
   const env = makeEnv();
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
