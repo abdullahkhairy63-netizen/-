@@ -361,3 +361,8 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - Updated spec: show empty numbered slots to viewers, with an empty-state message on opening; movies remain manually added.
 - Added paginated Worker endpoint /v1/catalog/slots?type=episodes|manga&start=1 with virtual slots, initial ranges 1–1225 and 1–1000, and published entry metadata only. Added unit test source; tests have not been verified in CI.
 - Remaining: connect Android viewer and staff screens, confirm parent slug mapping and publication semantics, implement atomic staff slot selection/next allocation and editing, test integration and build. No deployment, remote migration or release performed.
+
+## Numbered viewer UI — 2026-12-21
+- Added paginated Android viewer screens for episode and manga slots, connected to the public slot endpoint. Empty slots show an empty-state dialog; published slots open the existing detail flow. Manga page assets and reader are still pending.
+- Android CI run 50773628694 was in progress for the new screen commit a1a5fc4; the later integration commit 291c6a5 needs its own build verification.
+- Worker CI run 50772947997 passed for commit 0150205. Staff slot selection, atomic allocation, edit/upload flow, parent slug verification and end-to-end tests remain pending. No production deployment or release.
