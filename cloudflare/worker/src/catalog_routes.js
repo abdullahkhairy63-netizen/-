@@ -416,6 +416,20 @@ async function adminCatalog(request, env, user, path, method) {
   }
 
   const entryMatch = path.match(/^\/v1\/admin\/catalog\/items\/([a-f0-9-]{36})\/entries$/i);
+  if (method === "GET" && entryMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    const parentId = entryMatch[1];
+    const parent = await env.DB.prepare(
+      "SELECT id FROM catalog_items WHERE id = ? LIMIT 1"
+    ).bind(parentId).first();
+    if (!parent) return reply(request, env, { error: "catalog_item_not_found" }, 404);
+    const result = await env.DB.prepare(
+      "SELECT id, entry_type, season_number, entry_number, title, synopsis, status, sort_order, created_at " +
+      "FROM catalog_entries WHERE catalog_item_id = ? " +
+      "ORDER BY COALESCE(season_number, 0) ASC, COALESCE(entry_number, 0) ASC, sort_order ASC, id ASC LIMIT 100"
+    ).bind(parentId).all();
+    return reply(request, env, { items: result.results || [], page_size: 100 });
+  }
   if (method === "POST" && entryMatch) {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
     let body;
