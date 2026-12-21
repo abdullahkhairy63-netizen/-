@@ -119,7 +119,7 @@ private fun OwnerSetupScreen(
                 val created = currentChannel ?: withContext(Dispatchers.IO) {
                     session.createPrivateStorageChannel("كونان المتحري الصغير | التخزين", botUsername)
                 }.also { channel = it }
-                val setupResult = api.call(
+                api.call(
                     "/v1/setup/owner",
                     "POST",
                     JSONObject()
