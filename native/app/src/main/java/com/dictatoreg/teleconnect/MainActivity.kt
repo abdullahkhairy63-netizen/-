@@ -600,8 +600,24 @@ private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Uni
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
-        Text("المتحري الصغير  •  إصدار تجريبي", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Panel,
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(15.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("حول التطبيق", color = InkText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("المتحري الصغير • تجربة كونان داخل تطبيق واحد", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                Text("تطوير: Dictator_EG", color = SoftText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("@Dictator_EG", color = Color(0xFF8BB4FF), fontSize = 11.sp)
+                Text("الإصدار ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 10.sp)
+            }
+        }
     }
 }
 
