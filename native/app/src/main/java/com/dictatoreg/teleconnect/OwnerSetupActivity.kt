@@ -54,7 +54,7 @@ private class OwnerSetupApi {
                 if (!response.isSuccessful) {
                     val reason = when (data.optString("error")) {
                         "owner_already_initialized" -> "تم تأسيس المنصة بالفعل. لا يمكن إنشاء مالك آخر."
-                        "bootstrap_disabled" -> "إعدادات Cloudflare ناقصة: تأكد من BOOTSTRAP_TOKEN وTELEGRAM_BOT_TOKEN وTELEGRAM_WEBHOOK_URL وTELEGRAM_WEBHOOK_SECRET."
+                        "bootstrap_disabled" -> "إعدادات التأسيس ناقصة: تأكد من BOOTSTRAP_TOKEN وTELEGRAM_BOT_TOKEN في Cloudflare. تفعيل Webhook يأتي بعد إنشاء المالك."
                         "unauthorized" -> "رمز التأسيس غير صحيح."
                         "telegram_channel_verification_failed" -> "تعذر الوصول إلى بيانات القناة من تيليجرام. تأكد أن القناة موجودة وأن البوت مضاف، ثم أعد التحقق."
                         "owner_already_initialized_or_username_unavailable" -> "تم تسجيل المالك بالفعل أو اسم المستخدم مستخدم. حدّث حالة التأسيس قبل إعادة المحاولة."
@@ -119,7 +119,7 @@ private fun OwnerSetupScreen(
                 val created = currentChannel ?: withContext(Dispatchers.IO) {
                     session.createPrivateStorageChannel("كونان المتحري الصغير | التخزين", botUsername)
                 }.also { channel = it }
-                api.call(
+                val setupResult = api.call(
                     "/v1/setup/owner",
                     "POST",
                     JSONObject()
@@ -135,7 +135,7 @@ private fun OwnerSetupScreen(
                 session.clearPendingStorageChannel()
                 channel = null
                 ownerSetupAvailable = false
-                message = "تم تأسيس المالك والقناة الخاصة بنجاح. سجّل الدخول من شاشة الإدارة."
+                message = if (setupResult.optString("bot_activation") == "active")\n                    "تم إنشاء حساب المالك والقناة وتفعيل البوت. سجّل الدخول من شاشة الإدارة."\n                else\n                    "تم إنشاء حساب المالك والقناة بنجاح. تسجيل الدخول متاح الآن؛ البوت لم يتصل بعد ويمكن إعادة تفعيله من لوحة الإدارة."
             } catch (e: Exception) {
                 message = e.message ?: "تعذر تأسيس المنصة."
             } finally { busy = false }
