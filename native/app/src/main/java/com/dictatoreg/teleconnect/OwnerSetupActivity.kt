@@ -59,12 +59,12 @@ private class OwnerSetupApi {
                 if (!response.isSuccessful) {
                     val reason = when (data.optString("error")) {
                         "owner_already_initialized" -> "تم تأسيس المنصة بالفعل. لا يمكن إنشاء مالك آخر."
-                        "bootstrap_disabled" -> "إعدادات التأسيس ناقصة: تأكد من BOOTSTRAP_TOKEN وTELEGRAM_BOT_TOKEN في Cloudflare. تفعيل Webhook يأتي بعد إنشاء المالك."
+                        "bootstrap_disabled" -> "إعدادات التأسيس ناقصة: تأكد من BOOTSTRAP_TOKEN في Cloudflare."
                         "unauthorized" -> "رمز التأسيس غير صحيح."
-                        "telegram_channel_verification_failed" -> "تعذر الوصول إلى بيانات القناة من تيليجرام. تأكد أن القناة موجودة وأن البوت مضاف، ثم أعد التحقق."
+                        "telegram_channel_verification_failed" -> "تعذر حفظ بيانات القناة. تأكد من اتصال تيليجرام ثم أعد المحاولة."
                         "owner_already_initialized_or_username_unavailable" -> "تم تسجيل المالك بالفعل أو اسم المستخدم مستخدم. حدّث حالة التأسيس قبل إعادة المحاولة."
                         "telegram_webhook_registration_failed" -> "القناة اتجهزت لكن تسجيل Webhook البوت فشل. راجع TELEGRAM_WEBHOOK_URL وTELEGRAM_WEBHOOK_SECRET في Cloudflare ثم أعد المحاولة."
-                        "telegram_channel_ownership_not_verified" -> "الحساب ليس مالك القناة أو البوت ليس مشرفًا فيها."
+                        "telegram_channel_ownership_not_verified" -> "تعذر تأكيد بيانات القناة والحساب."
                         "owner_setup_fields_invalid" -> "راجع اسم المستخدم وكلمة المرور وبيانات القناة."
                         "too_many_attempts" -> "محاولات كثيرة. انتظر قليلًا."
                         else -> "تعذر إكمال التأسيس (" + data.optString("error") + ")."
@@ -88,7 +88,7 @@ private fun OwnerSetupScreen(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var bootstrapToken by remember { mutableStateOf("") }
-    var botUsername by remember { mutableStateOf("") }
+    
     var status by remember { mutableStateOf(session.status) }
     var ownerSetupAvailable by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -106,7 +106,7 @@ private fun OwnerSetupScreen(
         runCatching {
             val state = api.call("/v1/setup/status")
             ownerSetupAvailable = state.optBoolean("owner_setup_available", false)
-            botUsername = state.optString("telegram_bot_username").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+            
         }.onFailure { message = it.message ?: "تعذر الاتصال بالخادم." }
     }
 
@@ -114,7 +114,7 @@ private fun OwnerSetupScreen(
         if (busy) return
         val currentChannel = channel
         if (username.trim().length !in 3..24 || password.length !in 12..128 ||
-            bootstrapToken.isBlank() || botUsername.isBlank()) {
+            bootstrapToken.isBlank()) {
             message = "أكمل البيانات، وكلمة المرور لازم تكون 12 حرفًا على الأقل."
             return
         }
@@ -123,7 +123,7 @@ private fun OwnerSetupScreen(
             message = ""
             try {
                 val created = currentChannel ?: withContext(Dispatchers.IO) {
-                    session.createPrivateStorageChannel("كونان المتحري الصغير | التخزين", botUsername)
+                    session.createPrivateStorageChannel("كونان المتحري الصغير | التخزين")
                 }.also { channel = it }
                 api.call(
                     "/v1/setup/owner",
@@ -185,7 +185,7 @@ private fun OwnerSetupScreen(
 
                 OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("اسم دخول المالك") }, singleLine = true)
                 OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة مرور الإدارة — 12 حرفًا على الأقل") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                Text("البوت المكتشف تلقائيًا: @$botUsername", style = MaterialTheme.typography.bodyMedium)
+                Text("بعد إنشاء القناة، أضف البوت مشرفًا فيها بنفسك. تسجيل المالك لا يعتمد على وجود البوت.", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(bootstrapToken, { bootstrapToken = it }, Modifier.fillMaxWidth(), label = { Text("رمز التأسيس من Cloudflare") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
 
                 Button(
