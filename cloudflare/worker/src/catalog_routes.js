@@ -461,7 +461,7 @@ async function adminCatalog(request, env, user, path, method) {
     return reply(request, env, { id, updated: true });
   }
 
-  const legacyLinkMatch = path.match(/^\\/v1\\/admin\\/catalog\\/entries\\/([a-f0-9-]{36})\\/legacy-link$/i);
+  const legacyLinkMatch = new RegExp("^/v1/admin/catalog/entries/([a-f0-9-]{36})/legacy-link$", "i").exec(path);
   if (method === "PATCH" && legacyLinkMatch) {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
     let body;
