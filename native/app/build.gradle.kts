@@ -95,4 +95,24 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
+
+val appIconBase64 = layout.projectDirectory.file("icon/app_icon.png.b64").asFile
+val generatedAppIcon = layout.projectDirectory.file("src/main/res/drawable-nodpi/app_icon.png").asFile
+
+tasks.register("generateAppIcon") {
+    inputs.file(appIconBase64)
+    outputs.file(generatedAppIcon)
+    doLast {
+        require(appIconBase64.isFile) { "The Little Detective app icon source is missing." }
+        generatedAppIcon.parentFile.mkdirs()
+        generatedAppIcon.writeBytes(
+            java.util.Base64.getDecoder().decode(appIconBase64.readText().trim())
+        )
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn("generateAppIcon")
+}
+
 // Release APK signing is configured by the feature-branch CI workflow.
