@@ -95,14 +95,16 @@ async function publicApprovedEpisodes(request, env, url) {
   if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
   const entries = await env.DB.prepare(
     "SELECT e.id, e.catalog_item_id, e.entry_number, e.season_number, e.title, e.synopsis, e.created_at, " +
+    "CASE WHEN e.entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN 'legacy_bot' ELSE 'in_app' END AS playback_route, " +
+    "CASE WHEN e.entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN e.legacy_bot_link ELSE NULL END AS legacy_bot_link, " +
     "i.slug AS parent_slug, i.title AS parent_title " +
     "FROM catalog_entries e JOIN catalog_items i ON i.id = e.catalog_item_id " +
     "WHERE i.status = 'published' AND i.content_type = 'series' AND e.status = 'published' " +
     "AND e.entry_type = 'episode' " +
-    "AND EXISTS (SELECT 1 FROM media_assets m WHERE m.catalog_entry_id = e.id " +
+    "AND (EXISTS (SELECT 1 FROM media_assets m WHERE m.catalog_entry_id = e.id " +
     "AND m.status IN ('pending', 'ready') AND ((m.status = 'ready' AND m.ingestion_status = 'imported') OR EXISTS (" +
     "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
-    "WHERE ur.id = m.upload_request_id))) " +
+    "WHERE ur.id = m.upload_request_id))) OR e.entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122)) " +
     "AND (? IS NULL OR e.created_at < ? OR (e.created_at = ? AND e.id < ?)) " +
     "ORDER BY e.created_at DESC, e.id DESC LIMIT ?"
   ).bind(
@@ -196,7 +198,9 @@ async function publicCatalog(request, env, path, url) {
 
   const [entriesResult, mediaResult] = await Promise.all([
     env.DB.prepare(
-      "SELECT id, entry_type, season_number, entry_number, title, synopsis, sort_order, published_at " +
+      "SELECT id, entry_type, season_number, entry_number, title, synopsis, sort_order, published_at, " +
+      "CASE WHEN entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN 'legacy_bot' ELSE 'in_app' END AS playback_route, " +
+      "CASE WHEN entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN legacy_bot_link ELSE NULL END AS legacy_bot_link " +
       "FROM catalog_entries WHERE catalog_item_id = ? AND status = 'published' " +
       "ORDER BY sort_order ASC, season_number ASC, entry_number ASC LIMIT 500"
     ).bind(item.id).all(),
@@ -267,7 +271,49 @@ function validHttpsUrl(value) {
   }
 }
 
+function validLegacyBotLink(value) {
+  if (value == null || value === "") return true;
+  if (typeof value !== "string" || value.length > 2048) return false;
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    const botName = parsed.pathname.split("/").filter(Boolean)[0] || "";
+    return parsed.protocol === "https:" &&
+      (host === "t.me" || host === "telegram.me") &&
+      /^[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(botName) &&
+      (parsed.searchParams.has("start") || parsed.searchParams.has("startapp"));
+  } catch {
+    return false;
+  }
+}
+
 async function adminCatalog(request, env, user, path, method) {
+  if (method === "GET" && path === "/v1/admin/catalog/routing") {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    const settings = await env.DB.prepare(
+      "SELECT legacy_cutoff, updated_at FROM catalog_routing_settings WHERE singleton = 1 LIMIT 1"
+    ).first();
+    return reply(request, env, { legacy_cutoff: settings?.legacy_cutoff ?? 1122, updated_at: settings?.updated_at || null });
+  }
+
+  if (method === "PATCH" && path === "/v1/admin/catalog/routing") {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch {
+      return reply(request, env, { error: "invalid_request_body" }, 400);
+    }
+    if (!Number.isInteger(body.legacy_cutoff) || body.legacy_cutoff < 0 || body.legacy_cutoff > 20000) {
+      return reply(request, env, { error: "invalid_legacy_cutoff" }, 400);
+    }
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "INSERT INTO catalog_routing_settings (singleton, legacy_cutoff, updated_by, updated_at) VALUES (1, ?, ?, ?) " +
+      "ON CONFLICT(singleton) DO UPDATE SET legacy_cutoff = excluded.legacy_cutoff, updated_by = excluded.updated_by, updated_at = excluded.updated_at"
+    ).bind(body.legacy_cutoff, user.id, now).run();
+    await audit(env, user.id, "catalog.routing.updated", "catalog_routing_settings", "1", { legacy_cutoff: body.legacy_cutoff });
+    return reply(request, env, { legacy_cutoff: body.legacy_cutoff, updated: true });
+  }
+
   if (method === "GET" && path === "/v1/admin/catalog/items") {
     return adminCatalogList(request, env, user, new URL(request.url));
   }
@@ -415,6 +461,31 @@ async function adminCatalog(request, env, user, path, method) {
     return reply(request, env, { id, updated: true });
   }
 
+  const legacyLinkMatch = path.match(/^\\/v1\\/admin\\/catalog\\/entries\\/([a-f0-9-]{36})\\/legacy-link$/i);
+  if (method === "PATCH" && legacyLinkMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch {
+      return reply(request, env, { error: "invalid_request_body" }, 400);
+    }
+    const raw = body.legacy_bot_link;
+    const link = typeof raw === "string" ? raw.trim() : raw == null ? null : false;
+    if (link === false || !validLegacyBotLink(link)) {
+      return reply(request, env, { error: "invalid_legacy_bot_link" }, 400);
+    }
+    const id = legacyLinkMatch[1];
+    const entry = await env.DB.prepare(
+      "SELECT id, entry_type FROM catalog_entries WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
+    if (entry.entry_type !== "episode") return reply(request, env, { error: "legacy_link_requires_episode" }, 400);
+    await env.DB.prepare(
+      "UPDATE catalog_entries SET legacy_bot_link = ?, updated_at = ? WHERE id = ?"
+    ).bind(link || null, new Date().toISOString(), id).run();
+    await audit(env, user.id, "catalog.legacy_link.updated", "catalog_entry", id, { has_link: Boolean(link) });
+    return reply(request, env, { id, legacy_bot_link: link || null, updated: true });
+  }
+
   const entryMatch = path.match(/^\/v1\/admin\/catalog\/items\/([a-f0-9-]{36})\/entries$/i);
   if (method === "GET" && entryMatch) {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
@@ -424,7 +495,7 @@ async function adminCatalog(request, env, user, path, method) {
     ).bind(parentId).first();
     if (!parent) return reply(request, env, { error: "catalog_item_not_found" }, 404);
     const result = await env.DB.prepare(
-      "SELECT id, entry_type, season_number, entry_number, title, synopsis, status, sort_order, created_at " +
+      "SELECT id, entry_type, season_number, entry_number, title, synopsis, status, sort_order, created_at, legacy_bot_link " +
       "FROM catalog_entries WHERE catalog_item_id = ? " +
       "ORDER BY COALESCE(season_number, 0) ASC, COALESCE(entry_number, 0) ASC, sort_order ASC, id ASC LIMIT 100"
     ).bind(parentId).all();
