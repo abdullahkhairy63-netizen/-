@@ -201,7 +201,7 @@ test("catalog managers can replace or clear a legacy Telegram deep link", async 
       prepare(statement) {
         statements.push(statement);
         return { bind: (...values) => ({
-          first: async () => ({ id: values[0], entry_type: "episode" }),
+          first: async () => ({ id: values[0], entry_type: "episode", parent_slug: "detective-conan" }),
           run: async () => ({ meta: { changes: 1 } })
         }) };
       }
@@ -247,7 +247,7 @@ test("catalog managers can assign an external HTTPS playback source after the le
         return {
           first: async () => ({ legacy_cutoff: 1122 }),
           bind: (...values) => ({
-            first: async () => ({ id: values[0], entry_type: "episode", entry_number: 1123 }),
+            first: async () => ({ id: values[0], entry_type: "episode", entry_number: 1123, parent_slug: "detective-conan" }),
             run: async () => ({ meta: { changes: 1 } })
           })
         };
@@ -277,7 +277,7 @@ test("external playback URLs cannot override episodes still routed to the legacy
         return {
           first: async () => ({ legacy_cutoff: 1122 }),
           bind: (...values) => ({
-            first: async () => ({ id: values[0], entry_type: "episode", entry_number: 1122 }),
+            first: async () => ({ id: values[0], entry_type: "episode", entry_number: 1122, parent_slug: "detective-conan" }),
             run: async () => ({ meta: { changes: 1 } })
           })
         };
