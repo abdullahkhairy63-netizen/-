@@ -100,9 +100,7 @@ async function publicApprovedEpisodes(request, env, url) {
     "WHERE i.status = 'published' AND i.content_type = 'series' AND e.status = 'published' " +
     "AND e.entry_type = 'episode' " +
     "AND EXISTS (SELECT 1 FROM media_assets m WHERE m.catalog_entry_id = e.id " +
-    "AND m.status IN ('pending', 'ready') AND ((m.status = 'ready' AND m.ingestion_status = 'imported') OR EXISTS (" +
-    "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
-    "WHERE ur.id = m.upload_request_id))) " +
+    "AND m.status = 'ready' AND m.ingestion_status = 'imported') " +
     "AND (? IS NULL OR e.created_at < ? OR (e.created_at = ? AND e.id < ?)) " +
     "ORDER BY e.created_at DESC, e.id DESC LIMIT ?"
   ).bind(
@@ -121,9 +119,7 @@ async function publicApprovedEpisodes(request, env, url) {
       "COALESCE(ingested_file_size_bytes, file_size_bytes) AS file_size_bytes, " +
       "telegram_chat_id, telegram_message_id, status " +
       "FROM media_assets WHERE catalog_entry_id IN (" + placeholders + ") " +
-      "AND status IN ('pending', 'ready') AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (" +
-      "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
-      "WHERE ur.id = media_assets.upload_request_id)) ORDER BY quality_label"
+      "AND status = 'ready' AND ingestion_status = 'imported' ORDER BY quality_label"
     ).bind(...ids).all();
     mediaByEntry = new Map();
     for (const asset of media.results || []) {
@@ -204,10 +200,7 @@ async function publicCatalog(request, env, path, url) {
       "SELECT id, catalog_entry_id, quality_label, container, source_kind, mime_type, duration_ms, " +
       "COALESCE(ingested_file_size_bytes, file_size_bytes) AS file_size_bytes, status, ingestion_status, " +
       "telegram_chat_id, telegram_message_id " +
-      "FROM media_assets WHERE catalog_item_id = ? AND status IN ('pending', 'ready') AND (" +
-      "(status = 'ready' AND ingestion_status = 'imported') OR EXISTS (" +
-      "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
-      "WHERE ur.id = media_assets.upload_request_id)) " +
+      "FROM media_assets WHERE catalog_item_id = ? AND status = 'ready' AND ingestion_status = 'imported' " +
       "ORDER BY catalog_entry_id, quality_label"
     ).bind(item.id).all()
   ]);
@@ -358,7 +351,7 @@ async function adminCatalog(request, env, user, path, method) {
     if (action === "publish") {
       if (!["news", "post"].includes(item.content_type)) {
         const media = await env.DB.prepare(
-          "SELECT id FROM media_assets WHERE catalog_item_id = ? AND status IN ('pending', 'ready') AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
+          "SELECT id FROM media_assets WHERE catalog_item_id = ? AND status = 'ready' AND ingestion_status = 'imported' LIMIT 1"
         ).bind(id).first();
         if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
       }
@@ -412,7 +405,7 @@ async function adminCatalog(request, env, user, path, method) {
     ).bind(id).first();
     if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
     const media = await env.DB.prepare(
-      "SELECT id FROM media_assets WHERE catalog_entry_id = ? AND status IN ('pending', 'ready') AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
+      "SELECT id FROM media_assets WHERE catalog_entry_id = ? AND status = 'ready' AND ingestion_status = 'imported' LIMIT 1"
     ).bind(id).first();
     if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
     const now = new Date().toISOString();
