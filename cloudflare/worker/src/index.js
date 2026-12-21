@@ -44,7 +44,9 @@ async function issueToken(user, env) {
   const now = Math.floor(Date.now() / 1000);
   const payload = b64url(new TextEncoder().encode(JSON.stringify({
     sub: user.id, ver: user.session_version, iat: now, exp: now + SESSION_SECONDS,
-    jti: crypto.randomUUID()
+    jti: crypto.randomUUID(),
+    owner_key: user.role === "owner" && env.BOOTSTRAP_TOKEN
+      ? b64url(await sha256(env.BOOTSTRAP_TOKEN)) : null
   })));
   const signature = b64url(await sign(payload, env.SESSION_SECRET));
   return payload + "." + signature;
@@ -66,6 +68,9 @@ async function authenticate(request, env) {
     "SELECT id, username, role, active, session_version FROM staff WHERE id = ? LIMIT 1"
   ).bind(payload.sub).first();
   if (!user || user.active !== 1 || user.session_version !== payload.ver) return null;
+  if (user.role === "owner") {
+    if (!env.BOOTSTRAP_TOKEN || payload.owner_key !== b64url(await sha256(env.BOOTSTRAP_TOKEN))) return null;
+  }
   return user;
 }
 function validUsername(value) {
@@ -194,7 +199,6 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     const invalidFields = [];
     if (!validUsername(body.username)) invalidFields.push("username");
-    if (!validPassword(body.password)) invalidFields.push("password");
     const telegramUserId = String(body.telegram_user_id || "");
     const storageChatId = String(body.storage_chat_id || "");
     const isDigits = value => value.length >= 5 && value.length <= 16 &&
@@ -221,8 +225,10 @@ async function handle(request, env) {
 
     // One-time bootstrap is authorized by the deployment secret above.
     // Bot membership is not a prerequisite for registering the owner.
+    // The owner credential is the current Cloudflare BOOTSTRAP_TOKEN itself.
+    // Store only a derived hash for the required staff schema; login checks the live secret.
     const salt = crypto.getRandomValues(new Uint8Array(16));
-    const hash = await passwordHash(body.password, salt);
+    const hash = await passwordHash(env.BOOTSTRAP_TOKEN, salt);
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     try {
@@ -267,7 +273,12 @@ async function handle(request, env) {
       "SELECT id, username, password_hash, password_salt, role, active, session_version, shared_password FROM staff WHERE username_lower = ? LIMIT 1"
     ).bind(body.username.trim().toLowerCase()).first();
     if (!user || user.active !== 1) return response(request, env, { error: "invalid_credentials" }, 401);
-    if (user.shared_password === 1) {
+    if (user.role === "owner") {
+      if (!env.BOOTSTRAP_TOKEN ||
+          !equalBytes(await sha256(body.password), await sha256(env.BOOTSTRAP_TOKEN))) {
+        return response(request, env, { error: "invalid_credentials" }, 401);
+      }
+    } else if (user.shared_password === 1) {
       if (!env.STAFF_SHARED_PASSWORD ||
           !equalBytes(await sha256(body.password), await sha256(env.STAFF_SHARED_PASSWORD))) {
         return response(request, env, { error: "invalid_credentials" }, 401);
