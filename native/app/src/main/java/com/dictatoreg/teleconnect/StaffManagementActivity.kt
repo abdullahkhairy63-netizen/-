@@ -32,7 +32,7 @@ private data class StaffSession(val token: String, val username: String, val rol
 private data class StaffRequestRow(val id: String, val username: String)
 private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
 private data class ConanAdminItem(val id: String, val slug: String, val title: String, val status: String)
-private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String, val legacyBotLink: String? = null)
+private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String, val legacyBotLink: String? = null, val externalPlaybackUrl: String? = null)
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,6 +115,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var publishingMessage by remember { mutableStateOf("") }
     var legacyCutoff by remember { mutableStateOf("1122") }
     var legacyBotLink by remember { mutableStateOf("") }
+    var externalPlaybackUrl by remember { mutableStateOf("") }
     var legacyEpisodeNumberLookup by remember { mutableStateOf("") }
     var routingMessage by remember { mutableStateOf("") }
     var routingBusy by remember { mutableStateOf(false) }
@@ -138,7 +139,8 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                             row.optInt("season_number", -1).takeIf { it >= 0 },
                             row.optInt("entry_number", -1).takeIf { it >= 0 },
                             row.optString("title"), row.optString("status"),
-                            row.optString("legacy_bot_link").takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") }
+                            row.optString("legacy_bot_link").takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") },
+                            row.optString("external_playback_url").takeIf { it.startsWith("https://") }
                         )
                     }
                 }.filter { it.entryType == "episode" }
@@ -463,7 +465,8 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                             row.optInt("season_number", -1).takeIf { it >= 0 },
                             row.optInt("entry_number", -1).takeIf { it >= 0 },
                             row.optString("title"), row.optString("status"),
-                            row.optString("legacy_bot_link").takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") }
+                            row.optString("legacy_bot_link").takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") },
+                            row.optString("external_playback_url").takeIf { it.startsWith("https://") }
                         )
                     }
                 }.firstOrNull { it.entryType == "episode" && it.number == number }
@@ -473,6 +476,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     episodeEntries = (episodeEntries.filterNot { it.id == found.id } + found)
                     selectedEpisodeId = found.id
                     legacyBotLink = found.legacyBotLink.orEmpty()
+                    externalPlaybackUrl = found.externalPlaybackUrl.orEmpty()
                     routingMessage = "تم تحميل الحلقة $number لإدارة رابطها."
                 }
             } catch (e: Exception) {
@@ -518,6 +522,32 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                 routingMessage = if (link.isBlank()) "تم حذف رابط الحلقة." else "تم حفظ رابط الحلقة."
             } catch (e: Exception) {
                 routingMessage = e.message ?: "تعذر حفظ رابط الحلقة."
+            } finally { routingBusy = false }
+        }
+    }
+
+    fun saveExternalPlaybackSource(current: StaffSession) {
+        val entryId = selectedEpisodeId
+        if (entryId.isBlank()) {
+            routingMessage = "اختَر الحلقة أولًا."
+            return
+        }
+        scope.launch {
+            routingBusy = true
+            try {
+                val source = externalPlaybackUrl.trim()
+                api.call(
+                    "/v1/admin/catalog/entries/$entryId/video-source",
+                    "PATCH",
+                    current.token,
+                    JSONObject().put("external_playback_url", if (source.isBlank()) JSONObject.NULL else source)
+                )
+                episodeEntries = episodeEntries.map {
+                    if (it.id == entryId) it.copy(externalPlaybackUrl = if (source.isBlank()) null else source) else it
+                }
+                routingMessage = if (source.isBlank()) "تم حذف مصدر الفيديو الخارجي." else "تم حفظ مصدر الفيديو الخارجي."
+            } catch (e: Exception) {
+                routingMessage = e.message ?: "تعذر حفظ مصدر الفيديو الخارجي."
             } finally { routingBusy = false }
         }
     }
@@ -679,6 +709,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                                 }, onClick = {
                                                     selectedEpisodeId = entry.id
                                                     legacyBotLink = entry.legacyBotLink.orEmpty()
+                                                    externalPlaybackUrl = entry.externalPlaybackUrl.orEmpty()
                                                     episodeMenu = false
                                                 })
                                             }
@@ -728,6 +759,18 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                     OutlinedButton(onClick = { saveLegacyLink(current) }, enabled = !routingBusy && selectedEpisodeId.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                                         Text(if (legacyBotLink.isBlank()) "حذف رابط الحلقة المختارة" else "حفظ / استبدال رابط الحلقة")
                                     }
+                                    OutlinedTextField(
+                                        externalPlaybackUrl,
+                                        { externalPlaybackUrl = it.take(2048) },
+                                        Modifier.fillMaxWidth(),
+                                        label = { Text("رابط فيديو مباشر للحلقات بعد حد البوت (HTTPS)") },
+                                        singleLine = true
+                                    )
+                                    OutlinedButton(
+                                        onClick = { saveExternalPlaybackSource(current) },
+                                        enabled = !routingBusy && selectedEpisodeId.isNotBlank(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(if (externalPlaybackUrl.isBlank()) "حذف مصدر الفيديو الخارجي" else "حفظ / استبدال مصدر الفيديو") }
                                     if (routingMessage.isNotBlank()) Text(routingMessage, color = MaterialTheme.colorScheme.primary)
                                 }
                                 if (publishingMessage.isNotBlank()) Text(publishingMessage, color = MaterialTheme.colorScheme.primary)
