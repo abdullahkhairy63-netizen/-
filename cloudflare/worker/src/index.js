@@ -173,7 +173,7 @@ async function handle(request, env) {
     return response(request, env, {
       owner_initialized: Boolean(owner || legacyOwner),
       owner_setup_available: !owner && !legacyOwner && Boolean(
-        env.BOOTSTRAP_TOKEN && env.TELEGRAM_BOT_TOKEN
+        env.BOOTSTRAP_TOKEN
       ),
       telegram_bot_username: telegramBotUsername,
       telegram_webhook_ready: Boolean(env.TELEGRAM_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET)
@@ -182,9 +182,9 @@ async function handle(request, env) {
 
   if (method === "POST" && path === "/v1/setup/owner") {
     if (!await rateLimit(request, env)) return response(request, env, { error: "too_many_attempts" }, 429);
-    // Owner creation only needs the one-time bootstrap secret and Telegram bot
-    // for channel ownership verification. Webhook activation is deliberately separate.
-    if (!env.BOOTSTRAP_TOKEN || !env.TELEGRAM_BOT_TOKEN) {
+    // Owner creation depends only on the one-time bootstrap secret.
+    // The bot is added to the channel manually after owner setup.
+    if (!env.BOOTSTRAP_TOKEN) {
       return response(request, env, { error: "bootstrap_disabled" }, 404);
     }
     const supplied = request.headers.get("x-bootstrap-token") || "";
