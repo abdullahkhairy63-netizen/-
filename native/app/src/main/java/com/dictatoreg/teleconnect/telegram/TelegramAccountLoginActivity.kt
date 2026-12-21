@@ -71,10 +71,12 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                 var status by remember { mutableStateOf(session.status) }
                 var message by remember { mutableStateOf("") }
                 var joining by remember { mutableStateOf(false) }
+                var joinAttempt by remember { mutableIntStateOf(0) }
+                var joinSucceeded by remember { mutableStateOf(false) }
                 session.onStatusChanged = { next -> runOnUiThread { status = next } }
 
-                LaunchedEffect(status.state) {
-                    if (status.state == TelegramUserSession.AuthState.READY && !joining) {
+                LaunchedEffect(status.state, joinAttempt) {
+                    if (status.state == TelegramUserSession.AuthState.READY && !joining && !joinSucceeded) {
                         joining = true
                         val joined = runCatching {
                             val link = withContext(Dispatchers.IO) {
@@ -82,10 +84,13 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                             }
                             session.joinPrivateStorageChannel(link)
                         }
-                        message = joined.fold(
-                            { "تم تسجيل الدخول والانضمام لقناة التخزين الخاصة تلقائيًا." },
-                            { it.message ?: "تعذر الانضمام التلقائي لقناة التخزين." }
-                        )
+                        joined.onSuccess {
+                            joinSucceeded = true
+                            message = "تم تسجيل الدخول والانضمام لقناة التخزين الخاصة. جاري فتح مكتبة كونان…"
+                            finish()
+                        }.onFailure {
+                            message = it.message ?: "تعذر الانضمام التلقائي لقناة التخزين."
+                        }
                         joining = false
                     }
                 }
@@ -130,8 +135,14 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                         }
                         if (status.state == TelegramUserSession.AuthState.READY) {
                             Text("تم تسجيل الدخول. جلسة تيليجرام محفوظة محليًا على جهازك.", color = Color(0xFF73D9A1))
-                            Text("التطبيق ينضم تلقائيًا لقناة التخزين الخاصة دون عرض رابط الدعوة أو طلب نسخه منك.", color = Color(0xFFB8BECA))
-
+                            Text("يتم الآن ربط حسابك بقناة التخزين الخاصة لتشغيل حلقات كونان مباشرة.", color = Color(0xFFB8BECA))
+                            if (joining) {
+                                Text("جارٍ تأكيد الانضمام لقناة التخزين…", color = Color(0xFFFFC56D))
+                            } else if (!joinSucceeded && message.isNotBlank()) {
+                                Button(onClick = { joinAttempt++ }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("إعادة محاولة ربط قناة التخزين")
+                                }
+                            }
                             Button(onClick = { session.logout(); message = "تم تسجيل الخروج ومسح بيانات الاعتماد." }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
                         }
                         if (message.isNotBlank()) Text(message, color = Color(0xFFFFC56D))
