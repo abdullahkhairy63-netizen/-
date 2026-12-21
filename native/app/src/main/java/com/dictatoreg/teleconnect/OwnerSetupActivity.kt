@@ -89,7 +89,6 @@ private fun OwnerSetupScreen(
     val api = remember { OwnerSetupApi() }
     val scope = rememberCoroutineScope()
     var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
     var bootstrapToken by remember { mutableStateOf("") }
     
     var status by remember { mutableStateOf(session.status) }
@@ -116,9 +115,8 @@ private fun OwnerSetupScreen(
     fun createOwner() {
         if (busy) return
         val currentChannel = channel
-        if (username.trim().length !in 3..24 || password.length !in 12..128 ||
-            bootstrapToken.isBlank()) {
-            message = "أكمل البيانات، وكلمة المرور لازم تكون 12 حرفًا على الأقل."
+        if (username.trim().length !in 3..24 || bootstrapToken.length !in 12..128) {
+            message = "اكتب اسم مستخدم صحيحًا ورمز تأسيس Cloudflare (12 حرفًا على الأقل)."
             return
         }
         scope.launch {
@@ -133,16 +131,14 @@ private fun OwnerSetupScreen(
                     "POST",
                     JSONObject()
                         .put("username", username.trim())
-                        .put("password", password)
                         .put("telegram_user_id", created.telegramUserId.toString())
                         .put("storage_chat_id", created.chatId.toString())
                         .put("storage_invite_link", created.inviteLink),
                     bootstrapToken
                 )
                 val login = api.call("/v1/auth/login", "POST", JSONObject()
-                    .put("username", username.trim()).put("password", password))
+                    .put("username", username.trim()).put("password", bootstrapToken))
                 val token = login.getString("token")
-                password = ""
                 bootstrapToken = ""
                 session.clearPendingStorageChannel()
                 channel = null
@@ -187,9 +183,8 @@ private fun OwnerSetupScreen(
                 ) { Text(if (status.state == TelegramUserSession.AuthState.READY) "Telegram متصل" else "تسجيل الدخول بتليجرام") }
 
                 OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("اسم دخول المالك") }, singleLine = true)
-                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة مرور الإدارة — 12 حرفًا على الأقل") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
                 Text("بعد إنشاء القناة، أضف البوت مشرفًا فيها بنفسك. تسجيل المالك لا يعتمد على وجود البوت.", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(bootstrapToken, { bootstrapToken = it }, Modifier.fillMaxWidth(), label = { Text("رمز التأسيس من Cloudflare") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(bootstrapToken, { bootstrapToken = it }, Modifier.fillMaxWidth(), label = { Text("رمز التأسيس من Cloudflare — هو نفسه كلمة مرور المالك") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
 
                 Button(
                     onClick = { createOwner() },
