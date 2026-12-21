@@ -51,7 +51,7 @@ jobs:
           )}
           expected = {
               "staff", "staff_requests", "login_attempts",
-              "catalog_items", "catalog_entries", "upload_requests",
+              "catalog_items", "catalog_entries", "catalog_routing_settings", "upload_requests",
               "media_assets", "telegram_updates", "audit_events",
               "viewer_progress", "telegram_upload_approvals"
           }
@@ -62,6 +62,16 @@ jobs:
           columns = {row[1] for row in db.execute("PRAGMA table_info(staff)")}
           if "shared_password" not in columns:
               raise SystemExit("Missing historical shared_password column")
+          entry_columns = {row[1] for row in db.execute("PRAGMA table_info(catalog_entries)")}
+          required_entry_columns = {"legacy_bot_link", "external_playback_url"}
+          if required_entry_columns - entry_columns:
+              raise SystemExit(f"Missing episode routing columns: {sorted(required_entry_columns - entry_columns)}")
+          routing = db.execute(
+              "SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1"
+          ).fetchone()
+          if routing is None or routing[0] != 1122:
+              raise SystemExit("Legacy episode routing must default to configurable cutoff 1122")
+
           media_columns = {row[1] for row in db.execute("PRAGMA table_info(media_assets)")}
           required_media_columns = {"file_name", "mime_type", "source_kind"}
           if required_media_columns - media_columns:
