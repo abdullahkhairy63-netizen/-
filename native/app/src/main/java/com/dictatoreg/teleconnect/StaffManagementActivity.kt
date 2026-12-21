@@ -29,7 +29,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private data class StaffSession(val token: String, val username: String, val role: String)
-private data class StaffRequestRow(val id: String, val username: String)
+private data class StaffRequestRow(val id: String, val username: String, val telegramUsername: String?)
 private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
 private data class ConanAdminItem(val id: String, val slug: String, val title: String, val status: String)
 private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String, val legacyBotLink: String? = null, val externalPlaybackUrl: String? = null)
@@ -333,7 +333,13 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     val pending = api.call("/v1/admin/staff-requests", token = current.token)
                         .optJSONArray("items") ?: JSONArray()
                     requests = (0 until pending.length()).mapNotNull { i ->
-                        pending.optJSONObject(i)?.let { StaffRequestRow(it.optString("id"), it.optString("username")) }
+                        pending.optJSONObject(i)?.let {
+                            StaffRequestRow(
+                                it.optString("id"),
+                                it.optString("username"),
+                                it.optString("telegram_username").takeIf { name -> name.isNotBlank() && name != "null" }
+                            )
+                        }
                     }
                     val list = api.call("/v1/admin/staff", token = current.token).optJSONArray("items") ?: JSONArray()
                     members = (0 until list.length()).mapNotNull { i ->
@@ -809,6 +815,10 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(row.username, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                row.telegramUsername?.let { "Telegram: @$it" } ?: "Telegram identity verified",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                             var expanded by remember(row.id) { mutableStateOf(false) }
                             val availableRoles = if (current.role == "owner") listOf("administrator", "editor", "moderator", "viewer") else listOf("editor", "moderator", "viewer")
                             Box {
