@@ -236,3 +236,65 @@ test("legacy Telegram deep links reject non-Telegram or non-start URLs", async (
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "invalid_legacy_bot_link" });
 });
+
+
+test("catalog managers can assign an external HTTPS playback source after the legacy cutoff", async () => {
+  const statements = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        statements.push(statement);
+        return {
+          bind: (...values) => ({
+            first: async () => statement.includes("SELECT id, entry_type, entry_number")
+              ? { id: values[0], entry_type: "episode", entry_number: 1123 }
+              : { legacy_cutoff: 1122 },
+            run: async () => ({ meta: { changes: 1 } })
+          })
+        };
+      }
+    }
+  };
+  const id = "22222222-2222-4222-8222-222222222222";
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/entries/" + id + "/video-source", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ external_playback_url: "https://cdn.example/video/1123.m3u8" })
+    }),
+    env,
+    { id: "editor-1", role: "editor" }
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.external_playback_url, "https://cdn.example/video/1123.m3u8");
+  assert.ok(statements.some(statement => statement.includes("UPDATE catalog_entries SET external_playback_url")));
+});
+
+test("external playback URLs cannot override episodes still routed to the legacy bot", async () => {
+  const env = {
+    DB: {
+      prepare(statement) {
+        return {
+          bind: (...values) => ({
+            first: async () => statement.includes("SELECT id, entry_type, entry_number")
+              ? { id: values[0], entry_type: "episode", entry_number: 1122 }
+              : { legacy_cutoff: 1122 },
+            run: async () => ({ meta: { changes: 1 } })
+          })
+        };
+      }
+    }
+  };
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/entries/22222222-2222-4222-8222-222222222222/video-source", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ external_playback_url: "https://cdn.example/video/1122.m3u8" })
+    }),
+    env,
+    { id: "editor-1", role: "editor" }
+  );
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "legacy_route_active" });
+});
