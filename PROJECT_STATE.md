@@ -409,3 +409,10 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [ ] The earlier signed artifact from run 50706527510 is built from commit 887ee452b0b4ca1da9bd87dc63e54e6f02bd112d and does not contain the current publication/readiness fixes. Do not distribute it as the latest build.
 - [ ] Test a real bot `/start` after webhook registration, owner bootstrap, staff deep-link verification, upload reply, owner approval, TeleDrive ingestion/indexing and viewer playback on Android.
 - [ ] No Cloudflare Worker deployment, production D1 migration, merge to `main`, or production release has been performed. Rewarded ads remain disabled until an ad provider/SDK is selected.
+
+
+## Verified Android build — 2026-12-21
+
+- [x] Run 50709245869 completed successfully for code SHA 4366f535fee701a9cd36ab9f8dc28fa494e5654c. Signed universal Release APK built, package metadata and APK v2 signature verified, and artifact uploaded.
+- [x] Artifact: teleconnect-universal-release-apk, ID 17399796431, archive SHA-256 6ea7d9805c6f2c498fd62f2daf8f1a4783bb0b59c74e9ef16989f35e4f0c3405. Package com.dictatoreg.teleconnect, version 0.4.0 (4).
+- [ ] Real-device testing and live Worker/Telegram integration remain pending. No production deployment or migration performed.
