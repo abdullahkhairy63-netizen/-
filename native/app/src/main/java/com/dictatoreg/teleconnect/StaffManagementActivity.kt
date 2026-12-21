@@ -96,6 +96,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var botLink by remember { mutableStateOf("") }
     var channelInviteLink by remember { mutableStateOf("") }
     var botBusy by remember { mutableStateOf(false) }
+    var botActivationAttempted by remember { mutableStateOf(false) }
 
     fun checkBot(current: StaffSession) {
         if (botBusy) return
@@ -190,7 +191,10 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                         }
                     }
                 }
-                if (current.role == "owner") checkBot(current)
+                if (current.role == "owner" && !botActivationAttempted) {
+                    botActivationAttempted = true
+                    registerBot(current)
+                }
                 message = ""
             } catch (e: Exception) { message = e.message ?: "تعذر تحميل لوحة الإدارة." }
             finally { busy = false }
