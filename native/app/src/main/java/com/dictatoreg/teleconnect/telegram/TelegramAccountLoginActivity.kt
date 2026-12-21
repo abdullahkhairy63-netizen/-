@@ -53,6 +53,9 @@ private fun fetchPlatformStorageInvite(baseUrl: String): String {
 }
 
 class TelegramAccountLoginActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OWNER_SETUP_FLOW = "com.dictatoreg.teleconnect.extra.OWNER_SETUP_FLOW"
+    }
     private val session by lazy { TelegramSessionProvider.get(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,8 +78,14 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                 var joinSucceeded by remember { mutableStateOf(false) }
                 session.onStatusChanged = { next -> runOnUiThread { status = next } }
 
+                val ownerSetupFlow = intent.getBooleanExtra(EXTRA_OWNER_SETUP_FLOW, false)
                 LaunchedEffect(status.state, joinAttempt) {
-                    if (status.state == TelegramUserSession.AuthState.READY && !joining && !joinSucceeded) {
+                    if (status.state == TelegramUserSession.AuthState.READY && ownerSetupFlow) {
+                        // The owner creates the storage channel after login; never try to join
+                        // a platform channel that does not exist yet.
+                        setResult(RESULT_OK)
+                        finish()
+                    } else if (status.state == TelegramUserSession.AuthState.READY && !joining && !joinSucceeded) {
                         joining = true
                         val joined = runCatching {
                             val link = withContext(Dispatchers.IO) {
@@ -135,15 +144,21 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                         }
                         if (status.state == TelegramUserSession.AuthState.READY) {
                             Text("تم تسجيل الدخول. جلسة تيليجرام محفوظة محليًا على جهازك.", color = Color(0xFF73D9A1))
-                            Text("يتم الآن ربط حسابك بقناة التخزين الخاصة لتشغيل حلقات كونان مباشرة.", color = Color(0xFFB8BECA))
-                            if (joining) {
+                            Text(
+                                if (ownerSetupFlow) "تم تأكيد حساب المالك. سيتم الرجوع تلقائيًا لإكمال إنشاء قناة التخزين."
+                                else "يتم الآن ربط حسابك بقناة التخزين الخاصة لتشغيل حلقات كونان مباشرة.",
+                                color = Color(0xFFB8BECA)
+                            )
+                            if (!ownerSetupFlow && joining) {
                                 Text("جارٍ تأكيد الانضمام لقناة التخزين…", color = Color(0xFFFFC56D))
-                            } else if (!joinSucceeded && message.isNotBlank()) {
+                            } else if (!ownerSetupFlow && !joinSucceeded && message.isNotBlank()) {
                                 Button(onClick = { joinAttempt++ }, modifier = Modifier.fillMaxWidth()) {
                                     Text("إعادة محاولة ربط قناة التخزين")
                                 }
                             }
-                            Button(onClick = { session.logout(); message = "تم تسجيل الخروج ومسح بيانات الاعتماد." }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
+                            if (!ownerSetupFlow) {
+                                Button(onClick = { session.logout(); message = "تم تسجيل الخروج ومسح بيانات الاعتماد." }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
+                            }
                         }
                         if (message.isNotBlank()) Text(message, color = Color(0xFFFFC56D))
                         Spacer(Modifier.height(8.dp))
