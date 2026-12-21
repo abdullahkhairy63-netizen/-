@@ -75,6 +75,27 @@ function cursorDecode(value) {
   }
 }
 
+function episodeCursorEncode(entryNumber, id) {
+  return btoa(String(entryNumber) + "~" + id)
+    .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+function episodeCursorDecode(value) {
+  try {
+    const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+    const splitAt = decoded.indexOf("~");
+    if (splitAt <= 0) return null;
+    const entryNumber = Number(decoded.slice(0, splitAt));
+    const id = decoded.slice(splitAt + 1);
+    if (!Number.isInteger(entryNumber) || entryNumber < 0 || !id || id.length > 128 ||
+        /[\\u0000-\\u001f\\u007f]/.test(id)) return null;
+    return { entryNumber, id };
+  } catch {
+    return null;
+  }
+}
+
 async function audit(env, actorId, action, entityType, entityId, metadata = {}) {
   await env.DB.prepare(
     "INSERT INTO audit_events (id, actor_staff_id, action, entity_type, entity_id, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -95,7 +116,7 @@ async function publicApprovedEpisodes(request, env, url) {
     ? Math.min(requestedPageSize, 100)
     : PAGE_SIZE;
   const cursorValue = url.searchParams.get("cursor");
-  const cursor = cursorValue ? cursorDecode(cursorValue) : null;
+  const cursor = cursorValue ? episodeCursorDecode(cursorValue) : null;
   if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
   const entries = await env.DB.prepare(
     "SELECT e.id, e.catalog_item_id, e.entry_number, e.season_number, e.title, e.synopsis, e.created_at, " +
@@ -111,10 +132,10 @@ async function publicApprovedEpisodes(request, env, url) {
     "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
     "WHERE ur.id = m.upload_request_id))) OR e.entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) " +
     "OR (e.entry_number > COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) AND e.external_playback_url IS NOT NULL)) " +
-    "AND (? IS NULL OR e.created_at < ? OR (e.created_at = ? AND e.id < ?)) " +
-    "ORDER BY e.created_at DESC, e.id DESC LIMIT ?"
+    "AND (? IS NULL OR e.entry_number > ? OR (e.entry_number = ? AND e.id > ?)) " +
+    "ORDER BY e.entry_number ASC, e.id ASC LIMIT ?"
   ).bind(
-    cursor?.timestamp || null, cursor?.timestamp || null, cursor?.timestamp || null,
+    cursor?.entryNumber ?? null, cursor?.entryNumber ?? null, cursor?.entryNumber ?? null,
     cursor?.id || null, pageSize + 1
   ).all();
   const rows = entries.results || [];
@@ -147,7 +168,7 @@ async function publicApprovedEpisodes(request, env, url) {
   const last = rows[rows.length - 1];
   return reply(request, env, {
     items,
-    next_cursor: hasMore && last ? cursorEncode(last.created_at, last.id) : null,
+    next_cursor: hasMore && last ? episodeCursorEncode(last.entry_number, last.id) : null,
     page_size: pageSize
   });
 }
