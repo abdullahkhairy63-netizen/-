@@ -1,6 +1,7 @@
 package com.dictatoreg.teleconnect.catalog
 
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -80,7 +81,19 @@ fun ConanItemDetailDialog(
                 if (video) {
                     Surface(Modifier.fillMaxWidth(), color = DetailPanel, shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            EpisodeQualitySelector(
+                            if (item.playbackRoute == "legacy_bot") {
+                                if (!item.legacyBotLink.isNullOrBlank()) {
+                                    Button(
+                                        onClick = {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.legacyBotLink)))
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("فتح الحلقة في بوت تيليجرام") }
+                                } else {
+                                    Text("رابط الحلقة القديمة لم يضفه المشرف بعد.", color = Color(0xFFD5D9E2))
+                                }
+                            } else {
+                                EpisodeQualitySelector(
                                 qualities = qualities,
                                 onPlay = { quality ->
                                     val chatId = quality.telegramChatId
@@ -105,8 +118,9 @@ fun ConanItemDetailDialog(
                                         )
                                     }
                                 }
-                            )
-                            qualityMessage?.let { Text(it, color = Color(0xFFD5D9E2), style = MaterialTheme.typography.bodySmall) }
+                                )
+                                qualityMessage?.let { Text(it, color = Color(0xFFD5D9E2), style = MaterialTheme.typography.bodySmall) }
+                            }
                         }
                     }
                 }
