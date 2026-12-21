@@ -316,6 +316,29 @@ function validLegacyBotLink(value) {
 }
 
 async function adminCatalog(request, env, user, path, method) {
+  // Seed editable placeholders without changing playback routing or existing content.
+  const seedMatch = path.match(/^\\/v1\\/admin\\/catalog\\/items\\/([a-f0-9-]{36})\\/seed-slots$/i);
+  if (method === "POST" && seedMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    const parent = await env.DB.prepare(
+      "SELECT id, content_type, slug FROM catalog_items WHERE id = ? LIMIT 1"
+    ).bind(seedMatch[1]).first();
+    if (!parent) return reply(request, env, { error: "catalog_item_not_found" }, 404);
+    const isEpisode = parent.content_type === "series" && parent.slug === "detective-conan";
+    if (!isEpisode && parent.content_type !== "manga") return reply(request, env, { error: "invalid_seed_parent" }, 400);
+    const count = isEpisode ? 1225 : 1000;
+    const kind = isEpisode ? "episode" : "chapter";
+    const label = isEpisode ? "الحلقة " : "الفصل ";
+    const now = new Date().toISOString();
+    const result = await env.DB.prepare(
+      "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < ?) " +
+      "INSERT OR IGNORE INTO catalog_entries " +
+      "(id, catalog_item_id, entry_type, season_number, entry_number, title, sort_order, status, created_at, updated_at) " +
+      "SELECT lower(hex(randomblob(16))), ?, ?, ?, n, ? || n, n, 'draft', ?, ? FROM seq " +
+      "WHERE NOT EXISTS (SELECT 1 FROM catalog_entries e WHERE e.catalog_item_id = ? AND e.entry_type = ? AND e.entry_number = n)"
+    ).bind(count, parent.id, kind, isEpisode ? 1 : null, label, now, now, parent.id, kind).run();
+    return reply(request, env, { created_entries: result.meta?.changes ?? 0, through: count, entry_type: kind, idempotent: true });
+  }
   if (method === "POST" && path === "/v1/admin/catalog/conan/legacy-episodes/bootstrap") {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
     const settings = await env.DB.prepare(
