@@ -299,7 +299,7 @@ The approved product behavior is now explicit: the viewer catalog starts empty. 
 
 ## Newly approved viewer and content requirements — 2026-12-20
 
-These requirements supersede older historical notes where they conflict. The current viewer architecture remains per-viewer TDLib direct access to the private Telegram storage channel; no owner relay, Cloudflare video proxy, external player handoff, legacy deep-link routing or bundled sample content.
+These requirements supersede older historical notes where they conflict as of this milestone. The viewer architecture remains per-viewer TDLib direct access to the private Telegram storage channel; no owner relay, Cloudflare video proxy, external player handoff or bundled sample content. The later 2026-12-21 Conan routing requirement below supersedes the earlier "no legacy deep-link routing" note: the legacy cutoff and links are now admin-managed in D1.
 
 - [ ] Embedded VLC-style playback is a release requirement, with actual progressive Telegram range streaming, quality selection before playback, fullscreen, seeking, speed, audio/subtitle controls and a clear non-streamable fallback.
 - [ ] Optional resumable downloads and offline playback; cache cleanup is separate from downloads and must preserve account, ratings, comments and watch progress.
@@ -364,3 +364,28 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [ ] Verify latest Worker CI after all Telegram challenge tests and schema checks.
 - [ ] Verify latest Android CI after staff publishing and Telegram challenge UI.
 - [ ] The Telegram bot webhook must be registered before staff deep-link verification can complete; app should show a retryable pending state if not active.
+
+## Admin-managed Conan episode routing — 2026-12-21
+
+- [x] Added D1 migration 0012_legacy_episode_routing.sql: legacy_cutoff is stored in catalog_routing_settings, initially 1122; the Android app does not hardcode this cutoff.
+- [x] Added D1 migration 0013_episode_external_playback.sql for per-episode direct HTTPS video sources.
+- [x] Added owner/editor API to change the cutoff, add/replace/clear each episode's Telegram bot deep link, and manage post-cutoff external playback sources.
+- [x] Public catalog now returns legacy-routed episodes even without uploaded media, and returns external-source-only episodes after the configured cutoff.
+- [x] Android episode details open legacy bot links for the legacy route and play configured HTTPS video sources inside the app; existing approved Telegram quality playback remains available.
+- [x] Staff screen supports editing the cutoff, looking up any episode by number, editing/clearing the bot deep link and editing/clearing a post-cutoff HTTPS source.
+- [x] Added Worker tests for route visibility, cutoff changes, deep-link validation, external-source assignment and enforcement of the cutoff.
+- [ ] Worker CI failed on the first run because the new external-source test mocks did not implement the unbound D1 .first() call. The test mocks were corrected; a fresh CI result is still required.
+- [ ] Android Release CI run 50707647065 was still building the latest routing UI at last check; signature verification and artifact upload had not yet completed.
+- [ ] Apply migrations 0012 and 0013 only after explicit production deployment approval. They have not been applied to production.
+- [ ] Test real legacy bot deep links and post-cutoff video URLs on an Android device. Direct HTTPS media URLs are supported; DRM/login-gated watch pages are not guaranteed to play.
+- [ ] Rewarded ads remain unconfigured and non-blocking. No ad SDK/provider has been selected.
+- [ ] No Worker deployment, production D1 migration, merge to main, or production release has been performed.
+
+## Latest signed build artifact — 2026-12-21
+
+- [x] Android Release run 50706527510 built version 0.4.0 / versionCode 4, package com.dictatoreg.teleconnect, on commit 887ee452b0b4ca1da9bd87dc63e54e6f02bd112d.
+- [x] CI verified APK v2 signature and printed the existing signing certificate fingerprint; package metadata check passed.
+- [x] APK SHA-256: b3e3c53ffede4e0e094bc510968bd0ece980111a92056eddefb97a06c357f079.
+- [x] Developer credit "تطوير: Dictator_EG" and "@Dictator_EG" is present in the About section.
+- [ ] This older 0.4.0 artifact predates the current legacy-routing implementation and must not be presented as containing those changes.
+- [ ] Latest routing build still needs CI completion, artifact/signature verification, and real-device testing.
