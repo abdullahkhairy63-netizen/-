@@ -50,9 +50,10 @@ object EpisodeQualityCatalogMapper {
             val chatId = row.optString("telegram_chat_id").toLongOrNull()
             val messageId = row.optString("telegram_message_id").toLongOrNull()
             val playbackUrl = row.optString("playback_url").takeIf { it.startsWith("https://") }
-            val directTelegramReady = chatId != null && chatId != 0L && messageId != null && messageId > 0L
-            val legacyReady = row.optString("status") == "ready" &&
-                row.optString("ingestion_status") == "imported" && playbackUrl != null
+            val mediaImported = row.optString("status") == "ready" &&
+                row.optString("ingestion_status") == "imported"
+            val directTelegramReady = mediaImported && chatId != null && chatId != 0L && messageId != null && messageId > 0L
+            val legacyReady = mediaImported && playbackUrl != null
             result += EpisodeQuality(
                 id = id,
                 label = label,
