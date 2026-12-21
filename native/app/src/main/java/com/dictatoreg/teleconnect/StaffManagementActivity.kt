@@ -33,6 +33,8 @@ private data class StaffRequestRow(val id: String, val username: String, val tel
 private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
 private data class ConanAdminItem(val id: String, val slug: String, val title: String, val status: String)
 private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String, val legacyBotLink: String? = null, val externalPlaybackUrl: String? = null)
+private data class UploadRequestRow(val id: String, val entryId: String, val title: String, val status: String, val telegramApproved: Boolean, val receivedCount: Int)
+private data class UploadRequestDetail(val id: String, val entryId: String, val title: String, val status: String, val expectedQualities: List<String>, val receivedQualities: List<String>, val telegramApproved: Boolean)
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -119,6 +121,10 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var legacyEpisodeNumberLookup by remember { mutableStateOf("") }
     var routingMessage by remember { mutableStateOf("") }
     var routingBusy by remember { mutableStateOf(false) }
+    var uploadRequests by remember { mutableStateOf(emptyList<UploadRequestRow>()) }
+    var selectedUploadRequest by remember { mutableStateOf<UploadRequestDetail?>(null) }
+    var uploadQueueBusy by remember { mutableStateOf(false) }
+    var uploadQueueMessage by remember { mutableStateOf("") }
 
     var botStatus by remember { mutableStateOf("لم يتم فحص اتصال البوت بعد.") }
     var botLink by remember { mutableStateOf("") }
@@ -192,6 +198,30 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
         }
     }
 
+    fun loadUploadRequests(current: StaffSession) {
+        scope.launch {
+            uploadQueueBusy = true
+            try {
+                val rows = api.call("/v1/admin/upload-requests", token = current.token)
+                    .optJSONArray("items") ?: JSONArray()
+                uploadRequests = (0 until rows.length()).mapNotNull { index ->
+                    rows.optJSONObject(index)?.let { row ->
+                        UploadRequestRow(
+                            row.optString("id"),
+                            row.optString("catalog_entry_id"),
+                            row.optString("entry_title").takeIf { it.isNotBlank() && it != "null" } ?: row.optString("item_title"),
+                            row.optString("status"),
+                            row.optBoolean("telegram_approved"),
+                            row.optInt("received_media_count")
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                uploadQueueMessage = e.message ?: "تعذر تحميل طلبات الرفع."
+            } finally { uploadQueueBusy = false }
+        }
+    }
+
     fun createEpisodeAndRequestUpload(current: StaffSession) {
         if (publishingBusy) return
         val season = seasonInput.toIntOrNull()
@@ -217,6 +247,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     .put("notes", uploadNotes.trim()))
                 selectedEpisodeId = entryId
                 publishingMessage = "تم إنشاء الحلقة وإرسال طلب رفعها إلى بوت تيليجرام. ارفع الملفات ردًا على رسالة الطلب في قناة التخزين."
+                loadUploadRequests(current)
                 episodeInput = ""
                 episodeTitle = ""
                 uploadNotes = ""
@@ -243,6 +274,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     .put("expected_qualities", JSONArray(selectedQualities.sorted()))
                     .put("notes", uploadNotes.trim()))
                 publishingMessage = "تم إرسال طلب رفع الحلقة إلى بوت تيليجرام. ارفع الملفات ردًا على رسالة الطلب في قناة التخزين."
+                loadUploadRequests(current)
                 uploadNotes = ""
             } catch (e: Exception) {
                 publishingMessage = e.message ?: "تعذر إرسال طلب رفع الحلقة."
@@ -444,10 +476,61 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     session = current
                     password = ""
                     loadDashboard(current)
-                    if (current.role in setOf("owner", "administrator", "editor")) loadRouting(current)
+                    if (current.role in setOf("owner", "administrator", "editor")) {
+                        loadRouting(current)
+                        loadUploadRequests(current)
+                    }
                 }
             } catch (e: Exception) { message = e.message ?: "تعذر إكمال العملية." }
             finally { busy = false }
+        }
+    }
+
+    fun loadUploadRequestDetail(current: StaffSession, row: UploadRequestRow) {
+        scope.launch {
+            uploadQueueBusy = true
+            try {
+                val result = api.call("/v1/admin/upload-requests/${row.id}", token = current.token)
+                val request = result.optJSONObject("request") ?: JSONObject()
+                val expectedJson = runCatching { JSONArray(request.optString("expected_qualities_json", "[]")) }.getOrDefault(JSONArray())
+                val expected = (0 until expectedJson.length()).mapNotNull { expectedJson.optString(it).takeIf(String::isNotBlank) }
+                val media = result.optJSONArray("media") ?: JSONArray()
+                val received = (0 until media.length()).mapNotNull { media.optJSONObject(it)?.optString("quality_label")?.takeIf(String::isNotBlank) }
+                selectedUploadRequest = UploadRequestDetail(
+                    request.optString("id", row.id),
+                    request.optString("catalog_entry_id", row.entryId),
+                    request.optString("entry_title", row.title),
+                    request.optString("status", row.status),
+                    expected,
+                    received,
+                    request.optBoolean("telegram_approved", row.telegramApproved)
+                )
+                uploadQueueMessage = "تم تحديث تفاصيل طلب الرفع."
+            } catch (e: Exception) {
+                uploadQueueMessage = e.message ?: "تعذر تحميل تفاصيل طلب الرفع."
+            } finally { uploadQueueBusy = false }
+        }
+    }
+
+    fun publishEpisodeFromRequest(current: StaffSession) {
+        val detail = selectedUploadRequest ?: return
+        val complete = detail.expectedQualities.isNotEmpty() &&
+            detail.expectedQualities.all { it in detail.receivedQualities }
+        if (!detail.telegramApproved || !complete || detail.entryId.isBlank()) {
+            uploadQueueMessage = "لا يمكن النشر قبل اعتماد البوت واستلام كل الجودات المطلوبة."
+            return
+        }
+        scope.launch {
+            uploadQueueBusy = true
+            try {
+                api.call("/v1/admin/catalog/entries/${detail.entryId}/publish", "POST", current.token)
+                uploadQueueMessage = "تم نشر الحلقة ${detail.title} في فهرس المشاهدة."
+                selectedUploadRequest = null
+                loadUploadRequests(current)
+                if (selectedSeriesId.isNotBlank()) loadEpisodeEntries(current, selectedSeriesId)
+            } catch (e: Exception) {
+                uploadQueueMessage = e.message ?: "تعذر نشر الحلقة."
+            } finally { uploadQueueBusy = false }
         }
     }
 
@@ -805,6 +888,48 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                 }
                                 if (publishingMessage.isNotBlank()) Text(publishingMessage, color = MaterialTheme.colorScheme.primary)
                                 if (publishingBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+                if (current.role in setOf("owner", "administrator", "editor")) {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("طلبات رفع الحلقات", style = MaterialTheme.typography.titleMedium)
+                                Text("بعد رفع كل الجودات واعتماد البوت، افتح الطلب وانشر الحلقة لتظهر للمشاهدين.", style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(onClick = { loadUploadRequests(current) }, enabled = !uploadQueueBusy) { Text("تحديث طلبات الرفع") }
+                                if (uploadQueueMessage.isNotBlank()) Text(uploadQueueMessage, color = MaterialTheme.colorScheme.primary)
+                                if (uploadQueueBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                if (uploadRequests.isEmpty()) Text("لا توجد طلبات رفع مفتوحة حاليًا.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    items(uploadRequests, key = { it.id }) { row ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(row.title, style = MaterialTheme.typography.titleSmall)
+                                Text("الحالة: ${row.status} • ملفات مستلمة: ${row.receivedCount}", style = MaterialTheme.typography.bodySmall)
+                                Text(if (row.telegramApproved) "اعتماد البوت: تم" else "اعتماد البوت: بانتظار", style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(onClick = { loadUploadRequestDetail(current, row) }, enabled = !uploadQueueBusy) { Text("تفاصيل الطلب") }
+                            }
+                        }
+                    }
+                    selectedUploadRequest?.let { detail ->
+                        item {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("تفاصيل: ${detail.title}", style = MaterialTheme.typography.titleMedium)
+                                    Text("الجودات المطلوبة: ${detail.expectedQualities.joinToString("، ")}")
+                                    Text("الجودات المستلمة: ${detail.receivedQualities.joinToString("، ")}")
+                                    Text(if (detail.telegramApproved) "البوت اعتمد الطلب" else "لم يعتمد البوت الطلب بعد")
+                                    val readyToPublish = detail.telegramApproved && detail.expectedQualities.isNotEmpty() &&
+                                        detail.expectedQualities.all { it in detail.receivedQualities } && detail.entryId.isNotBlank()
+                                    Button(onClick = { publishEpisodeFromRequest(current) }, enabled = readyToPublish && !uploadQueueBusy, modifier = Modifier.fillMaxWidth()) {
+                                        Text("نشر الحلقة للمشاهدين")
+                                    }
+                                    TextButton(onClick = { selectedUploadRequest = null }) { Text("إغلاق التفاصيل") }
+                                }
                             }
                         }
                     }
