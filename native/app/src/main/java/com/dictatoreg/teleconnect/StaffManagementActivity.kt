@@ -1,6 +1,8 @@
 package com.dictatoreg.teleconnect
 
 import android.os.Bundle
+import android.net.Uri
+import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -88,6 +90,11 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var requestMode by remember { mutableStateOf(false) }
+    var telegramChallengeToken by remember { mutableStateOf("") }
+    var telegramChallengeLink by remember { mutableStateOf("") }
+    var telegramVerified by remember { mutableStateOf(false) }
+    var telegramUsername by remember { mutableStateOf("") }
+    var challengeBusy by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var requests by remember { mutableStateOf(emptyList<StaffRequestRow>()) }
@@ -344,16 +351,65 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
         }
     }
 
+    fun createTelegramChallenge() {
+        if (challengeBusy) return
+        scope.launch {
+            challengeBusy = true
+            telegramVerified = false
+            telegramChallengeToken = ""
+            telegramChallengeLink = ""
+            try {
+                val result = api.call("/v1/staff-requests/telegram-challenge", "POST")
+                telegramChallengeToken = result.getString("challenge_token")
+                telegramChallengeLink = result.getString("bot_link")
+                message = "افتح رابط البوت واضغط Start، ثم ارجع واضغط التحقق."
+            } catch (e: Exception) {
+                message = e.message ?: "تعذر إنشاء رابط تحقق Telegram."
+            } finally { challengeBusy = false }
+        }
+    }
+
+    fun verifyTelegramChallenge() {
+        val token = telegramChallengeToken
+        if (token.isBlank() || challengeBusy) return
+        scope.launch {
+            challengeBusy = true
+            try {
+                val result = api.call("/v1/staff-requests/telegram-challenge/$token")
+                telegramVerified = result.optBoolean("verified")
+                telegramUsername = result.optString("telegram_username").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                message = if (telegramVerified) {
+                    "تم إثبات حساب Telegram ${if (telegramUsername.isNotBlank()) "@$telegramUsername" else "الخاص بك"} بنجاح."
+                } else {
+                    when (result.optString("status")) {
+                        "expired" -> "انتهت صلاحية الرابط. أنشئ رابط تحقق جديدًا."
+                        else -> "لم يصل تأكيد Telegram بعد. افتح رابط البوت واضغط Start ثم أعد التحقق."
+                    }
+                }
+            } catch (e: Exception) {
+                message = e.message ?: "تعذر فحص إثبات Telegram."
+            } finally { challengeBusy = false }
+        }
+    }
+
     fun submitAuth() {
         if (busy) return
         scope.launch {
             busy = true; message = ""
             try {
                 if (requestMode) {
+                    check(telegramVerified && telegramChallengeToken.isNotBlank()) {
+                        "لازم تثبت حساب Telegram الأول."
+                    }
                     api.call("/v1/staff-requests", "POST", body = JSONObject()
-                        .put("username", username.trim()).put("password", password))
+                        .put("username", username.trim())
+                        .put("password", password)
+                        .put("telegram_challenge_token", telegramChallengeToken))
                     password = ""
-                    message = "طلبك اتبعت للمالك. الدخول متاح بعد الموافقة."
+                    telegramChallengeToken = ""
+                    telegramChallengeLink = ""
+                    telegramVerified = false
+                    message = "طلبك اتبعت للمالك بعد التحقق من حساب Telegram. الدخول متاح بعد الموافقة."
                 } else {
                     val result = api.call("/v1/auth/login", "POST", body = JSONObject()
                         .put("username", username.trim()).put("password", password))
@@ -401,13 +457,43 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
             TextButton(onClick = onClose) { Text("إغلاق") }
         }
         if (session == null) {
-            Text("حساب الإدارة منفصل تمامًا عن تسجيل الدخول بتليجرام.")
+            Text(if (requestMode) "طلب المشرف مرتبط بحساب Telegram موثّق. لن يقبل الخادم رقم Telegram مرسلًا من التطبيق دون إثبات عبر البوت." else "حساب الإدارة منفصل عن جلسة المشاهدة، ويحتاج اسم المستخدم وكلمة المرور.")
             OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("اسم المستخدم") }, singleLine = true)
-            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            Button(onClick = { submitAuth() }, enabled = !busy && username.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                Text(if (busy) "جارٍ التنفيذ…" else if (requestMode) "إرسال طلب الانضمام" else "تسجيل الدخول")
+            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور (12 حرفًا على الأقل)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            if (requestMode) {
+                OutlinedButton(onClick = { createTelegramChallenge() }, enabled = !challengeBusy, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (challengeBusy) "جارٍ تجهيز التحقق…" else "1. إنشاء رابط تحقق Telegram")
+                }
+                if (telegramChallengeLink.isNotBlank()) {
+                    Button(onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(telegramChallengeLink)))
+                        }.onFailure { message = "تعذر فتح Telegram. انسخ الرابط وافتحه يدويًا." }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("2. فتح البوت والضغط على Start") }
+                    OutlinedButton(onClick = { verifyTelegramChallenge() }, enabled = !challengeBusy, modifier = Modifier.fillMaxWidth()) {
+                        Text("3. التحقق من حساب Telegram")
+                    }
+                }
+                if (telegramVerified) Text(
+                    "تم التحقق: ${if (telegramUsername.isNotBlank()) "@$telegramUsername" else "حساب Telegram"}",
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
-            TextButton(onClick = { requestMode = !requestMode; message = "" }) {
+            Button(
+                onClick = { submitAuth() },
+                enabled = !busy && username.isNotBlank() && password.isNotBlank() && (!requestMode || telegramVerified),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (busy) "جارٍ التنفيذ…" else if (requestMode) "4. إرسال طلب المشرف" else "تسجيل الدخول")
+            }
+            TextButton(onClick = {
+                requestMode = !requestMode
+                telegramChallengeToken = ""
+                telegramChallengeLink = ""
+                telegramVerified = false
+                telegramUsername = ""
+                message = ""
+            }) {
                 Text(if (requestMode) "لدي حساب معتمد — تسجيل الدخول" else "طلب الانضمام لفريق الإدارة")
             }
         } else {
