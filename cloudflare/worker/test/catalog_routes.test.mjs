@@ -101,7 +101,7 @@ test("authorized staff can list existing Conan entries before requesting uploads
   assert.equal(result.items.length, 1);
   assert.equal(result.items[0].entry_number, 1);
   assert.equal(result.page_size, 100);
-  assert.match(statements[1], /ORDER BY COALESCE\\(season_number, 0\\)/);
+  assert.ok(statements[1].includes("ORDER BY COALESCE(season_number, 0)"));
 });
 
 test("viewers cannot list unpublished admin catalog entries", async () => {
