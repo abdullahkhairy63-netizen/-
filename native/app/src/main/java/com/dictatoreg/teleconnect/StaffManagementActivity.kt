@@ -115,6 +115,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var publishingMessage by remember { mutableStateOf("") }
     var legacyCutoff by remember { mutableStateOf("1122") }
     var legacyBotLink by remember { mutableStateOf("") }
+    var legacyEpisodeNumberLookup by remember { mutableStateOf("") }
     var routingMessage by remember { mutableStateOf("") }
     var routingBusy by remember { mutableStateOf(false) }
 
@@ -442,6 +443,44 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
         }
     }
 
+    fun loadLegacyEpisodeByNumber(current: StaffSession) {
+        val number = legacyEpisodeNumberLookup.toIntOrNull()
+        if (number == null || number !in 1..20000 || selectedSeriesId.isBlank()) {
+            routingMessage = "اكتب رقم حلقة صحيحًا واختر فهرس كونان."
+            return
+        }
+        scope.launch {
+            routingBusy = true
+            try {
+                val result = api.call(
+                    "/v1/admin/catalog/items/$selectedSeriesId/entries?episode_number=$number",
+                    token = current.token
+                ).optJSONArray("items") ?: JSONArray()
+                val found = (0 until result.length()).mapNotNull { index ->
+                    result.optJSONObject(index)?.let { row ->
+                        ConanAdminEntry(
+                            row.optString("id"), row.optString("entry_type"),
+                            row.optInt("season_number", -1).takeIf { it >= 0 },
+                            row.optInt("entry_number", -1).takeIf { it >= 0 },
+                            row.optString("title"), row.optString("status"),
+                            row.optString("legacy_bot_link").takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") }
+                        )
+                    }
+                }.firstOrNull { it.entryType == "episode" && it.number == number }
+                if (found == null) {
+                    routingMessage = "الحلقة $number غير موجودة في الفهرس. أنشئها أولًا."
+                } else {
+                    episodeEntries = (episodeEntries.filterNot { it.id == found.id } + found)
+                    selectedEpisodeId = found.id
+                    legacyBotLink = found.legacyBotLink.orEmpty()
+                    routingMessage = "تم تحميل الحلقة $number لإدارة رابطها."
+                }
+            } catch (e: Exception) {
+                routingMessage = e.message ?: "تعذر البحث عن الحلقة."
+            } finally { routingBusy = false }
+        }
+    }
+
     fun saveLegacyCutoff(current: StaffSession) {
         val cutoff = legacyCutoff.toIntOrNull()
         if (cutoff == null || cutoff !in 0..20000) {
@@ -675,6 +714,16 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                     Text("الحلقات حتى الرقم المحدد تفتح رابط البوت الذي تديره هنا. ما بعده يعتمد على مصادر الفيديو والجودات المعتمدة داخل التطبيق.", style = MaterialTheme.typography.bodySmall)
                                     OutlinedTextField(legacyCutoff, { legacyCutoff = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("آخر رقم حلقة يوجّه إلى البوت") }, singleLine = true)
                                     OutlinedButton(onClick = { saveLegacyCutoff(current) }, enabled = !routingBusy, modifier = Modifier.fillMaxWidth()) { Text("حفظ قاعدة التوجيه") }
+                                    OutlinedTextField(
+                                        legacyEpisodeNumberLookup,
+                                        { legacyEpisodeNumberLookup = it.filter(Char::isDigit).take(5) },
+                                        Modifier.fillMaxWidth(),
+                                        label = { Text("رقم الحلقة لإدارة رابطها") },
+                                        singleLine = true
+                                    )
+                                    OutlinedButton(onClick = { loadLegacyEpisodeByNumber(current) }, enabled = !routingBusy && legacyEpisodeNumberLookup.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                                        Text("تحميل الحلقة بالرقم")
+                                    }
                                     OutlinedTextField(legacyBotLink, { legacyBotLink = it.take(2048) }, Modifier.fillMaxWidth(), label = { Text("رابط بوت الحلقة المختارة (t.me/...?...start=...)") }, singleLine = true)
                                     OutlinedButton(onClick = { saveLegacyLink(current) }, enabled = !routingBusy && selectedEpisodeId.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                                         Text(if (legacyBotLink.isBlank()) "حذف رابط الحلقة المختارة" else "حفظ / استبدال رابط الحلقة")
