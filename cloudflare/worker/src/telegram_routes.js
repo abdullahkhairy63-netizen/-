@@ -26,6 +26,11 @@ function equalBytes(a, b) {
 async function sha256(value) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
+function b64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
 
 async function telegramApi(env, method, payload = {}) {
   const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
@@ -195,6 +200,46 @@ async function processPrivateCommand(update, env) {
   const firstToken = text.split(" ", 1)[0];
   const command = firstToken.startsWith("/") ? firstToken.slice(1).split("@", 1)[0].toLowerCase() : "";
   if (chat?.type !== "private" || !["start", "help"].includes(command)) return false;
+
+  const startPayload = text.split(/\\s+/, 2)[1] || "";
+  const staffChallenge = command === "start" ? startPayload.match(/^staff_([A-Za-z0-9_-]{20,32})$/) : null;
+  if (staffChallenge) {
+    const tokenHash = b64url(await sha256(staffChallenge[1]));
+    const challenge = await env.DB.prepare(
+      "SELECT id, status, expires_at FROM telegram_identity_challenges WHERE token_hash = ? AND purpose = 'staff_request' LIMIT 1"
+    ).bind(tokenHash).first();
+    let replyText;
+    if (!challenge) {
+      replyText = "رابط التحقق غير صالح أو انتهت صلاحيته. ارجع إلى التطبيق واطلب رابط تحقق جديدًا.";
+    } else if (challenge.status === "verified" || challenge.status === "consumed") {
+      replyText = "تم التحقق من حساب Telegram بالفعل. ارجع إلى التطبيق لإكمال طلب الانضمام.";
+    } else if (challenge.status !== "pending" || Date.parse(challenge.expires_at) <= Date.now()) {
+      await env.DB.prepare("UPDATE telegram_identity_challenges SET status = 'expired' WHERE id = ? AND status = 'pending'")
+        .bind(challenge.id).run();
+      replyText = "انتهت صلاحية رابط التحقق. ارجع إلى التطبيق واطلب رابطًا جديدًا.";
+    } else {
+      const verifiedAt = new Date().toISOString();
+      const updated = await env.DB.prepare(
+        "UPDATE telegram_identity_challenges SET status = 'verified', telegram_user_id = ?, telegram_username = ?, verified_at = ? WHERE id = ? AND status = 'pending' AND expires_at > ?"
+      ).bind(
+        String(message.from?.id || ""),
+        typeof message.from?.username === "string" ? message.from.username : null,
+        verifiedAt,
+        challenge.id,
+        verifiedAt
+      ).run();
+      if (updated.meta?.changes === 1) {
+        replyText = "تم إثبات حساب Telegram بنجاح. ارجع إلى تطبيق المتحري الصغير واضغط متابعة التحقق لإرسال طلب المشرف.";
+      } else {
+        replyText = "تعذر تأكيد الرابط. اطلب رابط تحقق جديدًا من التطبيق.";
+      }
+    }
+    await telegramApi(env, "sendMessage", { chat_id: chat.id, text: replyText, disable_web_page_preview: true });
+    await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?")
+      .bind(new Date().toISOString(), update.update_id).run();
+    return true;
+  }
+
   const reply = [
     "🕵️‍♂️ أهلًا بك في بوت TeleConnect — المتحري الصغير.", "",
     "البوت مخصص لاستقبال ملفات المحتوى في قناة التخزين الخاصة بالمالك وربطها بطلبات الرفع داخل التطبيق.", "",
