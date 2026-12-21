@@ -405,7 +405,7 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     const approve = body.approve === true;
     const role = body.role;
-    if (approve && (!ROLES.has(role) || (user.role === "administrator" && role === "administrator"))) return response(request, env, { error: "invalid_role" }, 400);
+    if (approve && (!ROLES.has(role) || role === "administrator")) return response(request, env, { error: "invalid_role" }, 400);
     if (approve && role === "administrator" && user.role === "owner") {
       const currentManager = await env.DB.prepare(
         "SELECT id FROM staff WHERE role = 'administrator' LIMIT 1"
@@ -446,7 +446,11 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     const target = await env.DB.prepare("SELECT id, role FROM staff WHERE id = ? LIMIT 1").bind(id).first();
     if (!target || target.role === "owner" || (user.role === "administrator" && target.role === "administrator")) return response(request, env, { error: "staff_not_found_or_protected" }, 404);
-    if (body.role !== undefined && (!ROLES.has(body.role) || (user.role === "administrator" && body.role === "administrator"))) return response(request, env, { error: "invalid_role" }, 400);
+    if (body.role !== undefined && (!ROLES.has(body.role) || (body.role === "administrator" && user.role !== "owner"))) return response(request, env, { error: "invalid_role" }, 400);
+    if (body.role === "administrator" && user.role === "owner" && target.role !== "administrator") {
+      const currentManager = await env.DB.prepare("SELECT id FROM staff WHERE role = 'administrator' LIMIT 1").first();
+      if (currentManager && currentManager.id !== id) return response(request, env, { error: "manager_already_assigned" }, 409);
+    }
     if (body.active !== undefined && typeof body.active !== "boolean") return response(request, env, { error: "invalid_active_value" }, 400);
     await env.DB.prepare(
       "UPDATE staff SET role = COALESCE(?, role), active = COALESCE(?, active), session_version = session_version + 1 WHERE id = ?"
