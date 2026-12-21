@@ -424,7 +424,7 @@ test("upload request listing exposes Telegram approval and received-media count"
   assert.match(sql, /received_media_count/);
 });
 
-test("publishing an approved Conan episode closes its related upload requests", async () => {
+test("publishing requires every requested quality to be indexed and imported", async () => {
   const statements = [];
   const env = {
     DB: {
@@ -434,7 +434,7 @@ test("publishing an approved Conan episode closes its related upload requests", 
           bind: (...values) => ({
             first: async () => statement.includes("SELECT id, catalog_item_id, entry_type")
               ? { id: values[0], catalog_item_id: "conan-series", entry_type: "episode", status: "draft" }
-              : { id: "asset-1" },
+              : { id: "request-1" },
             run: async () => ({ meta: { changes: 1 } })
           })
         };
@@ -448,6 +448,37 @@ test("publishing an approved Conan episode closes its related upload requests", 
     { id: "editor-1", role: "editor" }
   );
   assert.equal(response.status, 200);
+  const readinessQuery = statements[1];
+  assert.match(readinessQuery, /telegram_upload_approvals/);
+  assert.match(readinessQuery, /status = 'ready' AND m\.ingestion_status = 'imported'/);
+  assert.match(readinessQuery, /json_each/);
   assert.ok(statements.some(statement => statement.includes("UPDATE upload_requests SET status = 'confirmed'")));
-  assert.ok(statements.some(statement => statement.includes("telegram_upload_approvals ua")));
+});
+
+test("publishing rejects approved uploads that have not been imported and indexed", async () => {
+  const statements = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        statements.push(statement);
+        return {
+          bind: (...values) => ({
+            first: async () => statement.includes("SELECT id, catalog_item_id, entry_type")
+              ? { id: values[0], catalog_item_id: "conan-series", entry_type: "episode", status: "draft" }
+              : null,
+            run: async () => ({ meta: { changes: 1 } })
+          })
+        };
+      }
+    }
+  };
+  const id = "44444444-4444-4444-8444-444444444444";
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/entries/" + id + "/publish", { method: "POST" }),
+    env,
+    { id: "editor-1", role: "editor" }
+  );
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "ingested_media_required" });
+  assert.equal(statements.some(statement => statement.includes("UPDATE catalog_entries SET status = 'published'")), false);
 });

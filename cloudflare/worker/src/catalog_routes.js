@@ -473,7 +473,15 @@ async function adminCatalog(request, env, user, path, method) {
     ).bind(id).first();
     if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
     const media = await env.DB.prepare(
-      "SELECT id FROM media_assets WHERE catalog_entry_id = ? AND status IN ('pending', 'ready') AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
+      "SELECT ur.id FROM upload_requests ur " +
+      "JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
+      "WHERE ur.catalog_entry_id = ? " +
+      "AND EXISTS (SELECT 1 FROM media_assets m WHERE m.upload_request_id = ur.id " +
+      "AND m.status = 'ready' AND m.ingestion_status = 'imported') " +
+      "AND NOT EXISTS (SELECT 1 FROM json_each(COALESCE(ur.expected_qualities_json, '[]')) expected " +
+      "WHERE NOT EXISTS (SELECT 1 FROM media_assets m WHERE m.upload_request_id = ur.id " +
+      "AND m.quality_label = expected.value AND m.status = 'ready' AND m.ingestion_status = 'imported')) " +
+      "LIMIT 1"
     ).bind(id).first();
     if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
     const now = new Date().toISOString();
@@ -482,9 +490,8 @@ async function adminCatalog(request, env, user, path, method) {
     ).bind(now, now, id).run();
     await env.DB.prepare(
       "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? " +
-      "WHERE catalog_entry_id = ? AND status IN ('pending', 'collecting') AND EXISTS (" +
-      "SELECT 1 FROM telegram_upload_approvals ua WHERE ua.upload_request_id = upload_requests.id)"
-    ).bind(user.id, now, now, id).run();
+      "WHERE id = ? AND status IN ('pending', 'collecting')"
+    ).bind(user.id, now, now, media.id).run();
     await audit(env, user.id, "catalog.entry.published", "catalog_entry", id);
     return reply(request, env, { id, status: "published" });
   }
@@ -817,7 +824,7 @@ async function adminUploads(request, env, user, path, method) {
     ).bind(id).first();
     if (!row) return reply(request, env, { error: "upload_request_not_found" }, 404);
     const assets = await env.DB.prepare(
-      "SELECT id, quality_label, container, source_kind, mime_type, file_name, duration_ms, file_size_bytes, status, telegram_message_id, created_at " +
+      "SELECT id, quality_label, container, source_kind, mime_type, file_name, duration_ms, file_size_bytes, status, ingestion_status, telegram_message_id, created_at " +
       "FROM media_assets WHERE upload_request_id = ? ORDER BY created_at ASC LIMIT 30"
     ).bind(id).all();
     return reply(request, env, { request: row, media: assets.results || [] });
