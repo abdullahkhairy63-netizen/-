@@ -113,3 +113,126 @@ test("viewers cannot list unpublished admin catalog entries", async () => {
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: "forbidden" });
 });
+
+
+test("legacy episode catalogue includes bot-routed episodes without uploaded media", async () => {
+  const statements = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        statements.push(statement);
+        return {
+          bind: (...values) => ({
+            all: async () => statement.includes("FROM catalog_entries e")
+              ? { results: [{
+                  id: "legacy-episode",
+                  catalog_item_id: "conan",
+                  entry_number: 1122,
+                  season_number: 1,
+                  title: "الحلقة 1122",
+                  parent_slug: "detective-conan",
+                  playback_route: "legacy_bot",
+                  legacy_bot_link: "https://t.me/ConanBot?start=ep1122"
+                }] }
+              : { results: [] }
+          })
+        };
+      }
+    }
+  };
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/catalog/episodes"),
+    env
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].playback_route, "legacy_bot");
+  assert.equal(result.items[0].legacy_bot_link, "https://t.me/ConanBot?start=ep1122");
+  assert.match(statements[0], /legacy_cutoff/);
+  assert.match(statements[0], /OR e\.entry_number <=/);
+});
+
+test("catalog managers can update the remote legacy episode cutoff", async () => {
+  const statements = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        statements.push(statement);
+        return { bind: (...values) => ({
+          run: async () => ({ meta: { changes: 1 } }),
+          first: async () => ({ legacy_cutoff: 1122, updated_at: "now" })
+        }) };
+      }
+    }
+  };
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/routing", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ legacy_cutoff: 1100 })
+    }),
+    env,
+    { id: "owner-1", role: "owner" }
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { legacy_cutoff: 1100, updated: true });
+  assert.match(statements[0], /ON CONFLICT\(singleton\) DO UPDATE/);
+});
+
+test("viewers cannot change the legacy episode cutoff", async () => {
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/routing", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ legacy_cutoff: 1100 })
+    }),
+    { DB: { prepare: () => { throw new Error("forbidden request must stop before database access"); } } },
+    { id: "viewer-1", role: "viewer" }
+  );
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "forbidden" });
+});
+
+test("catalog managers can replace or clear a legacy Telegram deep link", async () => {
+  const statements = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        statements.push(statement);
+        return { bind: (...values) => ({
+          first: async () => ({ id: values[0], entry_type: "episode" }),
+          run: async () => ({ meta: { changes: 1 } })
+        }) };
+      }
+    }
+  };
+  const id = "11111111-1111-4111-8111-111111111111";
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/entries/" + id + "/legacy-link", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ legacy_bot_link: "https://t.me/ConanBot?start=ep10" })
+    }),
+    env,
+    { id: "editor-1", role: "editor" }
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.legacy_bot_link, "https://t.me/ConanBot?start=ep10");
+  assert.match(statements[1], /UPDATE catalog_entries SET legacy_bot_link/);
+});
+
+test("legacy Telegram deep links reject non-Telegram or non-start URLs", async () => {
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/entries/11111111-1111-4111-8111-111111111111/legacy-link", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ legacy_bot_link: "https://example.com/episode/10" })
+    }),
+    { DB: { prepare: () => { throw new Error("invalid URL must stop before database access"); } } },
+    { id: "editor-1", role: "editor" }
+  );
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "invalid_legacy_bot_link" });
+});
