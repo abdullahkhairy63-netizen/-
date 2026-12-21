@@ -279,7 +279,7 @@ async function handle(request, env) {
           body: JSON.stringify({
             url: env.TELEGRAM_WEBHOOK_URL,
             secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-            allowed_updates: ["channel_post", "edited_channel_post", "callback_query", "chat_join_request"]
+            allowed_updates: ["message", "channel_post", "edited_channel_post", "callback_query", "chat_join_request"]
           })
         }
       );
