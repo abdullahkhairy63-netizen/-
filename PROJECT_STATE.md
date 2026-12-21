@@ -340,3 +340,16 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [x] First-run role choice now clearly distinguishes user registration from moderator/admin access and explains that Telegram login is required when starting private-channel playback.
 - [x] Replaced leftover generic archive branding in the detail screen with the correct **المتحري الصغير / عالم كونان** identity.
 - [ ] Verify the newest Android CI run for the exact latest native commit, including APK signing-certificate verification and artifact upload.
+
+## Viewer registration and Conan publishing increment — 2026-12-21
+
+- [x] Viewer entry now opens the existing TDLib Telegram login flow instead of silently entering the catalogue without registration.
+- [x] After Telegram authentication, the app joins the private storage channel; on success it returns to the Conan catalogue. Join failures remain visible and retryable.
+- [x] Added authenticated staff API to list existing catalogue entries for a series (up to 100), with role enforcement and tests.
+- [x] Added staff UI to choose the Conan series, select an existing episode or create a new numbered episode, choose requested qualities (1080p/720p/480p), and send an upload request to the Telegram bot.
+- [x] Fixed editor login dashboard loading so editors are not blocked by staff-administration endpoints they are not permitted to access.
+- [ ] Verify the latest Android build for the viewer-login and publishing UI changes, including signature verification.
+- [ ] Verify the latest Worker CI run after the new entry-list tests.
+- [ ] Staff registration still requires server-verifiable Telegram identity binding before release; a client-supplied Telegram ID must not be trusted.
+- [ ] Rewarded ads remain provider-unselected and must stay disabled/non-blocking until an SDK is selected and integrated.
+- [ ] No Worker deployment, D1 migration, main merge, or production release performed.
