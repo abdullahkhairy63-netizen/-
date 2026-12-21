@@ -295,6 +295,40 @@ function validLegacyBotLink(value) {
 }
 
 async function adminCatalog(request, env, user, path, method) {
+  if (method === "POST" && path === "/v1/admin/catalog/conan/legacy-episodes/bootstrap") {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    const settings = await env.DB.prepare(
+      "SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1 LIMIT 1"
+    ).first();
+    const cutoff = settings?.legacy_cutoff ?? 1122;
+    const series = await env.DB.prepare(
+      "SELECT id, status FROM catalog_items WHERE slug = 'detective-conan' AND content_type = 'series' LIMIT 1"
+    ).first();
+    if (!series) return reply(request, env, { error: "conan_series_missing" }, 404);
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE catalog_items SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
+    ).bind(now, now, series.id).run();
+    const seeded = await env.DB.prepare(
+      "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < ?) " +
+      "INSERT OR IGNORE INTO catalog_entries " +
+      "(id, catalog_item_id, entry_type, season_number, entry_number, title, synopsis, sort_order, status, published_at, created_at, updated_at) " +
+      "SELECT lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(2))) || '-' || lower(hex(randomblob(6))), " +
+      "?, 'episode', 1, n, 'الحلقة ' || n, 'مدخل ترقيم لإدارة رابط المشاهدة', n, 'published', ?, ?, ? FROM seq"
+    ).bind(cutoff, series.id, now, now, now).run();
+    const created = seeded.meta?.changes ?? 0;
+    await audit(env, user.id, "catalog.legacy_episodes.bootstrapped", "catalog_item", series.id, {
+      legacy_cutoff: cutoff,
+      created_entries: created
+    });
+    return reply(request, env, {
+      series_id: series.id,
+      legacy_cutoff: cutoff,
+      created_entries: created,
+      idempotent: true
+    });
+  }
+
   if (method === "GET" && path === "/v1/admin/catalog/routing") {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
     const settings = await env.DB.prepare(
