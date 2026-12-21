@@ -49,7 +49,9 @@ class PublicCatalogClient {
                             status = "published",
                             kind = "episode",
                             remoteSlug = parentSlug,
-                            entryNumber = number
+                            entryNumber = number,
+                            playbackRoute = row.optString("playback_route", "in_app"),
+                            legacyBotLink = row.optString("legacy_bot_link").takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") }
                         )
                     )
                 }
