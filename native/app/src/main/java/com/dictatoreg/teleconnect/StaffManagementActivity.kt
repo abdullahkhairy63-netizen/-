@@ -473,9 +473,9 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     "/v1/admin/catalog/entries/$entryId/legacy-link",
                     "PATCH",
                     current.token,
-                    JSONObject().put("legacy_bot_link", link.ifBlank { JSONObject.NULL })
+                    JSONObject().put("legacy_bot_link", if (link.isBlank()) JSONObject.NULL else link)
                 )
-                episodeEntries = episodeEntries.map { if (it.id == entryId) it.copy(legacyBotLink = link.ifBlank { null }) else it }
+                episodeEntries = episodeEntries.map { if (it.id == entryId) it.copy(legacyBotLink = if (link.isBlank()) null else link) else it }
                 routingMessage = if (link.isBlank()) "تم حذف رابط الحلقة." else "تم حفظ رابط الحلقة."
             } catch (e: Exception) {
                 routingMessage = e.message ?: "تعذر حفظ رابط الحلقة."
