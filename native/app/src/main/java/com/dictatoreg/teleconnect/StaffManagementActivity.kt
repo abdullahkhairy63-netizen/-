@@ -385,7 +385,7 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
                 result = "${entry.optString("title")} — مسودة"
                 editId = entry.getString("id")
                 editTitle = entry.optString("title")
-                editSynopsis = ""
+                editSynopsis = entry.optString("synopsis").takeUnless { it == "null" }.orEmpty()
                 selected = null
             } catch (e: Exception) {
                 result = e.message ?: "تعذر فتح الخانة."
