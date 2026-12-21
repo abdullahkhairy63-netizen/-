@@ -296,3 +296,29 @@ test("external playback URLs cannot override episodes still routed to the legacy
   assert.equal(response.status, 409);
   assert.deepEqual(await response.json(), { error: "legacy_route_active" });
 });
+
+
+test("public Conan episode catalogue caps requested page size at 100", async () => {
+  let sql = "";
+  let lastBind = 0;
+  const env = {
+    DB: {
+      prepare(statement) {
+        sql = statement;
+        return { bind: (...values) => {
+          lastBind = values.at(-1);
+          return { all: async () => ({ results: [] }) };
+        } };
+      }
+    }
+  };
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/catalog/episodes?limit=500"),
+    env
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.page_size, 100);
+  assert.equal(lastBind, 101);
+  assert.match(sql, /legacy_cutoff/);
+});
