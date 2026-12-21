@@ -29,7 +29,7 @@ async function sha256(value) {
 function b64url(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
 async function telegramApi(env, method, payload = {}) {
@@ -201,7 +201,7 @@ async function processPrivateCommand(update, env) {
   const command = firstToken.startsWith("/") ? firstToken.slice(1).split("@", 1)[0].toLowerCase() : "";
   if (chat?.type !== "private" || !["start", "help"].includes(command)) return false;
 
-  const startPayload = text.split(/\\s+/, 2)[1] || "";
+  const startPayload = text.trim().split(" ").filter(Boolean)[1] || "";
   const staffChallenge = command === "start" ? startPayload.match(/^staff_([A-Za-z0-9_-]{20,32})$/) : null;
   if (staffChallenge) {
     const tokenHash = b64url(await sha256(staffChallenge[1]));
