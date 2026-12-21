@@ -207,7 +207,7 @@ async function processStorageJoinRequest(update, env, storageId) {
 
 async function webhook(request, env) {
   const storageId = await getStorageChatId(env);
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET || !storageId) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
     return json({ error: "telegram_not_configured" }, 503);
   }
   const supplied = request.headers.get("x-telegram-bot-api-secret-token") || "";
@@ -224,6 +224,23 @@ async function webhook(request, env) {
     return json({ error: "invalid_json" }, 400);
   }
   if (!Number.isInteger(update?.update_id)) return json({ ok: true, ignored: true });
+  // Private /start is independent of channel setup; no privileged data is returned.
+  if (update.message) {
+    const message = update.message;
+    if (message.chat?.type === "private" && /^\/start(?:\s|$)/.test(String(message.text || ""))) {
+      try {
+        await telegramApi(env, "sendMessage", {
+          chat_id: message.chat.id,
+          text: "أهلًا بك في بوت المتحري الصغير. استخدم التطبيق لتسجيل الدخول وإدارة المحتوى."
+        });
+        return json({ ok: true, started: true });
+      } catch {
+        return json({ error: "telegram_reply_failed" }, 502);
+      }
+    }
+    return json({ ok: true, ignored: true });
+  }
+  if (!storageId) return json({ error: "storage_not_configured" }, 503);
 
   const insert = await env.DB.prepare(
     "INSERT OR IGNORE INTO telegram_updates (update_id, update_type, processing_status, received_at) VALUES (?, ?, 'received', ?)"
