@@ -211,7 +211,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                             row.optString("catalog_entry_id"),
                             row.optString("entry_title").takeIf { it.isNotBlank() && it != "null" } ?: row.optString("item_title"),
                             row.optString("status"),
-                            row.optBoolean("telegram_approved"),
+                            row.optInt("telegram_approved") == 1 || row.optBoolean("telegram_approved"),
                             row.optInt("received_media_count")
                         )
                     }
@@ -503,7 +503,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     request.optString("status", row.status),
                     expected,
                     received,
-                    request.optBoolean("telegram_approved", row.telegramApproved)
+                    request.optInt("telegram_approved") == 1 || request.optBoolean("telegram_approved", row.telegramApproved)
                 )
                 uploadQueueMessage = "تم تحديث تفاصيل طلب الرفع."
             } catch (e: Exception) {
