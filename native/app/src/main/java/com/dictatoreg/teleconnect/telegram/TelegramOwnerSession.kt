@@ -115,26 +115,6 @@ class TelegramUserSession(context: Context) {
             val pending = StorageChannel(channel.id, me.id, invite.inviteLink)
             credentialStore.savePendingStorageChannel(pending)
 
-            // Best effort only. The owner may add/promote the bot manually later.
-            runCatching {
-                val botChat = sendAwait<TdApi.Chat>(TdApi.SearchPublicChat(cleanBot))
-                val botUser = sendAwait<TdApi.User>(TdApi.GetUser(botChat.id))
-                val addResult = sendAwait<TdApi.FailedToAddMembers>(
-                    TdApi.AddChatMember(channel.id, botUser.id, 0)
-                )
-                check(addResult.failedToAddMembers.isEmpty()) {
-                    "Telegram could not add the platform bot to the private storage channel"
-                }
-                val botRights = TdApi.ChatAdministratorRights(
-                    false, false, true, true, false,
-                    false, false, false, false, false,
-                    false, false, false, false, false, false
-                )
-                val botStatus = TdApi.ChatMemberStatusAdministrator("", false, botRights)
-                sendAwait<TdApi.Ok>(
-                    TdApi.SetChatMemberStatus(channel.id, TdApi.MessageSenderUser(botUser.id), botStatus)
-                )
-            }
             pending
         }
 
