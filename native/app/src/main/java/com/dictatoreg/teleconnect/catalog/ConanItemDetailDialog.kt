@@ -64,7 +64,7 @@ fun ConanItemDetailDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onDismiss) { Text("رجوع", color = DetailBlue, fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.weight(1f))
-                    Text("تفاصيل المحتوى  /  DICTATOR ARCHIVE", color = DetailGold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text("المتحري الصغير  /  عالم كونان", color = DetailGold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
                 if (item.imageUrl.isNotBlank()) {
                     AsyncImage(
