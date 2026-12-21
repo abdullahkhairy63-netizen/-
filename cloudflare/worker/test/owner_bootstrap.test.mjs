@@ -173,6 +173,39 @@ test("owner setup can be retried on the same saved channel after the bot becomes
 });
 
 
+test("owner setup still succeeds if secondary audit logging fails", async () => {
+  const env = makeEnv();
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    if (sql.startsWith("INSERT INTO audit_events")) {
+      return { bind: () => ({ run: async () => { throw new Error("audit table temporarily unavailable"); } }) };
+    }
+    return originalPrepare(sql);
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = String(url).split("/").pop();
+    const payload = init.body ? JSON.parse(init.body) : {};
+    let result;
+    if (method === "getChat") result = { type: "channel" };
+    else if (method === "getMe") result = { id: 777000, username: "test_storage_bot", is_bot: true };
+    else if (method === "getChatMember") {
+      result = Number(payload.user_id) === 123456789
+        ? { status: "creator" }
+        : { status: "administrator" };
+    } else throw new Error("Unexpected Telegram API method: " + method);
+    return new Response(JSON.stringify({ ok: true, result }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(ownerRequest(), env);
+    assert.equal(response.status, 201);
+    assert.equal((await response.json()).message, "owner_initialized");
+    assert.equal(env.batchCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("owner registration returns immediately without waiting for webhook activation", async () => {
   const env = makeEnv();
   const originalFetch = globalThis.fetch;
