@@ -6,6 +6,7 @@
     <application
         tools:replace="android:allowBackup,android:label"
         android:allowBackup="false"
+        android:icon="@drawable/conan_launcher"
         android:label="المتحري الصغير"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
