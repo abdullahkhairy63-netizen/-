@@ -7,6 +7,7 @@ import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -696,7 +697,7 @@ private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onTogg
 
 @Composable
 private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ink).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.fillMaxSize().background(Ink).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("حسابك وإعداداتك", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Text("إدارة الاتصال والوصول للمنصة", color = Muted, fontSize = 11.sp)
         val settingsContext = LocalContext.current
