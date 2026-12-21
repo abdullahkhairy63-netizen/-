@@ -359,6 +359,7 @@ test("private /start deep link verifies the Telegram identity for a staff reques
     TELEGRAM_STORAGE_CHAT_ID: "-100123",
     DB: {
       prepare(sql) {
+        if (sql.includes("FROM platform_owner")) return { first: async () => null };
         return {
           bind(...args) {
             if (sql.startsWith("INSERT OR IGNORE INTO telegram_updates")) {
