@@ -121,3 +121,34 @@ test("editor cannot access staff administration", async () => {
   const response = await request("/v1/admin/staff-requests", user);
   assert.equal(response.status, 403);
 });
+
+test("staff applications reject client-supplied Telegram IDs without a verified bot challenge", async () => {
+  const user = { id: "public-client", username: "public", role: "viewer" };
+  const env = envFor(user);
+  let insertedRequest = false;
+  env.DB.prepare = sql => {
+    if (sql.startsWith("INSERT INTO login_attempts")) {
+      return { bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) };
+    }
+    if (sql.startsWith("SELECT attempts FROM login_attempts")) {
+      return { bind: () => ({ first: async () => ({ attempts: 1 }) }) };
+    }
+    if (sql.startsWith("DELETE FROM login_attempts")) {
+      return { bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) };
+    }
+    if (sql.startsWith("INSERT INTO staff_requests")) insertedRequest = true;
+    throw new Error("Unexpected SQL: " + sql);
+  };
+  const response = await worker.fetch(new Request(base + "/v1/staff-requests", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      username: "new_editor",
+      password: "long-enough-password",
+      telegram_user_id: "123456789"
+    })
+  }), env);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "telegram_identity_verification_required" });
+  assert.equal(insertedRequest, false);
+});
