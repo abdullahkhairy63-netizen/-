@@ -375,9 +375,11 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [x] Staff screen supports editing the cutoff, looking up any episode by number, editing/clearing the bot deep link and editing/clearing a post-cutoff HTTPS source.
 - [x] Added an idempotent admin action to create missing published episode-number slots from 1 through the current cutoff; no manual 1,122-row creation is required.
 - [x] Public episode catalogue now pages 100 at a time in numeric episode order, and Android follows cursors to load all returned episodes.
+- [x] Staff dashboard now lists open upload requests, shows Telegram approval and received media, checks all requested qualities, and publishes only after bot approval; publishing closes the associated upload request.
+- [x] Worker CI run 50708616796 passed: 44 tests, 0 failures, JavaScript syntax and all 13 D1 migrations validated.
 - [x] Added Worker tests for route visibility, cutoff changes, deep-link validation, external-source assignment and enforcement of the cutoff.
 - [x] Latest Worker CI run 50708272901 passed: 42 tests, 0 failures, JavaScript syntax and all D1 migrations including 0012 and 0013 validated.
-- [ ] Latest Android Release CI run 50708282431 is building the latest staff/routing UI; signature verification and artifact upload are still pending.
+- [ ] Latest Android Release CI run 50708634593 is queued/pending for the latest upload approval and publishing UI; signature verification and artifact upload are still pending.
 - [ ] Apply migrations 0012 and 0013 only after explicit production deployment approval. They have not been applied to production.
 - [ ] Test real legacy bot deep links and post-cutoff video URLs on an Android device. Direct HTTPS media URLs are supported; DRM/login-gated watch pages are not guaranteed to play.
 - [ ] Rewarded ads remain unconfigured and non-blocking. No ad SDK/provider has been selected.
