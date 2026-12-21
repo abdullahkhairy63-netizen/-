@@ -32,7 +32,7 @@ private data class StaffSession(val token: String, val username: String, val rol
 private data class StaffRequestRow(val id: String, val username: String)
 private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
 private data class ConanAdminItem(val id: String, val slug: String, val title: String, val status: String)
-private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String)
+private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String, val legacyBotLink: String? = null)
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +113,10 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var selectedQualities by remember { mutableStateOf(setOf("1080p", "720p", "480p")) }
     var publishingBusy by remember { mutableStateOf(false) }
     var publishingMessage by remember { mutableStateOf("") }
+    var legacyCutoff by remember { mutableStateOf("1122") }
+    var legacyBotLink by remember { mutableStateOf("") }
+    var routingMessage by remember { mutableStateOf("") }
+    var routingBusy by remember { mutableStateOf(false) }
 
     var botStatus by remember { mutableStateOf("لم يتم فحص اتصال البوت بعد.") }
     var botLink by remember { mutableStateOf("") }
@@ -132,7 +136,8 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                             row.optString("id"), row.optString("entry_type"),
                             row.optInt("season_number", -1).takeIf { it >= 0 },
                             row.optInt("entry_number", -1).takeIf { it >= 0 },
-                            row.optString("title"), row.optString("status")
+                            row.optString("title"), row.optString("status"),
+                            row.optString("legacy_bot_link").takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") }
                         )
                     }
                 }.filter { it.entryType == "episode" }
@@ -418,9 +423,63 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     session = current
                     password = ""
                     loadDashboard(current)
+                    if (current.role in setOf("owner", "administrator", "editor")) loadRouting(current)
                 }
             } catch (e: Exception) { message = e.message ?: "تعذر إكمال العملية." }
             finally { busy = false }
+        }
+    }
+
+    fun loadRouting(current: StaffSession) {
+        scope.launch {
+            routingBusy = true
+            try {
+                val result = api.call("/v1/admin/catalog/routing", token = current.token)
+                legacyCutoff = result.optInt("legacy_cutoff", 1122).toString()
+            } catch (e: Exception) {
+                routingMessage = e.message ?: "تعذر تحميل إعدادات توجيه الحلقات."
+            } finally { routingBusy = false }
+        }
+    }
+
+    fun saveLegacyCutoff(current: StaffSession) {
+        val cutoff = legacyCutoff.toIntOrNull()
+        if (cutoff == null || cutoff !in 0..20000) {
+            routingMessage = "اكتب رقمًا صحيحًا من 0 إلى 20000."
+            return
+        }
+        scope.launch {
+            routingBusy = true
+            try {
+                api.call("/v1/admin/catalog/routing", "PATCH", current.token, JSONObject().put("legacy_cutoff", cutoff))
+                routingMessage = "تم حفظ حد التوجيه: الحلقات حتى $cutoff عبر البوت."
+            } catch (e: Exception) {
+                routingMessage = e.message ?: "تعذر حفظ حد التوجيه."
+            } finally { routingBusy = false }
+        }
+    }
+
+    fun saveLegacyLink(current: StaffSession) {
+        val entryId = selectedEpisodeId
+        if (entryId.isBlank()) {
+            routingMessage = "اختَر الحلقة أولًا."
+            return
+        }
+        scope.launch {
+            routingBusy = true
+            try {
+                val link = legacyBotLink.trim()
+                api.call(
+                    "/v1/admin/catalog/entries/$entryId/legacy-link",
+                    "PATCH",
+                    current.token,
+                    JSONObject().put("legacy_bot_link", link.ifBlank { JSONObject.NULL })
+                )
+                episodeEntries = episodeEntries.map { if (it.id == entryId) it.copy(legacyBotLink = link.ifBlank { null }) else it }
+                routingMessage = if (link.isBlank()) "تم حذف رابط الحلقة." else "تم حفظ رابط الحلقة."
+            } catch (e: Exception) {
+                routingMessage = e.message ?: "تعذر حفظ رابط الحلقة."
+            } finally { routingBusy = false }
         }
     }
 
@@ -580,6 +639,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                                     Text("م${entry.season ?: 1} • ح${entry.number ?: 0} — ${entry.title} • ${entry.status}")
                                                 }, onClick = {
                                                     selectedEpisodeId = entry.id
+                                                    legacyBotLink = entry.legacyBotLink.orEmpty()
                                                     episodeMenu = false
                                                 })
                                             }
@@ -610,6 +670,16 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                     OutlinedButton(onClick = { loadSeriesCatalog(current) }, enabled = !publishingBusy, modifier = Modifier.fillMaxWidth()) {
                                         Text("تحديث فهرس الحلقات")
                                     }
+                                    Divider()
+                                    Text("توجيه حلقات كونان القديمة", style = MaterialTheme.typography.titleSmall)
+                                    Text("الحلقات حتى الرقم المحدد تفتح رابط البوت الذي تديره هنا. ما بعده يعتمد على مصادر الفيديو والجودات المعتمدة داخل التطبيق.", style = MaterialTheme.typography.bodySmall)
+                                    OutlinedTextField(legacyCutoff, { legacyCutoff = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("آخر رقم حلقة يوجّه إلى البوت") }, singleLine = true)
+                                    OutlinedButton(onClick = { saveLegacyCutoff(current) }, enabled = !routingBusy, modifier = Modifier.fillMaxWidth()) { Text("حفظ قاعدة التوجيه") }
+                                    OutlinedTextField(legacyBotLink, { legacyBotLink = it.take(2048) }, Modifier.fillMaxWidth(), label = { Text("رابط بوت الحلقة المختارة (t.me/...?...start=...)") }, singleLine = true)
+                                    OutlinedButton(onClick = { saveLegacyLink(current) }, enabled = !routingBusy && selectedEpisodeId.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (legacyBotLink.isBlank()) "حذف رابط الحلقة المختارة" else "حفظ / استبدال رابط الحلقة")
+                                    }
+                                    if (routingMessage.isNotBlank()) Text(routingMessage, color = MaterialTheme.colorScheme.primary)
                                 }
                                 if (publishingMessage.isNotBlank()) Text(publishingMessage, color = MaterialTheme.colorScheme.primary)
                                 if (publishingBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
