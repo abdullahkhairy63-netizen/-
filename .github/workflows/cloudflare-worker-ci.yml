@@ -2,15 +2,19 @@ name: Cloudflare Worker CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild"]
     paths:
       - "cloudflare/worker/**"
       - ".github/workflows/cloudflare-worker-ci.yml"
   pull_request:
+    branches: [main]
     paths:
       - "cloudflare/worker/**"
       - ".github/workflows/cloudflare-worker-ci.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   validate:
@@ -24,23 +28,122 @@ jobs:
         with:
           node-version: "22"
       - name: Check Worker JavaScript syntax
-        run: node --check src/index.js
-      - name: Validate D1 migration SQL
+        run: |
+          node --check src/index.js
+          node --check src/catalog_routes.js
+          node --check src/telegram_routes.js
+      - name: Test Telegram webhook security
+        run: node --test test/*.test.mjs
+      - name: Validate D1 migration SQL and TeleConnect schema
         run: |
           python3 - <<'PY'
           import sqlite3
           from pathlib import Path
+
           db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys = ON")
           migrations = sorted(Path("migrations").glob("*.sql"))
           for migration in migrations:
               db.executescript(migration.read_text())
-          tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-          expected = {"staff", "staff_requests", "login_attempts"}
+
+          tables = {row[0] for row in db.execute(
+              "SELECT name FROM sqlite_master WHERE type='table'"
+          )}
+          expected = {
+              "staff", "staff_requests", "login_attempts",
+              "catalog_items", "catalog_entries", "upload_requests",
+              "media_assets", "telegram_updates", "audit_events",
+              "viewer_progress", "telegram_upload_approvals"
+          }
           missing = expected - tables
           if missing:
               raise SystemExit(f"Missing D1 tables: {sorted(missing)}")
+
           columns = {row[1] for row in db.execute("PRAGMA table_info(staff)")}
           if "shared_password" not in columns:
-              raise SystemExit("Missing shared_password staff column")
-          print("D1 migrations validated:", ", ".join(m.name for m in migrations))
+              raise SystemExit("Missing historical shared_password column")
+          owner_columns = {row[1] for row in db.execute("PRAGMA table_info(platform_owner)")}
+          if "storage_invite_is_join_request" not in owner_columns:
+              raise SystemExit("Missing approval-gated storage invite marker")
+          media_columns = {row[1] for row in db.execute("PRAGMA table_info(media_assets)")}
+          required_media_columns = {"file_name", "mime_type", "source_kind"}
+          if required_media_columns - media_columns:
+              raise SystemExit(f"Missing media metadata columns: {sorted(required_media_columns - media_columns)}")
+
+          # Verify foreign keys and indexes are materialized by SQLite.
+          for table in sorted(expected):
+              db.execute(f"PRAGMA foreign_key_list({table})").fetchall()
+              db.execute(f"PRAGMA index_list({table})").fetchall()
+
+          # Exercise the partial unique index that protects published quality variants.
+          now = "2026-12-20T00:00:00.000Z"
+          db.execute(
+              "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at, shared_password) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?, 0)",
+              ("owner-1", "owner", "owner", "hash", "salt", now),
+          )
+          db.execute(
+              "INSERT INTO catalog_items (id, content_type, slug, title, status, published_at, created_by, created_at, updated_at) VALUES (?, 'series', ?, ?, 'published', ?, ?, ?, ?)",
+              ("item-1", "sample-series", "Sample Series", now, "owner-1", now, now),
+          )
+          db.execute(
+              "INSERT INTO catalog_entries (id, catalog_item_id, entry_type, season_number, entry_number, title, status, published_at, created_at, updated_at) VALUES (?, ?, 'episode', 1, 1, ?, 'published', ?, ?, ?)",
+              ("entry-1", "item-1", "Episode 1", now, now, now),
+          )
+          db.execute(
+              "INSERT INTO upload_requests (id, catalog_item_id, catalog_entry_id, requested_by, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'collecting', ?, ?)",
+              ("request-1", "item-1", "entry-1", "owner-1", now, now),
+          )
+          asset_columns = "(id, catalog_item_id, catalog_entry_id, upload_request_id, quality_label, telegram_chat_id, telegram_message_id, status, created_at, updated_at, source_kind)"
+          db.execute(
+              f"INSERT INTO media_assets {asset_columns} VALUES (?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, 'video')",
+              ("asset-1", "item-1", "entry-1", "request-1", "720p", "-1001", "101", now, now),
+          )
+          try:
+              db.execute(
+                  f"INSERT INTO media_assets {asset_columns} VALUES (?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, 'video')",
+                  ("asset-2", "item-1", "entry-1", "request-1", "720p", "-1001", "102", now, now),
+              )
+          except sqlite3.IntegrityError:
+              pass
+          else:
+              raise SystemExit("Duplicate ready quality was not blocked")
+          db.execute(
+              f"INSERT INTO media_assets {asset_columns} VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 'video')",
+              ("asset-3", "item-1", "entry-1", "request-1", "720p", "-1001", "103", now, now),
+          )
+          db.execute(
+              "INSERT INTO audit_events (id, actor_staff_id, action, entity_type, entity_id, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+              ("audit-1", "owner-1", "test.created", "test", "test-1", "{}", now),
+          )
+          for sql in [
+              "UPDATE audit_events SET action = 'tampered' WHERE id = 'audit-1'",
+              "DELETE FROM audit_events WHERE id = 'audit-1'",
+          ]:
+              try:
+                  db.execute(sql)
+              except sqlite3.IntegrityError:
+                  pass
+              else:
+                  raise SystemExit("Audit event immutability trigger did not block mutation")
+
+          approval_columns = {row[1] for row in db.execute("PRAGMA table_info(telegram_upload_approvals)")}
+          if {"upload_request_id", "telegram_user_id", "approved_at", "telegram_update_id"} - approval_columns:
+              raise SystemExit("Telegram approval schema is incomplete")
+          db.execute(
+              "INSERT INTO telegram_upload_approvals (upload_request_id, telegram_user_id, telegram_message_id, approved_at, telegram_update_id) VALUES (?, ?, ?, ?, ?)",
+              ("request-1", "123456789", "200", now, 1001),
+          )
+          for sql in [
+              "UPDATE telegram_upload_approvals SET telegram_user_id = 'tampered' WHERE upload_request_id = 'request-1'",
+              "DELETE FROM telegram_upload_approvals WHERE upload_request_id = 'request-1'",
+          ]:
+              try:
+                  db.execute(sql)
+              except sqlite3.IntegrityError:
+                  pass
+              else:
+                  raise SystemExit("Telegram approval immutability trigger did not block mutation")
+
+          print("D1 migrations, media quality, Telegram approval and audit immutability validated:", ", ".join(m.name for m in migrations))
+          print("TeleConnect tables validated:", ", ".join(sorted(expected)))
           PY

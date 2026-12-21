@@ -1,17 +1,27 @@
-# المتحري الصغير | The Little Detective
+# المتحري الصغير | Detective Conan
 
-Android application for the Little Detective / Detective Conan archive.
+An Android-first Conan media app with a private, shared TeleDrive-derived library.
 
-## Project principles
-- Native Flutter application; not a WebView wrapper.
-- Arabic RTL and English localization.
-- Dark cinematic interface, optimized for low-memory Android devices.
-- Dynamic catalog/content updates are separate from APK releases.
-- Admin-managed Telegram deep links for legacy episodes; never infer opaque start tokens.
-- Admin-managed external video sources for newer episodes with in-app playback when the source supports streaming and HTTP Range.
-- No paid storage dependency or R2 requirement.
+**User experience:** viewers see the Conan app only: episodes, movies, specials, OVA/ONA, manga, characters, news, posts and competitions. Browsing the public catalog does not require an account; playback uses each viewer’s own Telegram account and requires membership in the private storage channel. The storage engine is an implementation detail, never a generic cloud-drive screen.
 
-## Delivery workflow
+**Central ownership:** only the owner can sign in to initialize the shared Telegram/TeleDrive account and connect the private storage channel. The owner appoints one administrator (manager). The administrator can approve/invite staff within delegated permissions; staff can submit episodes, manga and news through the app's bot-mediated publishing workflow. The owner remains the highest authority and sole controller of the central account.
+
+The Android implementation is internally named TeleConnect while the product identity and launcher label are **المتحري الصغير | Detective Conan**.
+
+## Project documents
+- [Product specification](docs/TELECONNECT_SPEC.md)
+- [Conan content parity, design and artwork sources](docs/CONAN_CONTENT_PARITY_AND_DESIGN.md)
+- [Cloudflare variables/secrets template](docs/CLOUDFLARE_CONFIGURATION_TEMPLATE.md)
+- [Project state](PROJECT_STATE.md)
+- [VLC-class player decision and test matrix](docs/PLAYER_ENGINE_DECISION.md)
+- [Cloudflare Worker and D1 audit](docs/CLOUDFLARE_BACKEND_AUDIT.md)
+- [Cloudflare deployment checklist (not deployed)](docs/CLOUDFLARE_DEPLOYMENT_CHECKLIST.md)
+- [TDLib storage port plan](docs/TDLIB_STORAGE_PORT_PLAN.md)
+- [Public playback delivery decision](docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md)
+- [Telegram bot setup (not needed yet)](docs/TELEGRAM_BOT_SETUP.md)
+- [Dictator engineering standards](docs/DICTATOR_ENGINEERING.md)
+
+## Development workflow
 SPEC → PLAN → BUILD → TEST → REVIEW → SHIP.
 
-See [PROJECT_STATE.md](PROJECT_STATE.md) for the current implementation status and accepted scope.
+All rebuild work stays on `feature/detective-conan-mega-rebuild` until reviewed. The reference website is design-only; it is not embedded in the Android app. No credentials are committed. No production backend, bot, or Telegram owner session is configured until explicitly deployed and tested.

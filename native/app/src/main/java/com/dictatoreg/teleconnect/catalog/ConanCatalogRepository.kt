@@ -1,0 +1,47 @@
+package com.dictatoreg.teleconnect.catalog
+
+import android.content.Context
+
+data class ConanCatalogItem(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val imageUrl: String = "",
+    val subtitle: String = "",
+    val status: String = "published",
+    val kind: String = "",
+    val remoteSlug: String = "",
+    val entryNumber: Int? = null
+)
+
+data class ConanCatalogData(
+    val episodes: List<ConanCatalogItem>,
+    val movies: List<ConanCatalogItem>,
+    val specials: List<ConanCatalogItem>,
+    val characters: List<ConanCatalogItem>,
+    val manga: List<ConanCatalogItem>,
+    val trivia: List<ConanCatalogItem>,
+    val news: List<ConanCatalogItem>,
+    val posts: List<ConanCatalogItem> = emptyList(),
+    val ova: List<ConanCatalogItem> = emptyList()
+)
+
+/**
+ * No bundled/demo catalog is shipped in the viewer.
+ * Content is populated only from the Cloudflare catalog after the Telegram bot
+ * approval workflow has accepted the corresponding media.
+ */
+object ConanCatalogRepository {
+    @Suppress("UNUSED_PARAMETER")
+    fun load(context: Context): ConanCatalogData = ConanCatalogData(
+        episodes = emptyList(),
+        movies = emptyList(),
+        specials = emptyList(),
+        characters = emptyList(),
+        manga = emptyList(),
+        trivia = emptyList(),
+        news = emptyList(),
+        posts = emptyList(),
+        ova = emptyList()
+    )
+}

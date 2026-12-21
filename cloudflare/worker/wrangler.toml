@@ -1,14 +1,29 @@
-name = "little-detective-api"
+
+name = "teleconnect-api"
 main = "src/index.js"
 compatibility_date = "2026-12-20"
 workers_dev = true
 
 [[d1_databases]]
 binding = "DB"
-database_name = "little-detective-db"
-database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+database_name = "teleconnect-db"
+database_id = "79ab010b-87ec-4b95-8f53-15909e0325b6"
 migrations_dir = "migrations"
 
 [vars]
-# Add the production app/site origins here as a comma-separated list.
+# Add the TeleConnect app/site origins here as a comma-separated list.
 ALLOWED_ORIGINS = ""
+TELEGRAM_STORAGE_CHAT_ID = ""
+TELEGRAM_BOT_USERNAME = ""
+
+# Telegram webhook endpoint
+TELEGRAM_WEBHOOK_URL = "https://teleconnect-api.bndf1562.workers.dev/v1/telegram/webhook"
+
+# Comma-separated numeric Telegram user IDs allowed to press the approval button.
+TELEGRAM_APPROVER_IDS = ""
+
+# Set these as Worker secrets:
+# BOOTSTRAP_TOKEN
+# TELEGRAM_BOT_TOKEN
+# TELEGRAM_WEBHOOK_SECRET
+# SESSION_SECRET

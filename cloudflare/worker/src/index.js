@@ -1,3 +1,6 @@
+import { handleCatalogRoute } from "./catalog_routes.js";
+import { publicNumberedSlots } from "./numbered_slots.js";
+import { handleTelegramRoute } from "./telegram_routes.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const ROLES = new Set(["administrator", "editor", "moderator", "viewer"]);
 const PBKDF2_ITERATIONS = 210000;
@@ -59,6 +62,7 @@ async function authenticate(request, env) {
   let payload;
   try { payload = JSON.parse(new TextDecoder().decode(fromB64url(parts[0]))); } catch { return null; }
   if (!payload.sub || !Number.isInteger(payload.exp) || payload.exp <= Date.now() / 1000) return null;
+  if (payload.scope) return null;
   const user = await env.DB.prepare(
     "SELECT id, username, role, active, session_version FROM staff WHERE id = ? LIMIT 1"
   ).bind(payload.sub).first();
@@ -81,8 +85,8 @@ async function readBody(request) {
 function roleAllowed(user, capability) {
   const permissions = {
     owner: ["*"],
-    administrator: ["staff.read", "catalog.write", "news.write", "comments.moderate", "dashboard.read"],
-    editor: ["catalog.write", "news.write", "dashboard.read"],
+    administrator: ["staff.read", "catalog.write", "catalog.manage", "media.request", "media.confirm", "news.write", "comments.moderate", "dashboard.read"],
+    editor: ["catalog.write", "catalog.manage", "media.request", "news.write", "dashboard.read"],
     moderator: ["comments.moderate", "dashboard.read"],
     viewer: ["dashboard.read"]
   };
@@ -92,7 +96,7 @@ function roleAllowed(user, capability) {
 function corsHeaders(request, env) {
   const origin = request.headers.get("origin");
   const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  const headers = { "vary": "Origin", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type" };
+  const headers = { "vary": "Origin", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type,X-Bootstrap-Token" };
   if (origin && allowed.includes(origin)) headers["access-control-allow-origin"] = origin;
   return headers;
 }
@@ -109,8 +113,23 @@ async function rateLimit(request, env) {
   const row = await env.DB.prepare(
     "SELECT attempts FROM login_attempts WHERE ip_hash = ? AND window_start = ?"
   ).bind(ipHash, windowStart).first();
+  await env.DB.prepare("DELETE FROM login_attempts WHERE window_start < ?").bind(windowStart - 2 * 60 * 60 * 1000).run();
   return (row?.attempts || 0) <= 8;
 }
+async function writeAudit(env, actorId, action, entityType, entityId, metadata = {}) {
+  await env.DB.prepare(
+    "INSERT INTO audit_events (id, actor_staff_id, action, entity_type, entity_id, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(
+    crypto.randomUUID(),
+    actorId || null,
+    action,
+    entityType,
+    entityId,
+    JSON.stringify(metadata),
+    new Date().toISOString()
+  ).run();
+}
+
 async function handle(request, env) {
   if (!env.DB || !env.SESSION_SECRET) return json({ error: "service_not_configured" }, 503);
   const url = new URL(request.url);
@@ -118,30 +137,179 @@ async function handle(request, env) {
   const method = request.method.toUpperCase();
 
   if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
-  if (method === "GET" && path === "/health") return response(request, env, { ok: true, service: "little-detective-api" });
+
+  if (method === "POST" && path === "/v1/telegram/webhook") return handleTelegramRoute(request, env, null);
+  if (method === "GET" && path === "/health") return response(request, env, { ok: true, service: "teleconnect-api" });
+
+  if (method === "GET" && path === "/v1/catalog/slots") {
+    return publicNumberedSlots(request, env, new URL(request.url));
+  }
+
+  if (method === "GET" && (path === "/v1/catalog" || path.startsWith("/v1/catalog/"))) {
+    return handleCatalogRoute(request, env, null);
+  }
+
+  if (method === "GET" && path === "/v1/telegram/storage") {
+    const storage = await env.DB.prepare(
+      "SELECT storage_chat_id, storage_invite_link, storage_invite_is_join_request FROM platform_owner WHERE singleton = 1 LIMIT 1"
+    ).first();
+    if (!storage) return response(request, env, { error: "storage_not_initialized" }, 404);
+    // Never disclose legacy/direct invite links. Only server-created join-request links
+    // are eligible for the public viewer bootstrap flow.
+    if (storage.storage_invite_is_join_request !== 1 || !storage.storage_invite_link) {
+      return response(request, env, { error: "storage_invite_rotation_required" }, 503);
+    }
+    return response(request, env, {
+      chat_id: storage.storage_chat_id,
+      invite_link: storage.storage_invite_link,
+      requires_approval: false,
+      auto_approve: true
+    });
+  }
+
+  if (method === "GET" && path === "/v1/setup/status") {
+    const owner = await env.DB.prepare("SELECT staff_id FROM platform_owner WHERE singleton = 1 LIMIT 1").first();
+    const legacyOwner = owner ? null : await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
+    let telegramBotUsername = env.TELEGRAM_BOT_USERNAME || null;
+    if (!telegramBotUsername && env.TELEGRAM_BOT_TOKEN) {
+      try {
+        const botResponse = await fetch(
+          "https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe"
+        );
+        const botData = await botResponse.json();
+        if (botData.ok && botData.result?.is_bot && typeof botData.result.username === "string") {
+          telegramBotUsername = botData.result.username;
+        }
+      } catch { /* Setup remains available; the owner can retry after checking the bot token. */ }
+    }
+    return response(request, env, {
+      owner_initialized: Boolean(owner || legacyOwner),
+      owner_setup_available: !owner && !legacyOwner && Boolean(
+        env.BOOTSTRAP_TOKEN && env.TELEGRAM_BOT_TOKEN &&
+        env.TELEGRAM_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET
+      ),
+      telegram_bot_username: telegramBotUsername,
+      telegram_webhook_ready: Boolean(env.TELEGRAM_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET)
+    });
+  }
 
   if (method === "POST" && path === "/v1/setup/owner") {
-    if (!env.BOOTSTRAP_TOKEN) return response(request, env, { error: "bootstrap_disabled" }, 404);
+    if (!await rateLimit(request, env)) return response(request, env, { error: "too_many_attempts" }, 429);
+    if (!env.BOOTSTRAP_TOKEN || !env.TELEGRAM_BOT_TOKEN ||
+        !env.TELEGRAM_WEBHOOK_URL || !env.TELEGRAM_WEBHOOK_SECRET) {
+      return response(request, env, { error: "bootstrap_disabled" }, 404);
+    }
     const supplied = request.headers.get("x-bootstrap-token") || "";
     const a = await sha256(supplied), b = await sha256(env.BOOTSTRAP_TOKEN);
     if (!equalBytes(a, b)) return response(request, env, { error: "unauthorized" }, 401);
     let body;
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
-    if (!validUsername(body.username) || !validPassword(body.password)) {
-      return response(request, env, { error: "username_or_password_invalid", password_min_length: 12 }, 400);
+    const invalidFields = [];
+    if (!validUsername(body.username)) invalidFields.push("username");
+    if (!validPassword(body.password)) invalidFields.push("password");
+    const telegramUserId = String(body.telegram_user_id || "");
+    const storageChatId = String(body.storage_chat_id || "");
+    const isDigits = value => value.length >= 5 && value.length <= 16 &&
+      [...value].every(character => character >= "0" && character <= "9");
+    if (!isDigits(telegramUserId)) invalidFields.push("telegram_user_id");
+    if (!storageChatId.startsWith("-100") || !isDigits(storageChatId.slice(4))) invalidFields.push("storage_chat_id");
+    // Invite links are generated by the Bot API below with creates_join_request=true.
+    // Never accept a client-supplied invite URL as proof that it requires approval.
+    if (invalidFields.length) {
+      return response(request, env, {
+        error: "owner_setup_fields_invalid",
+        password_min_length: 12,
+        invalid_fields: invalidFields
+      }, 400);
     }
-    const existing = await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
-    if (existing) return response(request, env, { error: "owner_already_initialized" }, 409);
+    const existing = await env.DB.prepare("SELECT staff_id FROM platform_owner WHERE singleton = 1 LIMIT 1").first();
+    const legacyOwner = await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
+    if (existing || legacyOwner) return response(request, env, { error: "owner_already_initialized" }, 409);
+
+    // The Bot API verifies the Telegram account is the actual creator of this channel.
+    // Client-supplied Telegram IDs alone are never trusted.
+    let chat, creator, bot, botInfo, storageInviteLink;
+    const callBot = async (method, payload) => {
+      const result = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
+      });
+      const data = await result.json().catch(() => null);
+      if (!result.ok || data?.ok !== true) throw new Error("TELEGRAM_API_ERROR");
+      return data.result;
+    };
+    try {
+      [chat, creator, botInfo] = await Promise.all([
+        callBot("getChat", { chat_id: body.storage_chat_id }),
+        callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: Number(body.telegram_user_id) }),
+        callBot("getMe", {})
+      ]);
+      bot = await callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: botInfo.id });
+    } catch {
+      return response(request, env, { error: "telegram_channel_verification_failed" }, 422);
+    }
+    if (chat?.type !== "channel" || creator?.status !== "creator" ||
+        !["administrator", "creator"].includes(bot?.status)) {
+      return response(request, env, { error: "telegram_channel_ownership_not_verified" }, 403);
+    }
+    if (bot?.can_invite_users !== true) {
+      return response(request, env, { error: "telegram_bot_invite_permission_required" }, 403);
+    }
+    try {
+      const invite = await callBot("createChatInviteLink", {
+        chat_id: body.storage_chat_id,
+        name: "مشاهدو المتحري الصغير — بموافقة المالك",
+        creates_join_request: true
+      });
+      storageInviteLink = invite?.invite_link;
+      if (typeof storageInviteLink !== "string" || !storageInviteLink.startsWith("https://t.me/")) {
+        throw new Error("JOIN_REQUEST_INVITE_CREATION_FAILED");
+      }
+    } catch {
+      return response(request, env, { error: "telegram_join_request_invite_creation_failed" }, 502);
+    }
+
+    // Register the webhook during the one-time owner bootstrap so bot updates work
+    // immediately after the owner/channel record is committed.
+    try {
+      const webhookResponse = await fetch(
+        `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            url: env.TELEGRAM_WEBHOOK_URL,
+            secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+            allowed_updates: ["channel_post", "edited_channel_post", "callback_query", "chat_join_request"]
+          })
+        }
+      );
+      const webhookData = await webhookResponse.json().catch(() => null);
+      if (!webhookResponse.ok || webhookData?.ok !== true || webhookData?.result !== true) {
+        return response(request, env, { error: "telegram_webhook_registration_failed" }, 502);
+      }
+    } catch {
+      return response(request, env, { error: "telegram_webhook_registration_failed" }, 502);
+    }
+
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const hash = await passwordHash(body.password, salt);
     const id = crypto.randomUUID();
+    const now = new Date().toISOString();
     try {
-      await env.DB.prepare(
-        "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?)"
-      ).bind(id, body.username, body.username.toLowerCase(), b64url(hash), b64url(salt), new Date().toISOString()).run();
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?)"
+        ).bind(id, body.username, body.username.toLowerCase(), b64url(hash), b64url(salt), now),
+        env.DB.prepare(
+          "INSERT INTO platform_owner (singleton, staff_id, telegram_user_id, storage_chat_id, storage_invite_link, storage_invite_is_join_request, created_at) VALUES (1, ?, ?, ?, ?, 1, ?)"
+        ).bind(id, String(body.telegram_user_id), String(body.storage_chat_id), storageInviteLink, now)
+      ]);
     } catch {
-      return response(request, env, { error: "username_unavailable" }, 409);
+      return response(request, env, { error: "owner_already_initialized_or_username_unavailable" }, 409);
     }
+    await writeAudit(env, id, "staff.owner.initialized", "staff", id, {
+      telegram_user_id: String(body.telegram_user_id), storage_chat_id: String(body.storage_chat_id)
+    });
     return response(request, env, { ok: true, message: "owner_initialized" }, 201);
   }
 
@@ -181,14 +349,6 @@ async function handle(request, env) {
     if (!validUsername(body.username) || !validPassword(body.password)) {
       return response(request, env, { error: "username_or_password_invalid", password_min_length: 12 }, 400);
     }
-    if (!env.STAFF_SHARED_PASSWORD) {
-      return response(request, env, { error: "staff_requests_not_configured" }, 503);
-    }
-    const suppliedSharedPassword = await sha256(body.password);
-    const expectedSharedPassword = await sha256(env.STAFF_SHARED_PASSWORD);
-    if (!equalBytes(suppliedSharedPassword, expectedSharedPassword)) {
-      return response(request, env, { error: "invalid_shared_password" }, 401);
-    }
     const lower = body.username.toLowerCase();
     const taken = await env.DB.prepare("SELECT id FROM staff WHERE username_lower = ? LIMIT 1").bind(lower).first();
     if (taken) return response(request, env, { error: "username_unavailable" }, 409);
@@ -200,11 +360,19 @@ async function handle(request, env) {
     await env.DB.prepare(
       "INSERT INTO staff_requests (id, username, username_lower, password_hash, password_salt, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)"
     ).bind(id, body.username, lower, b64url(hash), b64url(salt), new Date().toISOString()).run();
+    await writeAudit(env, null, "staff.request.created", "staff_request", id, { username: body.username });
     return response(request, env, { ok: true, status: "pending", message: "request_submitted" }, 201);
   }
 
   const user = await authenticate(request, env);
   if (!user) return response(request, env, { error: "unauthorized" }, 401);
+
+  if (path.startsWith("/v1/admin/catalog") || path.startsWith("/v1/admin/upload-requests")) {
+    return handleCatalogRoute(request, env, user);
+  }
+  if (path.startsWith("/v1/admin/telegram/")) {
+    return handleTelegramRoute(request, env, user);
+  }
 
   if (method === "GET" && path === "/v1/auth/me") {
     return response(request, env, { user: { id: user.id, username: user.username, role: user.role } });
@@ -217,51 +385,60 @@ async function handle(request, env) {
     return response(request, env, { items: result.results || [] });
   }
   if (method === "POST" && path.startsWith("/v1/admin/staff-requests/") && path.endsWith("/decision")) {
-    if (user.role !== "owner") return response(request, env, { error: "forbidden" }, 403);
+    if (!["owner", "administrator"].includes(user.role)) return response(request, env, { error: "forbidden" }, 403);
     const id = path.split("/")[4];
     if (!id) return response(request, env, { error: "request_id_required" }, 400);
     let body;
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     const approve = body.approve === true;
     const role = body.role;
-    if (approve && !ROLES.has(role)) return response(request, env, { error: "invalid_role" }, 400);
+    if (approve && (!ROLES.has(role) || (user.role === "administrator" && role === "administrator"))) return response(request, env, { error: "invalid_role" }, 400);
+    if (approve && role === "administrator" && user.role === "owner") {
+      const currentManager = await env.DB.prepare(
+        "SELECT id FROM staff WHERE role = 'administrator' LIMIT 1"
+      ).first();
+      if (currentManager) return response(request, env, { error: "manager_already_assigned" }, 409);
+    }
     const requestRow = await env.DB.prepare(
       "SELECT id, username, username_lower, password_hash, password_salt, status FROM staff_requests WHERE id = ? LIMIT 1"
     ).bind(id).first();
     if (!requestRow || requestRow.status !== "pending") return response(request, env, { error: "request_not_pending" }, 404);
     if (approve) {
       const batch = env.DB.batch([
-        env.DB.prepare("INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, approved_by, created_at, shared_password) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, 1)")
+        env.DB.prepare("INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, approved_by, created_at, shared_password) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, 0)")
           .bind(crypto.randomUUID(), requestRow.username, requestRow.username_lower, requestRow.password_hash, requestRow.password_salt, role, user.id, new Date().toISOString()),
         env.DB.prepare("UPDATE staff_requests SET status = 'approved', decided_by = ?, decided_at = ?, password_hash = NULL, password_salt = NULL WHERE id = ? AND status = 'pending'")
           .bind(user.id, new Date().toISOString(), id)
       ]);
       try { await batch; } catch { return response(request, env, { error: "approval_conflict" }, 409); }
+      await writeAudit(env, user.id, "staff.request.approved", "staff_request", id, { role });
     } else {
       await env.DB.prepare("UPDATE staff_requests SET status = 'rejected', decided_by = ?, decided_at = ?, password_hash = NULL, password_salt = NULL WHERE id = ? AND status = 'pending'")
         .bind(user.id, new Date().toISOString(), id).run();
+      await writeAudit(env, user.id, "staff.request.rejected", "staff_request", id);
     }
     return response(request, env, { ok: true, status: approve ? "approved" : "rejected" });
   }
   if (method === "GET" && path === "/v1/admin/staff") {
-    if (user.role !== "owner") return response(request, env, { error: "forbidden" }, 403);
+    if (!["owner", "administrator"].includes(user.role)) return response(request, env, { error: "forbidden" }, 403);
     const result = await env.DB.prepare(
       "SELECT id, username, role, active, created_at FROM staff ORDER BY created_at DESC LIMIT 100"
     ).all();
     return response(request, env, { items: result.results || [] });
   }
   if (method === "PATCH" && path.startsWith("/v1/admin/staff/")) {
-    if (user.role !== "owner") return response(request, env, { error: "forbidden" }, 403);
+    if (!["owner", "administrator"].includes(user.role)) return response(request, env, { error: "forbidden" }, 403);
     const id = path.split("/")[4];
     let body;
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     const target = await env.DB.prepare("SELECT id, role FROM staff WHERE id = ? LIMIT 1").bind(id).first();
-    if (!target || target.role === "owner") return response(request, env, { error: "staff_not_found_or_protected" }, 404);
-    if (body.role !== undefined && !ROLES.has(body.role)) return response(request, env, { error: "invalid_role" }, 400);
+    if (!target || target.role === "owner" || (user.role === "administrator" && target.role === "administrator")) return response(request, env, { error: "staff_not_found_or_protected" }, 404);
+    if (body.role !== undefined && (!ROLES.has(body.role) || (user.role === "administrator" && body.role === "administrator"))) return response(request, env, { error: "invalid_role" }, 400);
     if (body.active !== undefined && typeof body.active !== "boolean") return response(request, env, { error: "invalid_active_value" }, 400);
     await env.DB.prepare(
       "UPDATE staff SET role = COALESCE(?, role), active = COALESCE(?, active), session_version = session_version + 1 WHERE id = ?"
     ).bind(body.role ?? null, body.active === undefined ? null : (body.active ? 1 : 0), id).run();
+    await writeAudit(env, user.id, "staff.updated", "staff", id, { role: body.role, active: body.active });
     return response(request, env, { ok: true, message: "staff_updated_sessions_revoked" });
   }
   return response(request, env, { error: "not_found" }, 404);

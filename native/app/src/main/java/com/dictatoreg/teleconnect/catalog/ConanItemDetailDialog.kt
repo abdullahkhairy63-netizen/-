@@ -1,0 +1,120 @@
+package com.dictatoreg.teleconnect.catalog
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import com.dictatoreg.teleconnect.player.PlayerActivity
+import com.dictatoreg.teleconnect.telegram.TelegramAccountLoginActivity
+import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
+import com.dictatoreg.teleconnect.telegram.TelegramUserSession
+
+private val DetailInk = Color(0xFF080D18)
+private val DetailPanel = Color(0xFF111A2A)
+private val DetailMuted = Color(0xFF9BA8BC)
+private val DetailBlue = Color(0xFF3478F6)
+private val DetailGold = Color(0xFFE34B55)
+
+/**
+ * Full-screen episode detail. Qualities are supplied by the catalog/API layer;
+ * no quality is fabricated locally. The player receives exactly one selected URI.
+ */
+@Composable
+fun ConanItemDetailDialog(
+    item: ConanCatalogItem,
+    qualities: List<EpisodeQuality>,
+    qualityMessage: String? = null,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val video = item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "ona", "video")
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(Modifier.fillMaxSize(), color = DetailInk) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onDismiss) { Text("رجوع", color = DetailBlue, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.weight(1f))
+                    Text("تفاصيل المحتوى  /  DETECTIVE CONAN", color = DetailGold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+                if (item.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = item.imageUrl,
+                        contentDescription = item.title,
+                        modifier = Modifier.fillMaxWidth().height(250.dp),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                Text(item.title, color = Color(0xFFF4F7FC), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                if (item.subtitle.isNotBlank()) Text(item.subtitle, color = DetailBlue, fontWeight = FontWeight.SemiBold)
+                Text(item.description.ifBlank { "لا توجد تفاصيل إضافية لهذا العنصر حاليًا." }, color = DetailMuted, style = MaterialTheme.typography.bodyMedium, lineHeight = MaterialTheme.typography.bodyMedium.lineHeight)
+                if (video) {
+                    Surface(Modifier.fillMaxWidth(), color = DetailPanel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            EpisodeQualitySelector(
+                                qualities = qualities,
+                                onPlay = { quality ->
+                                    val chatId = quality.telegramChatId
+                                    val messageId = quality.telegramMessageId
+                                    if (chatId != null && messageId != null) {
+                                        val session = TelegramSessionProvider.get(context)
+                                        if (session.status.state != TelegramUserSession.AuthState.READY) {
+                                            context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java))
+                                            return@EpisodeQualitySelector
+                                        }
+                                        context.startActivity(
+                                            Intent(context, PlayerActivity::class.java)
+                                                .putExtra(PlayerActivity.EXTRA_TELEGRAM_CHAT_ID, chatId)
+                                                .putExtra(PlayerActivity.EXTRA_TELEGRAM_MESSAGE_ID, messageId)
+                                                .putExtra(PlayerActivity.EXTRA_MEDIA_TITLE, item.title + " — " + quality.label)
+                                                .putExtra(PlayerActivity.EXTRA_CATALOG_ITEM_ID, item.id)
+                                        )
+                                    } else {
+                                        val uri = quality.playbackUri ?: return@EpisodeQualitySelector
+                                        context.startActivity(
+                                            Intent(context, PlayerActivity::class.java)
+                                                .putExtra(PlayerActivity.EXTRA_MEDIA_URI, uri)
+                                                .putExtra(PlayerActivity.EXTRA_CATALOG_ITEM_ID, item.id)
+                                                .putExtra(PlayerActivity.EXTRA_MEDIA_TITLE, item.title)
+                                        )
+                                    }
+                                }
+                            )
+                            qualityMessage?.let { Text(it, color = Color(0xFFD3DCEB), style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) { Text("إغلاق التفاصيل") }
+            }
+        }
+    }
+}

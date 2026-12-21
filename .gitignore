@@ -23,3 +23,6 @@ coverage/
 .idea/
 .vscode/
 *.iml
+
+# Cloudflare local secrets (keep the example template tracked)
+cloudflare/worker/.dev.vars
