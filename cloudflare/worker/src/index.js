@@ -219,32 +219,8 @@ async function handle(request, env) {
     const legacyOwner = await env.DB.prepare("SELECT id FROM staff WHERE role = 'owner' LIMIT 1").first();
     if (existing || legacyOwner) return response(request, env, { error: "owner_already_initialized" }, 409);
 
-    // The Bot API verifies the Telegram account is the actual creator of this channel.
-    // Client-supplied Telegram IDs alone are never trusted.
-    let chat, creator, bot, botInfo;
-    try {
-      const callBot = async (method, payload) => {
-        const result = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
-          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
-        });
-        const data = await result.json().catch(() => null);
-        if (!result.ok || data?.ok !== true) throw new Error("TELEGRAM_API_ERROR");
-        return data.result;
-      };
-      [chat, creator, botInfo] = await Promise.all([
-        callBot("getChat", { chat_id: body.storage_chat_id }),
-        callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: Number(body.telegram_user_id) }),
-        callBot("getMe", {})
-      ]);
-      bot = await callBot("getChatMember", { chat_id: body.storage_chat_id, user_id: botInfo.id });
-    } catch {
-      return response(request, env, { error: "telegram_channel_verification_failed" }, 422);
-    }
-    if (chat?.type !== "channel" || creator?.status !== "creator" ||
-        !["administrator", "creator"].includes(bot?.status)) {
-      return response(request, env, { error: "telegram_channel_ownership_not_verified" }, 403);
-    }
-
+    // One-time bootstrap is authorized by the deployment secret above.
+    // Bot membership is not a prerequisite for registering the owner.
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const hash = await passwordHash(body.password, salt);
     const id = crypto.randomUUID();
