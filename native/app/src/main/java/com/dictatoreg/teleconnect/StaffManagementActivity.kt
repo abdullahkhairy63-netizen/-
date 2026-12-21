@@ -701,6 +701,20 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
         }
     }
 
+    fun promoteToManager(member: StaffMemberRow) {
+        val current = session ?: return
+        if (current.role != "owner" || member.role == "owner" || member.role == "administrator") return
+        scope.launch {
+            busy = true
+            try {
+                api.call("/v1/admin/staff/${member.id}", "PATCH", current.token, JSONObject().put("role", "administrator"))
+                message = "تمت ترقية ${member.username} إلى مدير."
+                loadDashboard(current)
+            } catch (e: Exception) { message = e.message ?: "تعذرت ترقية المشرف." }
+            finally { busy = false }
+        }
+    }
+
     fun setActive(member: StaffMemberRow, active: Boolean) {
         val current = session ?: return
         scope.launch {
@@ -1013,8 +1027,13 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                     Text(member.username)
                                     Text(member.role, style = MaterialTheme.typography.bodySmall)
                                 }
-                                if (member.role != "owner" && !(current.role == "administrator" && member.role == "administrator")) {
-                                    Switch(checked = member.active, onCheckedChange = { setActive(member, it) }, enabled = !busy)
+                                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                                    if (current.role == "owner" && member.role !in setOf("owner", "administrator")) {
+                                        TextButton(onClick = { promoteToManager(member) }, enabled = !busy) { Text("ترقية إلى مدير") }
+                                    }
+                                    if (member.role != "owner" && !(current.role == "administrator" && member.role == "administrator")) {
+                                        Switch(checked = member.active, onCheckedChange = { setActive(member, it) }, enabled = !busy)
+                                    }
                                 }
                             }
                         }
