@@ -161,7 +161,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                     result.optJSONObject(i)?.let {
                         ConanAdminItem(it.optString("id"), it.optString("slug"), it.optString("title"), it.optString("status"))
                     }
-                }
+                }.filter { it.slug == "detective-conan" }
                 if (seriesItems.none { it.id == selectedSeriesId }) {
                     selectedSeriesId = seriesItems.firstOrNull()?.id.orEmpty()
                     selectedEpisodeId = ""
