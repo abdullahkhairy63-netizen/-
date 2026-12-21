@@ -64,6 +64,40 @@ class CloudflareApiClient {
     'invalid_role' => 'الدور المحدد غير صالح.',
     _ => 'تعذر إتمام الطلب (' + (code ?? 'unknown') + ').',
   };
+  Future<Map<String, dynamic>> setupStatus() => _send('GET', '/v1/setup/status');
+  Future<Map<String, dynamic>> setupOwner({
+    required String bootstrapToken,
+    required String username,
+    required String password,
+    required String telegramUserId,
+    required String storageChatId,
+    required String storageInviteLink,
+  }) async {
+    final uri = _uri('/v1/setup/owner');
+    late http.Response response;
+    try {
+      response = await _client.post(uri,
+        headers: {'content-type': 'application/json', 'x-bootstrap-token': bootstrapToken},
+        body: jsonEncode({
+          'username': username.trim(),
+          'password': password,
+          'telegram_user_id': telegramUserId.trim(),
+          'storage_chat_id': storageChatId.trim(),
+          'storage_invite_link': storageInviteLink.trim(),
+        })).timeout(const Duration(seconds: 30));
+    } catch (_) {
+      throw const CloudflareApiException('تعذر الاتصال بخادم Cloudflare. تحقق من الإنترنت وحاول مجددًا.');
+    }
+    Map<String, dynamic> data;
+    try { final decoded = jsonDecode(response.body); data = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{}; }
+    catch (_) { data = <String, dynamic>{}; }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw CloudflareApiException(_messageFor(data['error'] as String?), statusCode: response.statusCode);
+    }
+    return data;
+  }
+  Future<Map<String, dynamic>> activateTelegramBot() =>
+      _send('POST', '/v1/admin/telegram/webhook/register', authenticated: true);
   Future<void> submitStaffRequest({required String username, required String password}) async => _send('POST', '/v1/staff-requests', body: {'username': username.trim(), 'password': password});
   Future<Map<String, dynamic>> login({required String username, required String password}) async {
     final result = await _send('POST', '/v1/auth/login', body: {'username': username.trim(), 'password': password});
