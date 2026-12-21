@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -106,7 +108,7 @@ tasks.register("generateAppIcon") {
         require(appIconBase64.isFile) { "The Little Detective app icon source is missing." }
         generatedAppIcon.parentFile.mkdirs()
         generatedAppIcon.writeBytes(
-            java.util.Base64.getDecoder().decode(appIconBase64.readText().trim())
+            Base64.getDecoder().decode(appIconBase64.readText().trim())
         )
     }
 }
