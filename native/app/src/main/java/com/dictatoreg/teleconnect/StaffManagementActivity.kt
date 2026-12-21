@@ -417,10 +417,6 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                 if (current.role in setOf("owner", "administrator", "editor")) {
                     loadSeriesCatalog(current)
                 }
-                if (current.role == "owner" && !botActivationAttempted) {
-                    botActivationAttempted = true
-                    registerBot(current)
-                }
                 message = ""
             } catch (e: Exception) { message = e.message ?: "تعذر تحميل لوحة الإدارة." }
             finally { busy = false }
@@ -715,6 +711,18 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
             } catch (e: Exception) { message = e.message ?: "تعذر تحديث الحساب." }
             finally { busy = false }
         }
+    }
+
+    // Activate the bot independently of dashboard loading, including the initial owner session.
+    LaunchedEffect(session?.token) {
+        val current = session
+        if (current != null && current.role == "owner" && !botActivationAttempted) {
+            botActivationAttempted = true
+            registerBot(current)
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (initialOwnerToken != null) session?.let { loadDashboard(it) }
     }
 
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
