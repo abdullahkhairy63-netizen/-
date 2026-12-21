@@ -322,3 +322,49 @@ test("public Conan episode catalogue caps requested page size at 100", async () 
   assert.equal(lastBind, 101);
   assert.match(sql, /legacy_cutoff/);
 });
+
+
+test("catalog manager can bootstrap legacy Conan episode slots up to the remote cutoff", async () => {
+  const statements = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        statements.push(statement);
+        return {
+          first: async () => statement.includes("catalog_routing_settings")
+            ? { legacy_cutoff: 1122 }
+            : statement.includes("catalog_items")
+              ? { id: "conan-series", status: "draft" }
+              : null,
+          bind: (...values) => ({
+            run: async () => ({
+              meta: { changes: statement.includes("WITH RECURSIVE") ? 1122 : 1 },
+              values
+            })
+          })
+        };
+      }
+    }
+  };
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/conan/legacy-episodes/bootstrap", { method: "POST" }),
+    env,
+    { id: "editor-1", role: "editor" }
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.legacy_cutoff, 1122);
+  assert.equal(result.created_entries, 1122);
+  assert.equal(result.idempotent, true);
+  assert.ok(statements.some(statement => statement.includes("INSERT OR IGNORE INTO catalog_entries")));
+});
+
+test("viewers cannot bootstrap legacy Conan episode slots", async () => {
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/conan/legacy-episodes/bootstrap", { method: "POST" }),
+    { DB: { prepare: () => { throw new Error("forbidden request must stop before database access"); } } },
+    { id: "viewer-1", role: "viewer" }
+  );
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "forbidden" });
+});
