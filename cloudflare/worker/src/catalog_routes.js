@@ -480,6 +480,11 @@ async function adminCatalog(request, env, user, path, method) {
     await env.DB.prepare(
       "UPDATE catalog_entries SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
     ).bind(now, now, id).run();
+    await env.DB.prepare(
+      "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? " +
+      "WHERE catalog_entry_id = ? AND status IN ('pending', 'collecting') AND EXISTS (" +
+      "SELECT 1 FROM telegram_upload_approvals ua WHERE ua.upload_request_id = upload_requests.id)"
+    ).bind(user.id, now, now, id).run();
     await audit(env, user.id, "catalog.entry.published", "catalog_entry", id);
     return reply(request, env, { id, status: "published" });
   }
@@ -804,7 +809,9 @@ async function adminUploads(request, env, user, path, method) {
     const id = requestDetailMatch[1];
     const row = await env.DB.prepare(
       "SELECT r.id, r.catalog_item_id, r.catalog_entry_id, r.expected_qualities_json, r.status, r.notes, r.created_at, " +
-      "i.title AS item_title, i.content_type, e.title AS entry_title " +
+      "i.title AS item_title, i.content_type, e.title AS entry_title, " +
+      "EXISTS (SELECT 1 FROM telegram_upload_approvals ua WHERE ua.upload_request_id = r.id) AS telegram_approved, " +
+      "(SELECT COUNT(*) FROM media_assets m WHERE m.upload_request_id = r.id AND m.status = 'pending') AS received_media_count " +
       "FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id " +
       "LEFT JOIN catalog_entries e ON e.id = r.catalog_entry_id WHERE r.id = ? LIMIT 1"
     ).bind(id).first();
@@ -824,7 +831,9 @@ async function adminUploads(request, env, user, path, method) {
     if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
     const rows = await env.DB.prepare(
       "SELECT r.id, r.catalog_item_id, r.catalog_entry_id, r.expected_qualities_json, r.status, r.notes, r.created_at, " +
-      "i.title AS item_title, e.title AS entry_title " +
+      "i.title AS item_title, e.title AS entry_title, " +
+      "EXISTS (SELECT 1 FROM telegram_upload_approvals ua WHERE ua.upload_request_id = r.id) AS telegram_approved, " +
+      "(SELECT COUNT(*) FROM media_assets m WHERE m.upload_request_id = r.id AND m.status = 'pending') AS received_media_count " +
       "FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id " +
       "LEFT JOIN catalog_entries e ON e.id = r.catalog_entry_id " +
       "WHERE r.status IN ('pending', 'collecting') " +
