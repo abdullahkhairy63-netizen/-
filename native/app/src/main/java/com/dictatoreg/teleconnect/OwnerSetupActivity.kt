@@ -33,7 +33,12 @@ class OwnerSetupActivity : ComponentActivity() {
         setContent { MaterialTheme { OwnerSetupScreen(
             session = session,
             onTelegramLogin = { startActivity(Intent(this, TelegramAccountLoginActivity::class.java)) },
-            onClose = { finish() }
+            onClose = { finish() },
+            onOwnerReady = { token, name ->
+                startActivity(Intent(this, StaffManagementActivity::class.java)
+                    .putExtra("owner_token", token).putExtra("owner_name", name))
+                finish()
+            }
         ) } }
     }
 }
@@ -75,7 +80,8 @@ private class OwnerSetupApi {
 private fun OwnerSetupScreen(
     session: TelegramUserSession,
     onTelegramLogin: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onOwnerReady: (String, String) -> Unit
 ) {
     val api = remember { OwnerSetupApi() }
     val scope = rememberCoroutineScope()
@@ -130,12 +136,15 @@ private fun OwnerSetupScreen(
                         .put("storage_invite_link", created.inviteLink),
                     bootstrapToken
                 )
+                val login = api.call("/v1/auth/login", "POST", JSONObject()
+                    .put("username", username.trim()).put("password", password))
+                val token = login.getString("token")
                 password = ""
                 bootstrapToken = ""
                 session.clearPendingStorageChannel()
                 channel = null
                 ownerSetupAvailable = false
-                message = "تم إنشاء حساب المالك والقناة بنجاح. سجّل الدخول من شاشة الإدارة، وسيبدأ تفعيل البوت بعدها تلقائيًا."
+                onOwnerReady(token, username.trim())
             } catch (e: Exception) {
                 message = e.message ?: "تعذر تأسيس المنصة."
             } finally { busy = false }
@@ -158,7 +167,7 @@ private fun OwnerSetupScreen(
                     if (channel == null)
                         "هننشئ قناة تخزين جديدة لحسابك الحالي. بيانات المحاولة القديمة مش هتستخدم."
                     else
-                        "تم حفظ قناة التأسيس على الجهاز. لن ننشئ قناة أخرى؛ أضف البوت مشرفًا في القناة المحفوظة ثم اضغط إعادة التحقق."
+                        "تم حفظ قناة التأسيس على الجهاز. لن ننشئ قناة أخرى؛ أكمل تأسيس المالك باستخدام القناة المحفوظة."
                 )
                 if (channel != null) {
                     Text("قناة التأسيس المحفوظة: " + channel!!.chatId, style = MaterialTheme.typography.bodySmall)
@@ -196,7 +205,7 @@ private fun OwnerSetupScreen(
         }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
         Text(
-            "الحماية: الخادم يتحقق من أن حساب Telegram هو منشئ القناة فعلًا، وأن البوت مشرف فيها، ثم يسجل مالكًا واحدًا فقط.",
+            "تأسيس المالك متاح مرة واحدة باستخدام رمز التأسيس.",
             style = MaterialTheme.typography.bodySmall
         )
     }
