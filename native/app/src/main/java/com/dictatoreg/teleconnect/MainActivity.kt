@@ -95,6 +95,12 @@ private fun ConanApp(resumeCounter: Int) {
     var setupRetry by remember { mutableIntStateOf(0) }
     var entryChoiceDismissed by remember { mutableStateOf(false) }
 
+    LaunchedEffect(resumeCounter) {
+        if (TelegramSessionProvider.get(context).status.state == TelegramUserSession.AuthState.READY) {
+            entryChoiceDismissed = true
+        }
+    }
+
     LaunchedEffect(resumeCounter, setupRetry) {
         setupLoading = true
         setupError = null
@@ -240,9 +246,10 @@ private fun ConanApp(resumeCounter: Int) {
     }
     if (!entryChoiceDismissed) {
         EntryChoiceScreen(
-            onViewer = { entryChoiceDismissed = true },
+            onViewer = {
+                context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java))
+            },
             onStaff = {
-                entryChoiceDismissed = true
                 context.startActivity(Intent(context, StaffManagementActivity::class.java))
             }
         )
