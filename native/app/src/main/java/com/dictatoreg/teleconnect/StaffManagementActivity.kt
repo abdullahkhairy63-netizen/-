@@ -370,6 +370,9 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
     val limit = if (type == "episodes") 1225 else 1000
+    var editId by remember { mutableStateOf<String?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editSynopsis by remember { mutableStateOf("") }
     fun allocate(number: Int?) {
         if (busy) return
         busy = true
@@ -415,9 +418,6 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
             if (result.isNotBlank()) Text(result)
         }
     }
-    var editId by remember { mutableStateOf<String?>(null) }
-    var editTitle by remember { mutableStateOf("") }
-    var editSynopsis by remember { mutableStateOf("") }
     editId?.let { id ->
         AlertDialog(onDismissRequest = { if (!busy) editId = null },
             title = { Text("تعديل المسودة") },
