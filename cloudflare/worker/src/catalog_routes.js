@@ -638,6 +638,15 @@ async function adminCatalog(request, env, user, path, method) {
       "SELECT id FROM catalog_items WHERE id = ? LIMIT 1"
     ).bind(parentId).first();
     if (!parent) return reply(request, env, { error: "catalog_item_not_found" }, 404);
+    const params = new URL(request.url).searchParams;
+    if (params.get("next_number") === "1") {
+      const next = await env.DB.prepare(
+        "SELECT COALESCE(MAX(entry_number), 0) + 1 AS next_number FROM catalog_entries WHERE catalog_item_id = ? AND entry_type IN ('episode', 'chapter')"
+      ).bind(parentId).first();
+      return reply(request, env, { next_number: next?.next_number ?? 1 });
+    }
+    const offset = Number(params.get("offset") || 0);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) return reply(request, env, { error: "invalid_offset" }, 400);
     const episodeNumberRaw = new URL(request.url).searchParams.get("episode_number");
     const episodeNumber = episodeNumberRaw == null ? null : Number(episodeNumberRaw);
     if (episodeNumberRaw != null && (!Number.isInteger(episodeNumber) || episodeNumber < 1 || episodeNumber > 20000)) {
@@ -646,9 +655,9 @@ async function adminCatalog(request, env, user, path, method) {
     const result = await env.DB.prepare(
       "SELECT id, entry_type, season_number, entry_number, title, synopsis, status, sort_order, created_at, legacy_bot_link, external_playback_url " +
       "FROM catalog_entries WHERE catalog_item_id = ? AND (? IS NULL OR (entry_type = 'episode' AND entry_number = ?)) " +
-      "ORDER BY COALESCE(season_number, 0) ASC, COALESCE(entry_number, 0) ASC, sort_order ASC, id ASC LIMIT 100"
-    ).bind(parentId, episodeNumber, episodeNumber).all();
-    return reply(request, env, { items: result.results || [], page_size: 100 });
+      "ORDER BY COALESCE(season_number, 0) ASC, COALESCE(entry_number, 0) ASC, sort_order ASC, id ASC LIMIT 100 OFFSET ?"
+    ).bind(parentId, episodeNumber, episodeNumber, offset).all();
+    return reply(request, env, { items: result.results || [], page_size: 100, next_offset: (result.results || []).length === 100 ? offset + 100 : null });
   }
   if (method === "POST" && entryMatch) {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
