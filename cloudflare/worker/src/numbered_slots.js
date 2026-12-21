@@ -25,9 +25,7 @@ export async function publicNumberedSlots(request, env, url) {
     "WHERE i.slug = ? AND i.content_type = ? AND i.status = 'published' " +
     "AND e.entry_type = ? AND e.status = 'published' AND e.entry_number >= ? AND e.entry_number < ? " +
     "AND EXISTS (SELECT 1 FROM media_assets m WHERE m.catalog_entry_id = e.id " +
-    "AND m.status IN ('pending', 'ready') AND ((m.status = 'ready' AND m.ingestion_status = 'imported') OR EXISTS (" +
-    "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
-    "WHERE ur.id = m.upload_request_id))) " +
+    "AND m.status = 'ready' AND m.ingestion_status = 'imported') " +
     "ORDER BY e.entry_number ASC, e.updated_at DESC"
   ).bind(slug, parentType, entryType, start, start + 20).all();
   const published = new Map();
