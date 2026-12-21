@@ -270,7 +270,7 @@ async function handle(request, env) {
     return response(request, env, {
       ok: true,
       message: "owner_initialized",
-      bot_activation: botActivation
+      bot_activation: "pending"
     }, 201);
   }
 
