@@ -39,7 +39,10 @@ private data class UploadRequestDetail(val id: String, val entryId: String, val 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { StaffManagementScreen(onClose = { finish() }) } }
+        val ownerToken = intent.getStringExtra("owner_token")
+        val ownerName = intent.getStringExtra("owner_name")
+        setContent { MaterialTheme { StaffManagementScreen(onClose = { finish() },
+            initialOwnerToken = ownerToken, initialOwnerName = ownerName) } }
     }
 }
 
@@ -84,11 +87,11 @@ private class StaffApi {
 }
 
 @Composable
-private fun StaffManagementScreen(onClose: () -> Unit) {
+private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String?, initialOwnerName: String?) {
     val api = remember { StaffApi() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var session by remember { mutableStateOf<StaffSession?>(null) }
+    var session by remember { mutableStateOf<StaffSession?>(initialOwnerToken?.let { StaffSession(it, initialOwnerName.orEmpty(), "owner") }) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var requestMode by remember { mutableStateOf(false) }
