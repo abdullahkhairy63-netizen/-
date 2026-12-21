@@ -252,8 +252,8 @@ async function handle(request, env) {
     try {
       await env.DB.batch([
         env.DB.prepare(
-          "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?)"
-        ).bind(id, body.username, body.username.toLowerCase(), b64url(hash), b64url(salt), now),
+          "INSERT INTO staff (id, username, username_lower, password_hash, password_salt, role, active, session_version, created_at, telegram_user_id) VALUES (?, ?, ?, ?, ?, 'owner', 1, 0, ?, ?)"
+        ).bind(id, body.username, body.username.toLowerCase(), b64url(hash), b64url(salt), now, String(body.telegram_user_id)),
         env.DB.prepare(
           "INSERT INTO platform_owner (singleton, staff_id, telegram_user_id, storage_chat_id, storage_invite_link, created_at) VALUES (1, ?, ?, ?, ?, ?)"
         ).bind(id, String(body.telegram_user_id), String(body.storage_chat_id), body.storage_invite_link, now)
@@ -309,6 +309,53 @@ async function handle(request, env) {
     });
   }
 
+  if (method === "POST" && path === "/v1/staff-requests/telegram-challenge") {
+    if (!await rateLimit(request, env)) return response(request, env, { error: "too_many_attempts" }, 429);
+    if (!env.TELEGRAM_BOT_TOKEN) return response(request, env, { error: "telegram_bot_not_configured" }, 503);
+    let botUsername = String(env.TELEGRAM_BOT_USERNAME || "").replace(/^@/, "");
+    if (!botUsername) {
+      try {
+        const botResponse = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe");
+        const data = await botResponse.json();
+        if (data.ok && data.result?.is_bot) botUsername = String(data.result.username || "");
+      } catch { /* Return a safe configuration error below. */ }
+    }
+    if (!/^[A-Za-z0-9_]{5,32}$/.test(botUsername)) {
+      return response(request, env, { error: "telegram_bot_username_unavailable" }, 503);
+    }
+    const token = b64url(crypto.getRandomValues(new Uint8Array(16)));
+    const tokenHash = b64url(await sha256(token));
+    const id = crypto.randomUUID();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+    await env.DB.prepare(
+      "INSERT INTO telegram_identity_challenges (id, token_hash, purpose, status, created_at, expires_at) VALUES (?, ?, 'staff_request', 'pending', ?, ?)"
+    ).bind(id, tokenHash, now.toISOString(), expiresAt).run();
+    return response(request, env, {
+      challenge_token: token,
+      bot_link: "https://t.me/" + botUsername + "?start=staff_" + token,
+      expires_in: 600
+    }, 201);
+  }
+
+  const staffChallengeMatch = path.match(/^\\/v1\\/staff-requests\\/telegram-challenge\\/([A-Za-z0-9_-]{20,32})$/);
+  if (method === "GET" && staffChallengeMatch) {
+    const tokenHash = b64url(await sha256(staffChallengeMatch[1]));
+    const challenge = await env.DB.prepare(
+      "SELECT status, telegram_username, expires_at FROM telegram_identity_challenges WHERE token_hash = ? AND purpose = 'staff_request' LIMIT 1"
+    ).bind(tokenHash).first();
+    if (!challenge) return response(request, env, { error: "telegram_challenge_not_found" }, 404);
+    if (challenge.status === "pending" && Date.parse(challenge.expires_at) <= Date.now()) {
+      await env.DB.prepare("UPDATE telegram_identity_challenges SET status = 'expired' WHERE token_hash = ? AND status = 'pending'").bind(tokenHash).run();
+      return response(request, env, { verified: false, status: "expired" });
+    }
+    return response(request, env, {
+      verified: challenge.status === "verified",
+      status: challenge.status,
+      telegram_username: challenge.telegram_username || null
+    });
+  }
+
   if (method === "POST" && path === "/v1/staff-requests") {
     if (!await rateLimit(request, env)) return response(request, env, { error: "too_many_attempts" }, 429);
     let body;
@@ -316,18 +363,41 @@ async function handle(request, env) {
     if (!validUsername(body.username) || !validPassword(body.password)) {
       return response(request, env, { error: "username_or_password_invalid", password_min_length: 12 }, 400);
     }
+    if (typeof body.telegram_challenge_token !== "string") {
+      return response(request, env, { error: "telegram_identity_verification_required" }, 400);
+    }
+    const tokenHash = b64url(await sha256(body.telegram_challenge_token));
+    const challenge = await env.DB.prepare(
+      "SELECT id, status, telegram_user_id, telegram_username, expires_at FROM telegram_identity_challenges WHERE token_hash = ? AND purpose = 'staff_request' LIMIT 1"
+    ).bind(tokenHash).first();
+    if (!challenge || challenge.status !== "verified" || Date.parse(challenge.expires_at) <= Date.now() || !challenge.telegram_user_id) {
+      return response(request, env, { error: "telegram_identity_not_verified" }, 403);
+    }
     const lower = body.username.toLowerCase();
-    const taken = await env.DB.prepare("SELECT id FROM staff WHERE username_lower = ? LIMIT 1").bind(lower).first();
-    if (taken) return response(request, env, { error: "username_unavailable" }, 409);
-    const pending = await env.DB.prepare("SELECT id FROM staff_requests WHERE username_lower = ? AND status = 'pending' LIMIT 1").bind(lower).first();
+    const taken = await env.DB.prepare("SELECT id FROM staff WHERE username_lower = ? OR telegram_user_id = ? LIMIT 1")
+      .bind(lower, challenge.telegram_user_id).first();
+    if (taken) return response(request, env, { error: "username_or_telegram_already_registered" }, 409);
+    const pending = await env.DB.prepare(
+      "SELECT id FROM staff_requests WHERE status = 'pending' AND (username_lower = ? OR telegram_user_id = ?) LIMIT 1"
+    ).bind(lower, challenge.telegram_user_id).first();
     if (pending) return response(request, env, { error: "request_already_pending" }, 409);
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const hash = await passwordHash(body.password, salt);
     const id = crypto.randomUUID();
-    await env.DB.prepare(
-      "INSERT INTO staff_requests (id, username, username_lower, password_hash, password_salt, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)"
-    ).bind(id, body.username, lower, b64url(hash), b64url(salt), new Date().toISOString()).run();
-    await writeAudit(env, null, "staff.request.created", "staff_request", id, { username: body.username });
+    const now = new Date().toISOString();
+    try {
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO staff_requests (id, username, username_lower, password_hash, password_salt, status, created_at, telegram_user_id, telegram_username) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)"
+        ).bind(id, body.username, lower, b64url(hash), b64url(salt), now, challenge.telegram_user_id, challenge.telegram_username),
+        env.DB.prepare(
+          "UPDATE telegram_identity_challenges SET status = 'consumed', consumed_at = ? WHERE id = ? AND status = 'verified'"
+        ).bind(now, challenge.id)
+      ]);
+    } catch {
+      return response(request, env, { error: "telegram_identity_or_username_already_used" }, 409);
+    }
+    try { await writeAudit(env, null, "staff.request.created", "staff_request", id, { username: body.username, telegram_username: challenge.telegram_username }); } catch {}
     return response(request, env, { ok: true, status: "pending", message: "request_submitted" }, 201);
   }
 
@@ -347,7 +417,7 @@ async function handle(request, env) {
   if (method === "GET" && path === "/v1/admin/staff-requests") {
     if (!roleAllowed(user, "staff.read")) return response(request, env, { error: "forbidden" }, 403);
     const result = await env.DB.prepare(
-      "SELECT id, username, status, created_at FROM staff_requests WHERE status = 'pending' ORDER BY created_at ASC LIMIT 20"
+      "SELECT id, username, telegram_username, status, created_at FROM staff_requests WHERE status = 'pending' ORDER BY created_at ASC LIMIT 20"
     ).all();
     return response(request, env, { items: result.results || [] });
   }
@@ -367,7 +437,7 @@ async function handle(request, env) {
       if (currentManager) return response(request, env, { error: "manager_already_assigned" }, 409);
     }
     const requestRow = await env.DB.prepare(
-      "SELECT id, username, username_lower, password_hash, password_salt, status FROM staff_requests WHERE id = ? LIMIT 1"
+      "SELECT id, username, username_lower, password_hash, password_salt, status, telegram_user_id, telegram_username FROM staff_requests WHERE id = ? LIMIT 1"
     ).bind(id).first();
     if (!requestRow || requestRow.status !== "pending") return response(request, env, { error: "request_not_pending" }, 404);
     if (approve) {
