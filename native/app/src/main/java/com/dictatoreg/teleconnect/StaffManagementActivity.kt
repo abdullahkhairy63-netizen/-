@@ -485,6 +485,25 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
         }
     }
 
+    fun bootstrapLegacyEpisodes(current: StaffSession) {
+        scope.launch {
+            routingBusy = true
+            try {
+                val result = api.call(
+                    "/v1/admin/catalog/conan/legacy-episodes/bootstrap",
+                    "POST",
+                    current.token
+                )
+                val created = result.optInt("created_entries", 0)
+                val cutoff = result.optInt("legacy_cutoff", legacyCutoff.toIntOrNull() ?: 1122)
+                routingMessage = "تم تجهيز خانات الحلقات حتى $cutoff. خانات جديدة: $created."
+                if (selectedSeriesId.isNotBlank()) loadEpisodeEntries(current, selectedSeriesId)
+            } catch (e: Exception) {
+                routingMessage = e.message ?: "تعذر تجهيز خانات الحلقات القديمة."
+            } finally { routingBusy = false }
+        }
+    }
+
     fun saveLegacyCutoff(current: StaffSession) {
         val cutoff = legacyCutoff.toIntOrNull()
         if (cutoff == null || cutoff !in 0..20000) {
@@ -745,6 +764,11 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                     Text("الحلقات حتى الرقم المحدد تفتح رابط البوت الذي تديره هنا. ما بعده يعتمد على مصادر الفيديو والجودات المعتمدة داخل التطبيق.", style = MaterialTheme.typography.bodySmall)
                                     OutlinedTextField(legacyCutoff, { legacyCutoff = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("آخر رقم حلقة يوجّه إلى البوت") }, singleLine = true)
                                     OutlinedButton(onClick = { saveLegacyCutoff(current) }, enabled = !routingBusy, modifier = Modifier.fillMaxWidth()) { Text("حفظ قاعدة التوجيه") }
+                                    OutlinedButton(
+                                        onClick = { bootstrapLegacyEpisodes(current) },
+                                        enabled = !routingBusy && selectedSeriesId.isNotBlank(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("تجهيز خانات الحلقات القديمة حتى الحد") }
                                     OutlinedTextField(
                                         legacyEpisodeNumberLookup,
                                         { legacyEpisodeNumberLookup = it.filter(Char::isDigit).take(5) },
