@@ -1,0 +1,87 @@
+package com.dictatoreg.teleconnect
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.dictatoreg.teleconnect.catalog.ConanCatalogItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+private data class NumberSlot(val number: Int, val item: ConanCatalogItem?)
+
+@Composable
+internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (ConanCatalogItem) -> Unit) {
+    var slots by remember(type) { mutableStateOf(emptyList<NumberSlot>()) }
+    var next by remember(type) { mutableStateOf<Int?>(1) }
+    var loading by remember(type) { mutableStateOf(false) }
+    var error by remember(type) { mutableStateOf<String?>(null) }
+    var emptyNumber by remember(type) { mutableStateOf<Int?>(null) }
+    var requested by remember(type) { mutableIntStateOf(1) }
+    var retry by remember(type) { mutableIntStateOf(0) }
+    LaunchedEffect(type, requested, retry) {
+        val start = requested
+        loading = true
+        error = null
+        try {
+            val result = withContext(Dispatchers.IO) {
+                val base = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
+                require(base.startsWith("https://"))
+                val c = URL("$base/v1/catalog/slots?type=$type&start=$start").openConnection() as HttpURLConnection
+                c.connectTimeout = 12000
+                c.readTimeout = 20000
+                try {
+                    check(c.responseCode in 200..299) { "تعذر تحميل الفهرس" }
+                    val root = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    val rows = root.getJSONArray("items")
+                    val page = (0 until rows.length()).map { i ->
+                        val row = rows.getJSONObject(i)
+                        val n = row.getInt("number")
+                        val entry = row.optJSONObject("entry")
+                        val item = if (row.optString("state") == "published" && entry != null) ConanCatalogItem(
+                            id = entry.getString("id"), title = entry.optString("title"),
+                            description = entry.optString("synopsis").takeUnless { it == "null" }.orEmpty(),
+                            kind = if (type == "episodes") "episode" else "chapter",
+                            remoteSlug = entry.optString("parent_slug"), entryNumber = n
+                        ) else null
+                        NumberSlot(n, item)
+                    }
+                    page to if (root.isNull("next_start")) null else root.getInt("next_start")
+                } finally { c.disconnect() }
+            }
+            slots = slots + result.first
+            next = result.second
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            error = e.message ?: "تعذر تحميل الفهرس"
+        } finally { loading = false }
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        TextButton(onClick = onBack) { Text("رجوع") }
+        Text(if (type == "episodes") "الحلقات" else "فصول المانجا", style = MaterialTheme.typography.titleLarge)
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(slots, key = { it.number }) { slot ->
+                OutlinedButton(onClick = { slot.item?.let(onOpen) ?: run { emptyNumber = slot.number } }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (type == "episodes") "الحلقة ${slot.number}" else "الفصل ${slot.number}")
+                }
+            }
+            item {
+                if (loading) CircularProgressIndicator()
+                else if (error != null) {
+                    Text(error ?: "")
+                    TextButton(onClick = { retry++ }) { Text("إعادة المحاولة") }
+                } else if (next != null) Button(onClick = { next?.let { requested = it } }) { Text("تحميل المزيد") }
+            }
+        }
+    }
+    emptyNumber?.let {
+        AlertDialog(onDismissRequest = { emptyNumber = null }, text = { Text("لا يوجد شيء هنا حتى الآن") },
+            confirmButton = { TextButton(onClick = { emptyNumber = null }) { Text("حسنًا") } })
+    }
+}
