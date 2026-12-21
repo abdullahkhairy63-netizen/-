@@ -125,7 +125,7 @@ async function publicApprovedEpisodes(request, env, url) {
     "CASE WHEN e.entry_number > COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN e.external_playback_url ELSE NULL END AS external_playback_url, " +
     "i.slug AS parent_slug, i.title AS parent_title " +
     "FROM catalog_entries e JOIN catalog_items i ON i.id = e.catalog_item_id " +
-    "WHERE i.status = 'published' AND i.content_type = 'series' AND e.status = 'published' " +
+    "WHERE i.slug = 'detective-conan' AND i.status = 'published' AND i.content_type = 'series' AND e.status = 'published' " +
     "AND e.entry_type = 'episode' " +
     "AND (EXISTS (SELECT 1 FROM media_assets m WHERE m.catalog_entry_id = e.id " +
     "AND m.status IN ('pending', 'ready') AND ((m.status = 'ready' AND m.ingestion_status = 'imported') OR EXISTS (" +
@@ -547,10 +547,13 @@ async function adminCatalog(request, env, user, path, method) {
     }
     const id = externalSourceMatch[1];
     const entry = await env.DB.prepare(
-      "SELECT id, entry_type, entry_number FROM catalog_entries WHERE id = ? LIMIT 1"
+      "SELECT e.id, e.entry_type, e.entry_number, i.slug AS parent_slug FROM catalog_entries e " +
+      "JOIN catalog_items i ON i.id = e.catalog_item_id WHERE e.id = ? LIMIT 1"
     ).bind(id).first();
     if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
-    if (entry.entry_type !== "episode") return reply(request, env, { error: "video_source_requires_episode" }, 400);
+    if (entry.entry_type !== "episode" || entry.parent_slug !== "detective-conan") {
+      return reply(request, env, { error: "video_source_requires_conan_episode" }, 400);
+    }
     const settings = await env.DB.prepare(
       "SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1 LIMIT 1"
     ).first();
@@ -578,10 +581,13 @@ async function adminCatalog(request, env, user, path, method) {
     }
     const id = legacyLinkMatch[1];
     const entry = await env.DB.prepare(
-      "SELECT id, entry_type FROM catalog_entries WHERE id = ? LIMIT 1"
+      "SELECT e.id, e.entry_type, i.slug AS parent_slug FROM catalog_entries e " +
+      "JOIN catalog_items i ON i.id = e.catalog_item_id WHERE e.id = ? LIMIT 1"
     ).bind(id).first();
     if (!entry) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
-    if (entry.entry_type !== "episode") return reply(request, env, { error: "legacy_link_requires_episode" }, 400);
+    if (entry.entry_type !== "episode" || entry.parent_slug !== "detective-conan") {
+      return reply(request, env, { error: "legacy_link_requires_conan_episode" }, 400);
+    }
     await env.DB.prepare(
       "UPDATE catalog_entries SET legacy_bot_link = ?, updated_at = ? WHERE id = ?"
     ).bind(link || null, new Date().toISOString(), id).run();
