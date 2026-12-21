@@ -54,7 +54,8 @@ class PublicCatalogClient {
                             remoteSlug = parentSlug,
                             entryNumber = number,
                             playbackRoute = playbackRoute,
-                            legacyBotLink = legacyBotLink
+                            legacyBotLink = legacyBotLink,
+                            externalPlaybackUrl = row.optString("external_playback_url").takeIf { it.startsWith("https://") }
                         )
                     )
                 }
