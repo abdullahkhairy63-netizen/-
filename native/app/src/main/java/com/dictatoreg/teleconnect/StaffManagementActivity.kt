@@ -29,6 +29,8 @@ import org.json.JSONObject
 private data class StaffSession(val token: String, val username: String, val role: String)
 private data class StaffRequestRow(val id: String, val username: String)
 private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
+private data class ConanAdminItem(val id: String, val slug: String, val title: String, val status: String)
+private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String)
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,12 +93,147 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var requests by remember { mutableStateOf(emptyList<StaffRequestRow>()) }
     var members by remember { mutableStateOf(emptyList<StaffMemberRow>()) }
     var chosenRoles by remember { mutableStateOf(mapOf<String, String>()) }
+    var seriesItems by remember { mutableStateOf(emptyList<ConanAdminItem>()) }
+    var episodeEntries by remember { mutableStateOf(emptyList<ConanAdminEntry>()) }
+    var selectedSeriesId by remember { mutableStateOf("") }
+    var selectedEpisodeId by remember { mutableStateOf("") }
+    var seriesMenu by remember { mutableStateOf(false) }
+    var episodeMenu by remember { mutableStateOf(false) }
+    var seasonInput by remember { mutableStateOf("1") }
+    var episodeInput by remember { mutableStateOf("") }
+    var episodeTitle by remember { mutableStateOf("") }
+    var uploadNotes by remember { mutableStateOf("") }
+    var selectedQualities by remember { mutableStateOf(setOf("1080p", "720p", "480p")) }
+    var publishingBusy by remember { mutableStateOf(false) }
+    var publishingMessage by remember { mutableStateOf("") }
 
     var botStatus by remember { mutableStateOf("لم يتم فحص اتصال البوت بعد.") }
     var botLink by remember { mutableStateOf("") }
     var channelInviteLink by remember { mutableStateOf("") }
     var botBusy by remember { mutableStateOf(false) }
     var botActivationAttempted by remember { mutableStateOf(false) }
+
+    fun loadEpisodeEntries(current: StaffSession, seriesId: String) {
+        scope.launch {
+            publishingBusy = true
+            try {
+                val result = api.call("/v1/admin/catalog/items/$seriesId/entries", token = current.token)
+                    .optJSONArray("items") ?: JSONArray()
+                episodeEntries = (0 until result.length()).mapNotNull { i ->
+                    result.optJSONObject(i)?.let { row ->
+                        ConanAdminEntry(
+                            row.optString("id"), row.optString("entry_type"),
+                            row.optInt("season_number", -1).takeIf { it >= 0 },
+                            row.optInt("entry_number", -1).takeIf { it >= 0 },
+                            row.optString("title"), row.optString("status")
+                        )
+                    }
+                }.filter { it.entryType == "episode" }
+                if (episodeEntries.none { it.id == selectedEpisodeId }) selectedEpisodeId = ""
+            } catch (e: Exception) {
+                publishingMessage = e.message ?: "تعذر تحميل حلقات كونان."
+            } finally { publishingBusy = false }
+        }
+    }
+
+    fun loadSeriesCatalog(current: StaffSession) {
+        scope.launch {
+            publishingBusy = true
+            try {
+                val result = api.call("/v1/admin/catalog/items?type=series", token = current.token)
+                    .optJSONArray("items") ?: JSONArray()
+                seriesItems = (0 until result.length()).mapNotNull { i ->
+                    result.optJSONObject(i)?.let {
+                        ConanAdminItem(it.optString("id"), it.optString("slug"), it.optString("title"), it.optString("status"))
+                    }
+                }
+                if (seriesItems.none { it.id == selectedSeriesId }) {
+                    selectedSeriesId = seriesItems.firstOrNull()?.id.orEmpty()
+                    selectedEpisodeId = ""
+                }
+                if (selectedSeriesId.isNotBlank()) loadEpisodeEntries(current, selectedSeriesId)
+                else publishingMessage = "لا يوجد مسلسل في الفهرس بعد. أنشئ سجل المحقق كونان أولًا."
+            } catch (e: Exception) {
+                publishingMessage = e.message ?: "تعذر تحميل فهرس كونان."
+            } finally { publishingBusy = false }
+        }
+    }
+
+    fun createConanSeries(current: StaffSession) {
+        if (publishingBusy) return
+        scope.launch {
+            publishingBusy = true
+            try {
+                api.call("/v1/admin/catalog/items", "POST", current.token, JSONObject()
+                    .put("content_type", "series")
+                    .put("slug", "detective-conan")
+                    .put("title", "المحقق كونان")
+                    .put("synopsis", "فهرس حلقات وأعمال المحقق كونان"))
+                publishingMessage = "تم إنشاء فهرس المحقق كونان كمسودة."
+                loadSeriesCatalog(current)
+            } catch (e: Exception) {
+                publishingMessage = e.message ?: "تعذر إنشاء فهرس كونان. قد يكون موجودًا بالفعل؛ حدّث القائمة."
+            } finally { publishingBusy = false }
+        }
+    }
+
+    fun createEpisodeAndRequestUpload(current: StaffSession) {
+        if (publishingBusy) return
+        val season = seasonInput.toIntOrNull()
+        val number = episodeInput.toIntOrNull()
+        if (selectedSeriesId.isBlank() || season == null || season < 0 || number == null || number < 1 ||
+            episodeTitle.isBlank() || selectedQualities.isEmpty()) {
+            publishingMessage = "راجع الموسم ورقم الحلقة والعنوان واختر جودة واحدة على الأقل."
+            return
+        }
+        scope.launch {
+            publishingBusy = true
+            try {
+                val created = api.call(
+                    "/v1/admin/catalog/items/$selectedSeriesId/entries", "POST", current.token,
+                    JSONObject().put("entry_type", "episode").put("season_number", season)
+                        .put("entry_number", number).put("title", episodeTitle.trim())
+                )
+                val entryId = created.getString("id")
+                api.call("/v1/admin/upload-requests", "POST", current.token, JSONObject()
+                    .put("catalog_item_id", selectedSeriesId)
+                    .put("catalog_entry_id", entryId)
+                    .put("expected_qualities", JSONArray(selectedQualities.sorted()))
+                    .put("notes", uploadNotes.trim()))
+                selectedEpisodeId = entryId
+                publishingMessage = "تم إنشاء الحلقة وإرسال طلب رفعها إلى بوت تيليجرام. ارفع الملفات ردًا على رسالة الطلب في قناة التخزين."
+                episodeInput = ""
+                episodeTitle = ""
+                uploadNotes = ""
+                loadEpisodeEntries(current, selectedSeriesId)
+            } catch (e: Exception) {
+                publishingMessage = e.message ?: "تعذر إنشاء الحلقة أو إرسال طلب الرفع."
+            } finally { publishingBusy = false }
+        }
+    }
+
+    fun requestExistingEpisodeUpload(current: StaffSession) {
+        if (publishingBusy) return
+        val entry = episodeEntries.firstOrNull { it.id == selectedEpisodeId }
+        if (selectedSeriesId.isBlank() || entry == null || selectedQualities.isEmpty()) {
+            publishingMessage = "اختر حلقة موجودة وجودة واحدة على الأقل."
+            return
+        }
+        scope.launch {
+            publishingBusy = true
+            try {
+                api.call("/v1/admin/upload-requests", "POST", current.token, JSONObject()
+                    .put("catalog_item_id", selectedSeriesId)
+                    .put("catalog_entry_id", entry.id)
+                    .put("expected_qualities", JSONArray(selectedQualities.sorted()))
+                    .put("notes", uploadNotes.trim()))
+                publishingMessage = "تم إرسال طلب رفع الحلقة إلى بوت تيليجرام. ارفع الملفات ردًا على رسالة الطلب في قناة التخزين."
+                uploadNotes = ""
+            } catch (e: Exception) {
+                publishingMessage = e.message ?: "تعذر إرسال طلب رفع الحلقة."
+            } finally { publishingBusy = false }
+        }
+    }
 
     fun checkBot(current: StaffSession) {
         if (botBusy) return
@@ -177,12 +314,12 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
         scope.launch {
             busy = true
             try {
-                val pending = api.call("/v1/admin/staff-requests", token = current.token)
-                    .optJSONArray("items") ?: JSONArray()
-                requests = (0 until pending.length()).mapNotNull { i ->
-                    pending.optJSONObject(i)?.let { StaffRequestRow(it.optString("id"), it.optString("username")) }
-                }
                 if (current.role == "owner" || current.role == "administrator") {
+                    val pending = api.call("/v1/admin/staff-requests", token = current.token)
+                        .optJSONArray("items") ?: JSONArray()
+                    requests = (0 until pending.length()).mapNotNull { i ->
+                        pending.optJSONObject(i)?.let { StaffRequestRow(it.optString("id"), it.optString("username")) }
+                    }
                     val list = api.call("/v1/admin/staff", token = current.token).optJSONArray("items") ?: JSONArray()
                     members = (0 until list.length()).mapNotNull { i ->
                         list.optJSONObject(i)?.let {
@@ -190,6 +327,12 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                 it.optInt("active") == 1 || it.optBoolean("active"))
                         }
                     }
+                } else {
+                    requests = emptyList()
+                    members = emptyList()
+                }
+                if (current.role in setOf("owner", "administrator", "editor")) {
+                    loadSeriesCatalog(current)
                 }
                 if (current.role == "owner" && !botActivationAttempted) {
                     botActivationAttempted = true
@@ -308,6 +451,82 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                                         Text(if (botBusy) "جارٍ التنفيذ…" else "تسجيل / تصحيح Webhook")
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+                if (current.role in setOf("owner", "administrator", "editor")) {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Text("إضافة محتوى المحقق كونان", style = MaterialTheme.typography.titleMedium)
+                                Text("اختر فهرس كونان وحلقة موجودة، أو أنشئ حلقة جديدة. طلب الرفع يصل إلى البوت، ثم ارفع كل جودة ردًا على رسالة الطلب في قناة التخزين.", style = MaterialTheme.typography.bodySmall)
+                                if (seriesItems.isEmpty()) {
+                                    Text("لم يتم العثور على فهرس مسلسل.", style = MaterialTheme.typography.bodySmall)
+                                    OutlinedButton(onClick = { createConanSeries(current) }, enabled = !publishingBusy) {
+                                        Text("إنشاء فهرس المحقق كونان")
+                                    }
+                                } else {
+                                    Box {
+                                        OutlinedButton(onClick = { seriesMenu = true }, enabled = !publishingBusy) {
+                                            Text(seriesItems.firstOrNull { it.id == selectedSeriesId }?.title ?: "اختيار المسلسل")
+                                        }
+                                        DropdownMenu(expanded = seriesMenu, onDismissRequest = { seriesMenu = false }) {
+                                            seriesItems.forEach { item ->
+                                                DropdownMenuItem(text = { Text(item.title + " • " + item.status) }, onClick = {
+                                                    selectedSeriesId = item.id
+                                                    selectedEpisodeId = ""
+                                                    seriesMenu = false
+                                                    loadEpisodeEntries(current, item.id)
+                                                })
+                                            }
+                                        }
+                                    }
+                                    Box {
+                                        OutlinedButton(onClick = { episodeMenu = true }, enabled = !publishingBusy && episodeEntries.isNotEmpty()) {
+                                            Text(episodeEntries.firstOrNull { it.id == selectedEpisodeId }?.let {
+                                                "الموسم ${it.season ?: 1} • الحلقة ${it.number ?: 0} — ${it.title}"
+                                            } ?: "اختيار حلقة موجودة")
+                                        }
+                                        DropdownMenu(expanded = episodeMenu, onDismissRequest = { episodeMenu = false }) {
+                                            episodeEntries.forEach { entry ->
+                                                DropdownMenuItem(text = {
+                                                    Text("م${entry.season ?: 1} • ح${entry.number ?: 0} — ${entry.title} • ${entry.status}")
+                                                }, onClick = {
+                                                    selectedEpisodeId = entry.id
+                                                    episodeMenu = false
+                                                })
+                                            }
+                                        }
+                                    }
+                                    Text("أو إنشاء حلقة جديدة", style = MaterialTheme.typography.titleSmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(seasonInput, { seasonInput = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("الموسم") }, singleLine = true)
+                                        OutlinedTextField(episodeInput, { episodeInput = it.filter(Char::isDigit) }, Modifier.weight(1f), label = { Text("رقم الحلقة") }, singleLine = true)
+                                    }
+                                    OutlinedTextField(episodeTitle, { episodeTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان الحلقة الجديدة") }, singleLine = true)
+                                    Text("الجودات المطلوبة", style = MaterialTheme.typography.titleSmall)
+                                    listOf("1080p", "720p", "480p").forEach { quality ->
+                                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                            Checkbox(checked = quality in selectedQualities, onCheckedChange = { checked ->
+                                                selectedQualities = if (checked) selectedQualities + quality else selectedQualities - quality
+                                            })
+                                            Text(quality)
+                                        }
+                                    }
+                                    OutlinedTextField(uploadNotes, { uploadNotes = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("ملاحظات الرفع (اختياري)") })
+                                    Button(onClick = { requestExistingEpisodeUpload(current) }, enabled = !publishingBusy && selectedEpisodeId.isNotBlank() && selectedQualities.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                        Text("طلب رفع الحلقة المختارة")
+                                    }
+                                    Button(onClick = { createEpisodeAndRequestUpload(current) }, enabled = !publishingBusy && episodeInput.isNotBlank() && episodeTitle.isNotBlank() && selectedQualities.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                        Text("إنشاء الحلقة وإرسال طلب الرفع")
+                                    }
+                                    OutlinedButton(onClick = { loadSeriesCatalog(current) }, enabled = !publishingBusy, modifier = Modifier.fillMaxWidth()) {
+                                        Text("تحديث فهرس الحلقات")
+                                    }
+                                }
+                                if (publishingMessage.isNotBlank()) Text(publishingMessage, color = MaterialTheme.colorScheme.primary)
+                                if (publishingBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                             }
                         }
                     }
