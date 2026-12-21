@@ -394,3 +394,60 @@ test("public Conan episode pagination uses ascending numeric episode order", asy
   assert.equal(values[4], 101);
   assert.match(sql, /ORDER BY e\.entry_number ASC, e\.id ASC/);
 });
+
+
+test("upload request listing exposes Telegram approval and received-media count", async () => {
+  let sql = "";
+  const env = {
+    DB: {
+      prepare(statement) {
+        sql = statement;
+        return { bind: () => ({ all: async () => ({ results: [{
+          id: "request-1",
+          catalog_entry_id: "entry-1",
+          telegram_approved: 1,
+          received_media_count: 3
+        }] }) }) };
+      }
+    }
+  };
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/upload-requests"),
+    env,
+    { id: "editor-1", role: "editor" }
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.items[0].telegram_approved, 1);
+  assert.equal(result.items[0].received_media_count, 3);
+  assert.match(sql, /telegram_upload_approvals/);
+  assert.match(sql, /received_media_count/);
+});
+
+test("publishing an approved Conan episode closes its related upload requests", async () => {
+  const statements = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        statements.push(statement);
+        return {
+          bind: (...values) => ({
+            first: async () => statement.includes("SELECT id, catalog_item_id, entry_type")
+              ? { id: values[0], catalog_item_id: "conan-series", entry_type: "episode", status: "draft" }
+              : { id: "asset-1" },
+            run: async () => ({ meta: { changes: 1 } })
+          })
+        };
+      }
+    }
+  };
+  const id = "33333333-3333-4333-8333-333333333333";
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/entries/" + id + "/publish", { method: "POST" }),
+    env,
+    { id: "editor-1", role: "editor" }
+  );
+  assert.equal(response.status, 200);
+  assert.ok(statements.some(statement => statement.includes("UPDATE upload_requests SET status = 'confirmed'")));
+  assert.ok(statements.some(statement => statement.includes("telegram_upload_approvals ua")));
+});
