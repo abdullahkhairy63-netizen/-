@@ -1000,7 +1000,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                 style = MaterialTheme.typography.bodySmall
                             )
                             var expanded by remember(row.id) { mutableStateOf(false) }
-                            val availableRoles = if (current.role == "owner") listOf("administrator", "editor", "moderator", "viewer") else listOf("editor", "moderator", "viewer")
+                            val availableRoles = listOf("editor", "moderator", "viewer")
                             Box {
                                 OutlinedButton(onClick = { expanded = true }, enabled = !busy) {
                                     Text(chosenRoles[row.id] ?: "editor")
