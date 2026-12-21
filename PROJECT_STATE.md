@@ -373,9 +373,11 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [x] Public catalog now returns legacy-routed episodes even without uploaded media, and returns external-source-only episodes after the configured cutoff.
 - [x] Android episode details open legacy bot links for the legacy route and play configured HTTPS video sources inside the app; existing approved Telegram quality playback remains available.
 - [x] Staff screen supports editing the cutoff, looking up any episode by number, editing/clearing the bot deep link and editing/clearing a post-cutoff HTTPS source.
+- [x] Added an idempotent admin action to create missing published episode-number slots from 1 through the current cutoff; no manual 1,122-row creation is required.
+- [x] Public episode catalogue now pages 100 at a time in numeric episode order, and Android follows cursors to load all returned episodes.
 - [x] Added Worker tests for route visibility, cutoff changes, deep-link validation, external-source assignment and enforcement of the cutoff.
-- [ ] Worker CI failed on the first run because the new external-source test mocks did not implement the unbound D1 .first() call. The test mocks were corrected; a fresh CI result is still required.
-- [ ] Android Release CI run 50707647065 was still building the latest routing UI at last check; signature verification and artifact upload had not yet completed.
+- [x] Latest Worker CI run 50708272901 passed: 42 tests, 0 failures, JavaScript syntax and all D1 migrations including 0012 and 0013 validated.
+- [ ] Latest Android Release CI run 50708282431 is building the latest staff/routing UI; signature verification and artifact upload are still pending.
 - [ ] Apply migrations 0012 and 0013 only after explicit production deployment approval. They have not been applied to production.
 - [ ] Test real legacy bot deep links and post-cutoff video URLs on an Android device. Direct HTTPS media URLs are supported; DRM/login-gated watch pages are not guaranteed to play.
 - [ ] Rewarded ads remain unconfigured and non-blocking. No ad SDK/provider has been selected.
