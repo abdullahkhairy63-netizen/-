@@ -13,11 +13,43 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     finally { if (mounted) setState(() => _busy = false); }
   }
   Future<void> _setActive(Map<String, dynamic> member, bool active) async { try { await _api.updateStaff(id: member['id'] as String, active: active); await _refresh(); } on CloudflareApiException catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message))); } }
+  bool _botBusy = false;
+  String? _botMessage;
+  Future<void> _activateBot() async {
+    if (_botBusy) return;
+    setState(() { _botBusy = true; _botMessage = null; });
+    try {
+      final result = await _api.activateTelegramBot();
+      if (!mounted) return;
+      setState(() => _botMessage = result['ok'] == true
+          ? 'البوت متصل وجاهز للتحكم.'
+          : 'تعذر تأكيد تفعيل البوت. حاول مرة أخرى.');
+    } on CloudflareApiException catch (error) {
+      if (mounted) setState(() => _botMessage = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _botMessage = 'تعذر الاتصال بواجهة تيليجرام.');
+    } finally {
+      if (mounted) setState(() => _botBusy = false);
+    }
+  }
   Future<void> _logout() async { await _api.logout(); if (mounted) Navigator.of(context).pop(); }
   @override Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: Scaffold(
     appBar: AppBar(title: const Text('لوحة الإدارة'), actions: [IconButton(tooltip: 'تسجيل الخروج', onPressed: _logout, icon: const Icon(Icons.logout_rounded))]),
     body: RefreshIndicator(onRefresh: _refresh, child: ListView(padding: const EdgeInsets.all(16), children: [
       Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.verified_user_outlined)), title: Text('أهلًا ' + widget.username, style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: const Text('إدارة طلبات الانضمام وحسابات الفريق'))),
+      const SizedBox(height: 12),
+      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('اتصال بوت تيليجرام', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        const Text('تفعيل البوت منفصل عن تسجيل المالك. إذا تعذر الاتصال أثناء التأسيس، أعد المحاولة من هنا.'),
+        if (_botMessage != null) ...[const SizedBox(height: 8), Text(_botMessage!, style: const TextStyle(color: Colors.white70))],
+        const SizedBox(height: 10),
+        Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(
+          onPressed: _botBusy ? null : _activateBot,
+          icon: _botBusy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.sync_rounded),
+          label: Text(_botBusy ? 'جارٍ التفعيل...' : 'تفعيل البوت / إعادة المحاولة'),
+        )),
+      ]))),
       const SizedBox(height: 14), const Text('طلبات انضمام المشرفين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)), const SizedBox(height: 8),
       FutureBuilder<List<Map<String, dynamic>>>(future: _requests, builder: (context, snapshot) {
         if (snapshot.hasError) return const Text('تعذر تحميل الطلبات أو لا تملك صلاحية عرضها.'); if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
