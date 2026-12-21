@@ -91,43 +91,6 @@ test("owner setup remains available when webhook configuration is absent", async
   assert.equal(payload.telegram_webhook_ready, false);
 });
 
-test("owner setup rejects a Telegram account that is not the channel creator", async () => {
-  const env = makeEnv();
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async url => {
-    const method = String(url).split("/").pop();
-    const result = method === "getChat"
-      ? { type: "channel" }
-      : method === "getMe"
-        ? { id: 777000, username: "test_storage_bot" }
-        : String(url).endsWith("/getChatMember")
-          ? (await globalThis.__testMemberResponse(url))
-          : null;
-    return new Response(JSON.stringify({ ok: true, result }), { status: 200 });
-  };
-  globalThis.__testMemberResponse = async url => {
-    const response = await globalThis.__testMemberLookup(url);
-    return response;
-  };
-  globalThis.__testMemberLookup = async url => {
-    // The submitted owner is a normal member; the bot is an administrator.
-    return String(url).includes("getChatMember")
-      ? { status: "member" }
-      : { status: "administrator" };
-  };
-  try {
-    const response = await worker.fetch(ownerRequest(), env);
-    const payload = await response.json();
-    assert.equal(response.status, 403, JSON.stringify(payload));
-    assert.deepEqual(payload, { error: "telegram_channel_ownership_not_verified" });
-    assert.equal(env.batchCalls, 0);
-  } finally {
-    globalThis.fetch = originalFetch;
-    delete globalThis.__testMemberResponse;
-    delete globalThis.__testMemberLookup;
-  }
-});
-
 test("owner setup refuses to proceed without the one-time bootstrap token", async () => {
   const env = makeEnv();
   env.BOOTSTRAP_TOKEN = "";
@@ -137,41 +100,20 @@ test("owner setup refuses to proceed without the one-time bootstrap token", asyn
 });
 
 
-test("owner setup can be retried on the same saved channel after the bot becomes an administrator", async () => {
+test("owner setup succeeds without bot token, bot channel membership or webhook configuration", async () => {
   const env = makeEnv();
-  const originalFetch = globalThis.fetch;
-  let botIsAdmin = false;
-  globalThis.fetch = async (url, init = {}) => {
-    const method = String(url).split("/").pop();
-    const payload = init.body ? JSON.parse(init.body) : {};
-    let result;
-    if (method === "getChat") result = { type: "channel" };
-    else if (method === "getMe") result = { id: 777000, username: "test_storage_bot", is_bot: true };
-    else if (method === "getChatMember") {
-      result = Number(payload.user_id) === 123456789
-        ? { status: "creator" }
-        : { status: botIsAdmin ? "administrator" : "member" };
-    } else if (method === "setWebhook") result = true;
-    else throw new Error("Unexpected Telegram API method: " + method);
-    return new Response(JSON.stringify({ ok: true, result }), { status: 200 });
-  };
-  try {
-    const first = await worker.fetch(ownerRequest(), env);
-    assert.equal(first.status, 403);
-    assert.deepEqual(await first.json(), { error: "telegram_channel_ownership_not_verified" });
-    assert.equal(env.batchCalls, 0);
-
-    // Owner adds the bot as administrator; the app retries with its persisted channel metadata.
-    botIsAdmin = true;
-    const second = await worker.fetch(ownerRequest(), env);
-    assert.equal(second.status, 201);
-    assert.deepEqual(await second.json(), { ok: true, message: "owner_initialized", bot_activation: "pending" });
-    assert.equal(env.batchCalls, 1);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  env.TELEGRAM_BOT_TOKEN = "";
+  env.TELEGRAM_WEBHOOK_URL = "";
+  env.TELEGRAM_WEBHOOK_SECRET = "";
+  const response = await worker.fetch(ownerRequest(), env);
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    message: "owner_initialized",
+    bot_activation: "pending"
+  });
+  assert.equal(env.batchCalls, 1);
 });
-
 
 test("owner setup still succeeds if secondary audit logging fails", async () => {
   const env = makeEnv();
