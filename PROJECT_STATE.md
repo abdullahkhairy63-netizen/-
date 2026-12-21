@@ -393,3 +393,19 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [x] Developer credit "تطوير: Dictator_EG" and "@Dictator_EG" is present in the About section.
 - [ ] This older 0.4.0 artifact predates the current legacy-routing implementation and must not be presented as containing those changes.
 - [ ] Latest routing build still needs CI completion, artifact/signature verification, and real-device testing.
+
+
+## Media readiness and standalone bot hardening — 2026-12-21
+
+- [x] Episode publication now requires an approved upload request and every requested quality to be fully indexed as `ready/imported`; Telegram approval alone cannot publish media.
+- [x] Upload-request details now expose ingestion status. The staff screen distinguishes received files from imported/indexed qualities and enables publication only after every requested quality is ready.
+- [x] Public episode and catalog APIs now expose only `ready/imported` media variants. A pending replacement upload cannot appear as playable while an older episode is already published.
+- [x] Viewer-side quality mapping independently checks `status=ready` and `ingestion_status=imported` before enabling Telegram playback.
+- [x] Public bot `/start` and `/help` commands no longer depend on a storage channel already existing. Upload/channel posts remain ignored until the owner storage channel is configured.
+- [x] Worker CI passed after media readiness and publication enforcement (run 50709002923).
+- [x] Worker CI passed after public-catalog readiness filtering (run 50709155726).
+- [x] Worker CI passed after standalone bot command handling (run 50709245834).
+- [ ] Latest Android Release CI run 50709245869 is queued; wait for build, existing signing-certificate verification, package check and artifact upload.
+- [ ] The earlier signed artifact from run 50706527510 is built from commit 887ee452b0b4ca1da9bd87dc63e54e6f02bd112d and does not contain the current publication/readiness fixes. Do not distribute it as the latest build.
+- [ ] Test a real bot `/start` after webhook registration, owner bootstrap, staff deep-link verification, upload reply, owner approval, TeleDrive ingestion/indexing and viewer playback on Android.
+- [ ] No Cloudflare Worker deployment, production D1 migration, merge to `main`, or production release has been performed. Rewarded ads remain disabled until an ad provider/SDK is selected.
