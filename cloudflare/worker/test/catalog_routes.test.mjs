@@ -65,3 +65,51 @@ test("viewer episode catalog includes only entries with a bot approval or comple
   assert.match(sql, /e\.entry_type = 'episode'/);
   assert.match(sql, /i\.status = 'published'/);
 });
+
+test("authorized staff can list existing Conan entries before requesting uploads", async () => {
+  const statements = [];
+  const env = {
+    DB: {
+      prepare(statement) {
+        statements.push(statement);
+        return {
+          bind: (...values) => ({
+            first: async () => ({ id: values[0] }),
+            all: async () => ({
+              results: [{
+                id: "episode-1",
+                entry_type: "episode",
+                season_number: 1,
+                entry_number: 1,
+                title: "الحلقة 1",
+                status: "draft"
+              }]
+            })
+          })
+        };
+      }
+    }
+  };
+  const parentId = "11111111-1111-4111-8111-111111111111";
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/items/" + parentId + "/entries"),
+    env,
+    { id: "staff-1", role: "editor" }
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].entry_number, 1);
+  assert.equal(result.page_size, 100);
+  assert.match(statements[1], /ORDER BY COALESCE\\(season_number, 0\\)/);
+});
+
+test("viewers cannot list unpublished admin catalog entries", async () => {
+  const response = await handleCatalogRoute(
+    new Request("https://api.example/v1/admin/catalog/items/11111111-1111-4111-8111-111111111111/entries"),
+    { DB: { prepare: () => { throw new Error("unauthorized request must stop before database access"); } } },
+    { id: "viewer-1", role: "viewer" }
+  );
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "forbidden" });
+});
