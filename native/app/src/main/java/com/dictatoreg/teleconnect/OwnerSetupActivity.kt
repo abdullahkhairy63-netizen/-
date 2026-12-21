@@ -135,10 +135,7 @@ private fun OwnerSetupScreen(
                 session.clearPendingStorageChannel()
                 channel = null
                 ownerSetupAvailable = false
-                message = if (setupResult.optString("bot_activation") == "active")
-                    "تم إنشاء حساب المالك والقناة وتفعيل البوت. سجّل الدخول من شاشة الإدارة."
-                else
-                    "تم إنشاء حساب المالك والقناة بنجاح. تسجيل الدخول متاح الآن؛ البوت لم يتصل بعد ويمكن إعادة تفعيله من لوحة الإدارة."
+                message = "تم إنشاء حساب المالك والقناة بنجاح. سجّل الدخول من شاشة الإدارة، وسيبدأ تفعيل البوت بعدها تلقائيًا."
             } catch (e: Exception) {
                 message = e.message ?: "تعذر تأسيس المنصة."
             } finally { busy = false }
