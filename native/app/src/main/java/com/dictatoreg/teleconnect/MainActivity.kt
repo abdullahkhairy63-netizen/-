@@ -327,6 +327,9 @@ private fun ConanApp(resumeCounter: Int) {
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
+                section?.key == "episodes" || section?.key == "manga" -> NumberedSlotsScreen(
+                    type = section!!.key, onBack = { section = null }, onOpen = { selected = it }
+                )
                 section != null -> SectionScreen(
                     section = section!!, catalog = catalog, favorites = favorites,
                     onToggleFavorite = { id -> toggleFavorite(id) },
