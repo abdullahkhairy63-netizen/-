@@ -32,7 +32,10 @@ class OwnerSetupActivity : ComponentActivity() {
         if (session.status.state == TelegramUserSession.AuthState.STOPPED) session.startSavedSession()
         setContent { MaterialTheme { OwnerSetupScreen(
             session = session,
-            onTelegramLogin = { startActivity(Intent(this, TelegramAccountLoginActivity::class.java)) },
+            onTelegramLogin = {
+                startActivity(Intent(this, TelegramAccountLoginActivity::class.java)
+                    .putExtra(TelegramAccountLoginActivity.EXTRA_OWNER_SETUP_FLOW, true))
+            },
             onClose = { finish() },
             onOwnerReady = { token, name ->
                 startActivity(Intent(this, StaffManagementActivity::class.java)
