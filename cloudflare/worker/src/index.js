@@ -1,4 +1,5 @@
 import { handleCatalogRoute } from "./catalog_routes.js";
+import { publicNumberedSlots } from "./numbered_slots.js";
 import { handleTelegramRoute } from "./telegram_routes.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const ROLES = new Set(["administrator", "editor", "moderator", "viewer"]);
@@ -139,6 +140,10 @@ async function handle(request, env) {
 
   if (method === "POST" && path === "/v1/telegram/webhook") return handleTelegramRoute(request, env, null);
   if (method === "GET" && path === "/health") return response(request, env, { ok: true, service: "teleconnect-api" });
+
+  if (method === "GET" && path === "/v1/catalog/slots") {
+    return publicNumberedSlots(request, env, new URL(request.url));
+  }
 
   if (method === "GET" && (path === "/v1/catalog" || path.startsWith("/v1/catalog/"))) {
     return handleCatalogRoute(request, env, null);
