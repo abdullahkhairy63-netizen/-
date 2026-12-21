@@ -42,7 +42,7 @@ class PublicCatalogClient {
                     val playbackRoute = row.optString("playback_route", "in_app")
                     val legacyBotLink = row.optString("legacy_bot_link")
                         .takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") }
-                    val externalPlaybackUrl = externalPlaybackUrl
+                    val externalPlaybackUrl = row.optString("external_playback_url").takeIf { it.startsWith("https://") }
                     if ((media == null || media.length() == 0) && playbackRoute != "legacy_bot" && externalPlaybackUrl == null) continue
                     add(
                         ConanCatalogItem(
@@ -56,7 +56,7 @@ class PublicCatalogClient {
                             entryNumber = number,
                             playbackRoute = playbackRoute,
                             legacyBotLink = legacyBotLink,
-                            externalPlaybackUrl = row.optString("external_playback_url").takeIf { it.startsWith("https://") }
+                            externalPlaybackUrl = externalPlaybackUrl
                         )
                     )
                 }
