@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'owner_setup_page.dart';
 import '../services/cloudflare_api_client.dart';
 import 'admin_dashboard_page.dart';
 class AdminLoginPage extends StatefulWidget { const AdminLoginPage({super.key}); @override State<AdminLoginPage> createState() => _AdminLoginPageState(); }
@@ -24,6 +25,14 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
       const SizedBox(height: 14), TextField(controller: _password, obscureText: _obscure, textInputAction: TextInputAction.done, onSubmitted: (_) => _login(), decoration: InputDecoration(labelText: 'كلمة المرور', border: const OutlineInputBorder(), suffixIcon: IconButton(onPressed: () => setState(() => _obscure = !_obscure), icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
       if (_error != null) ...[const SizedBox(height: 12), Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.redAccent))],
       const SizedBox(height: 18), FilledButton(onPressed: _busy ? null : _login, child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('تسجيل الدخول')),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(
+        onPressed: _busy ? null : () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const OwnerSetupPage()),
+        ),
+        icon: const Icon(Icons.verified_user_outlined),
+        label: const Text('إعداد المالك لأول مرة'),
+      ),
       const SizedBox(height: 12), const Text('تتم المصادقة عبر خادم Cloudflare، ولا تُحفظ كلمة المرور داخل التطبيق.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12)),
     ]),
   ));
