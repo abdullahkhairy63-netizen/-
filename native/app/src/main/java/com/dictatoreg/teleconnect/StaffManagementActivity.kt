@@ -379,7 +379,10 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
                 if (number != null) body.put("number", number)
                 val response = api.call("/v1/admin/catalog/slots", "POST", token, body)
                 val entry = response.getJSONObject("entry")
-                result = "${entry.optString("title")} — مسودة. معرّف: ${entry.optString("id")}"
+                result = "${entry.optString("title")} — مسودة"
+                editId = entry.getString("id")
+                editTitle = entry.optString("title")
+                editSynopsis = ""
                 selected = null
             } catch (e: Exception) {
                 result = e.message ?: "تعذر فتح الخانة."
@@ -411,6 +414,32 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
             Button(onClick = { allocate(null) }, enabled = !busy) { Text("إضافة الرقم التالي") }
             if (result.isNotBlank()) Text(result)
         }
+    }
+    var editId by remember { mutableStateOf<String?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editSynopsis by remember { mutableStateOf("") }
+    editId?.let { id ->
+        AlertDialog(onDismissRequest = { if (!busy) editId = null },
+            title = { Text("تعديل المسودة") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(editTitle, { editTitle = it }, label = { Text("العنوان") })
+                    OutlinedTextField(editSynopsis, { editSynopsis = it }, label = { Text("الوصف") })
+                }
+            },
+            confirmButton = { TextButton(enabled = !busy && editTitle.isNotBlank(), onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        api.call("/v1/admin/catalog/entries/$id", "PATCH", token,
+                            JSONObject().put("title", editTitle).put("synopsis", editSynopsis))
+                        result = "تم حفظ المسودة."
+                        editId = null
+                    } catch (e: Exception) { result = e.message ?: "تعذر الحفظ." }
+                    finally { busy = false }
+                }
+            }) { Text("حفظ") } },
+            dismissButton = { TextButton(onClick = { editId = null }) { Text("إلغاء") } })
     }
     selected?.let { n ->
         AlertDialog(onDismissRequest = { if (!busy) selected = null },
