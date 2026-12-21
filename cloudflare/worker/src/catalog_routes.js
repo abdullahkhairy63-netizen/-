@@ -105,7 +105,8 @@ async function publicApprovedEpisodes(request, env, url) {
     "AND (EXISTS (SELECT 1 FROM media_assets m WHERE m.catalog_entry_id = e.id " +
     "AND m.status IN ('pending', 'ready') AND ((m.status = 'ready' AND m.ingestion_status = 'imported') OR EXISTS (" +
     "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
-    "WHERE ur.id = m.upload_request_id))) OR e.entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122)) " +
+    "WHERE ur.id = m.upload_request_id))) OR e.entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) " +
+    "OR (e.entry_number > COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) AND e.external_playback_url IS NOT NULL)) " +
     "AND (? IS NULL OR e.created_at < ? OR (e.created_at = ? AND e.id < ?)) " +
     "ORDER BY e.created_at DESC, e.id DESC LIMIT ?"
   ).bind(
