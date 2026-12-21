@@ -96,8 +96,8 @@ class TelegramUserSession(context: Context) {
             val channel = sendAwait<TdApi.Chat>(
                 TdApi.CreateNewSupergroupChat(
                     cleanTitle,
-                    false,
                     true,
+                    false,
                     "قناة التخزين الخاصة بمنصة المتحري الصغير",
                     null,
                     0,
