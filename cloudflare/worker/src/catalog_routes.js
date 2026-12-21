@@ -291,7 +291,7 @@ async function adminCatalog(request, env, user, path, method) {
       return reply(request, env, { error: "invalid_number" }, 400);
     }
     const existing = requested == null ? null : await env.DB.prepare(
-      "SELECT id, entry_number, title, status FROM catalog_entries WHERE catalog_item_id = ? AND entry_type = ? AND entry_number = ? LIMIT 1"
+      "SELECT id, entry_number, title, synopsis, status FROM catalog_entries WHERE catalog_item_id = ? AND entry_type = ? AND entry_number = ? LIMIT 1"
     ).bind(parent.id, entryType, requested).first();
     if (existing) return reply(request, env, { entry: existing, existing: true });
     const id = crypto.randomUUID();
@@ -309,7 +309,7 @@ async function adminCatalog(request, env, user, path, method) {
       return reply(request, env, { error: "slot_allocation_conflict" }, 409);
     }
     const entry = await env.DB.prepare(
-      "SELECT id, entry_number, title, status FROM catalog_entries WHERE id = ? LIMIT 1"
+      "SELECT id, entry_number, title, synopsis, status FROM catalog_entries WHERE id = ? LIMIT 1"
     ).bind(id).first();
     await audit(env, user.id, "catalog.slot.created", "catalog_entry", id, { type, number: entry?.entry_number });
     return reply(request, env, { entry, existing: false }, 201);
