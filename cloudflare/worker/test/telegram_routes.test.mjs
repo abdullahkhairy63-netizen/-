@@ -341,3 +341,69 @@ test("owner webhook registration subscribes to private messages and channel upda
     assert.deepEqual(payload.allowed_updates, ["message", "channel_post", "edited_channel_post", "callback_query"]);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("private /start deep link verifies the Telegram identity for a staff request", async () => {
+  const originalFetch = globalThis.fetch;
+  const token = "abcdefghijklmnopqrstuv";
+  let sent = null;
+  let verifiedArgs = null;
+  const challengeId = "challenge-1";
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url).endsWith("/sendMessage"), true);
+    sent = JSON.parse(options.body);
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 88 } }), { status: 200 });
+  };
+  const env = {
+    TELEGRAM_BOT_TOKEN: "test-token",
+    TELEGRAM_WEBHOOK_SECRET: "correct-secret",
+    TELEGRAM_STORAGE_CHAT_ID: "-100123",
+    DB: {
+      prepare(sql) {
+        return {
+          bind(...args) {
+            if (sql.startsWith("INSERT OR IGNORE INTO telegram_updates")) {
+              return { run: async () => ({ meta: { changes: 1 } }) };
+            }
+            if (sql.includes("FROM platform_owner")) {
+              return { first: async () => null };
+            }
+            if (sql.startsWith("SELECT id, status, expires_at FROM telegram_identity_challenges")) {
+              return { first: async () => ({ id: challengeId, status: "pending", expires_at: new Date(Date.now() + 60_000).toISOString() }) };
+            }
+            if (sql.startsWith("UPDATE telegram_identity_challenges SET status = 'verified'")) {
+              verifiedArgs = args;
+              return { run: async () => ({ meta: { changes: 1 } }) };
+            }
+            if (sql.startsWith("UPDATE telegram_updates SET processing_status")) {
+              return { run: async () => ({ meta: { changes: 1 } }) };
+            }
+            throw new Error("Unexpected SQL: " + sql);
+          }
+        };
+      }
+    }
+  };
+  try {
+    const response = await handleTelegramRoute(new Request(webhookUrl, {
+      method: "POST",
+      headers: { "x-telegram-bot-api-secret-token": "correct-secret" },
+      body: JSON.stringify({
+        update_id: 9010,
+        message: {
+          message_id: 10,
+          text: "/start staff_" + token,
+          from: { id: 123456789, username: "conan_staff" },
+          chat: { id: 123456789, type: "private" }
+        }
+      })
+    }), env);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, command_handled: true });
+    assert.equal(verifiedArgs[0], "123456789");
+    assert.equal(verifiedArgs[1], "conan_staff");
+    assert.equal(verifiedArgs[3], challengeId);
+    assert.match(sent.text, /تم إثبات حساب Telegram بنجاح/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
