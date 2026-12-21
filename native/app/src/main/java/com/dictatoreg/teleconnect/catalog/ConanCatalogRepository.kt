@@ -13,7 +13,8 @@ data class ConanCatalogItem(
     val remoteSlug: String = "",
     val entryNumber: Int? = null,
     val playbackRoute: String = "in_app",
-    val legacyBotLink: String? = null
+    val legacyBotLink: String? = null,
+    val externalPlaybackUrl: String? = null
 )
 
 data class ConanCatalogData(
