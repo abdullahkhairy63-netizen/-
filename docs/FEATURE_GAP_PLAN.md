@@ -44,6 +44,14 @@ This plan reconciles the approved product flow with the current repository. It i
 - Preserve existing media when replacing a quality until the replacement is verified and ready.
 - Test episode, movie, special, manga, and news workflows separately; do not claim all are supported merely because the generic schema exists.
 
+### Conan episode routing — remotely managed, never hardcoded in the APK
+- Keep the initial legacy cutoff at episode 1122 as a D1 setting, not a constant in Android code.
+- Episodes at or below the current cutoff use individually managed Telegram bot deep links. Owner/authorized catalog staff can add, replace, or clear each link.
+- Episodes above the cutoff use an administrator-managed direct HTTPS video source or the existing approved Telegram-media quality flow, played inside the app.
+- Changing the cutoff is a server-side setting and immediately changes which route the public catalogue exposes.
+- The API must not expose a legacy link as the active route above the cutoff, or an external source as the active route below it.
+- External playback accepts direct HTTPS media URLs only; DRM, login-gated pages, and ordinary watch-page URLs are not guaranteed to play in the embedded player.
+
 ### Rewarded advertising — provider-ready, remotely configurable
 - Add remote configuration fields: enabled, provider, placement/ad-unit identifiers, frequency policy, minimum completion behavior, and fallback policy.
 - Add a provider adapter interface in the app. Do not claim ads can work with a future provider unless its SDK/adapter is already integrated.
@@ -71,6 +79,7 @@ This plan reconciles the approved product flow with the current repository. It i
 - Staff approval is server-enforced and Telegram identity-bound.
 - Bot commands work independently of app foreground state after webhook registration.
 - Upload approval does not publish unverified media.
+- The 1122 legacy cutoff is remote D1 configuration; links are editable per episode and post-cutoff direct HTTPS sources play in-app.
 - Rewarded-ad completion is validated by the SDK callback; disabling ads never blocks playback.
 - CI passes and real-device tests pass before release claims.
 
