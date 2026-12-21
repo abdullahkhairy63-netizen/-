@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/cloudflare_api_client.dart';
-class AdminDashboardPage extends StatefulWidget { const AdminDashboardPage({super.key, required this.username}); final String username; @override State<AdminDashboardPage> createState() => _AdminDashboardPageState(); }
+class AdminDashboardPage extends StatefulWidget { const AdminDashboardPage({super.key, required this.username, this.isOwner = false}); final String username; final bool isOwner; @override State<AdminDashboardPage> createState() => _AdminDashboardPageState(); }
 class _AdminDashboardPageState extends State<AdminDashboardPage> {
   final _api = CloudflareApiClient(); late Future<List<Map<String, dynamic>>> _requests; late Future<List<Map<String, dynamic>>> _staff; String _role = 'editor'; bool _busy = false;
   @override void initState() { super.initState(); _reload(); }
@@ -38,7 +38,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     body: RefreshIndicator(onRefresh: _refresh, child: ListView(padding: const EdgeInsets.all(16), children: [
       Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.verified_user_outlined)), title: Text('أهلًا ' + widget.username, style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: const Text('إدارة طلبات الانضمام وحسابات الفريق'))),
       const SizedBox(height: 12),
-      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (widget.isOwner) Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('اتصال بوت تيليجرام', style: TextStyle(fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
         const Text('تفعيل البوت منفصل عن تسجيل المالك. إذا تعذر الاتصال أثناء التأسيس، أعد المحاولة من هنا.'),
