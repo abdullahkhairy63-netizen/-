@@ -356,3 +356,8 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - Catalog connection failures now set a visible load-error state instead of being silently presented as an ordinary empty library.
 
 - Added device-local watch history and periodic playback-position/duration/completion persistence; the new History tab lists items actually opened in the in-app player. This is local-only and does not yet sync across devices or implement server-side progress.
+
+## Numbered viewer slots — 2026-12-21
+- Updated spec: show empty numbered slots to viewers, with an empty-state message on opening; movies remain manually added.
+- Added paginated Worker endpoint /v1/catalog/slots?type=episodes|manga&start=1 with virtual slots, initial ranges 1–1225 and 1–1000, and published entry metadata only. Added unit test source; tests have not been verified in CI.
+- Remaining: connect Android viewer and staff screens, confirm parent slug mapping and publication semantics, implement atomic staff slot selection/next allocation and editing, test integration and build. No deployment, remote migration or release performed.
