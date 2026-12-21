@@ -17,19 +17,27 @@ class PublicCatalogClient {
 
     fun fetchApprovedEpisodes(baseUrl: String): List<ConanCatalogItem> {
         require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
-        val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog/episodes").openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 12_000
-            readTimeout = 20_000
-            setRequestProperty("Accept", "application/json")
-        }
-        try {
-            val status = connection.responseCode
-            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            check(status in 200..299) { "Catalog API returned HTTP $status" }
-            val rows = JSONObject(body).optJSONArray("items") ?: return emptyList()
-            return buildList {
+        val collected = ArrayList<ConanCatalogItem>()
+        var cursor: String? = null
+        var pageCount = 0
+        do {
+            val query = buildString {
+                append("?limit=100")
+                cursor?.let { append("&cursor=").append(it) }
+            }
+            val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog/episodes" + query).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12_000
+                readTimeout = 20_000
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val status = connection.responseCode
+                val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                check(status in 200..299) { "Catalog API returned HTTP $status" }
+                val root = JSONObject(body)
+                val rows = root.optJSONArray("items") ?: org.json.JSONArray()
                 for (index in 0 until rows.length()) {
                     val row = rows.optJSONObject(index) ?: continue
                     val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
@@ -42,28 +50,31 @@ class PublicCatalogClient {
                     val playbackRoute = row.optString("playback_route", "in_app")
                     val legacyBotLink = row.optString("legacy_bot_link")
                         .takeIf { it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/") }
-                    val externalPlaybackUrl = row.optString("external_playback_url").takeIf { it.startsWith("https://") }
+                    val externalPlaybackUrl = row.optString("external_playback_url")
+                        .takeIf { it.startsWith("https://") }
                     if ((media == null || media.length() == 0) && playbackRoute != "legacy_bot" && externalPlaybackUrl == null) continue
-                    add(
-                        ConanCatalogItem(
-                            id = id,
-                            title = title,
-                            description = row.optString("synopsis").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
-                            subtitle = listOfNotNull(number?.let { "الحلقة $it" }, season?.let { "الموسم $it" }).joinToString(" • "),
-                            status = "published",
-                            kind = "episode",
-                            remoteSlug = parentSlug,
-                            entryNumber = number,
-                            playbackRoute = playbackRoute,
-                            legacyBotLink = legacyBotLink,
-                            externalPlaybackUrl = externalPlaybackUrl
-                        )
+                    collected += ConanCatalogItem(
+                        id = id,
+                        title = title,
+                        description = row.optString("synopsis").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+                        subtitle = listOfNotNull(number?.let { "الحلقة $it" }, season?.let { "الموسم $it" }).joinToString(" • "),
+                        status = "published",
+                        kind = "episode",
+                        remoteSlug = parentSlug,
+                        entryNumber = number,
+                        playbackRoute = playbackRoute,
+                        legacyBotLink = legacyBotLink,
+                        externalPlaybackUrl = externalPlaybackUrl
                     )
                 }
+                cursor = root.optString("next_cursor").takeIf { it.isNotBlank() && it != "null" }
+            } finally {
+                connection.disconnect()
             }
-        } finally {
-            connection.disconnect()
-        }
+            pageCount++
+            check(pageCount <= 40 || cursor == null) { "Catalog pagination exceeded the safe page limit" }
+        } while (cursor != null)
+        return collected
     }
 
     fun fetchNews(baseUrl: String): List<ConanCatalogItem> {
