@@ -173,8 +173,7 @@ async function handle(request, env) {
     return response(request, env, {
       owner_initialized: Boolean(owner || legacyOwner),
       owner_setup_available: !owner && !legacyOwner && Boolean(
-        env.BOOTSTRAP_TOKEN && env.TELEGRAM_BOT_TOKEN &&
-        env.TELEGRAM_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET
+        env.BOOTSTRAP_TOKEN && env.TELEGRAM_BOT_TOKEN
       ),
       telegram_bot_username: telegramBotUsername,
       telegram_webhook_ready: Boolean(env.TELEGRAM_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET)
@@ -183,8 +182,9 @@ async function handle(request, env) {
 
   if (method === "POST" && path === "/v1/setup/owner") {
     if (!await rateLimit(request, env)) return response(request, env, { error: "too_many_attempts" }, 429);
-    if (!env.BOOTSTRAP_TOKEN || !env.TELEGRAM_BOT_TOKEN ||
-        !env.TELEGRAM_WEBHOOK_URL || !env.TELEGRAM_WEBHOOK_SECRET) {
+    // Owner creation only needs the one-time bootstrap secret and Telegram bot
+    // for channel ownership verification. Webhook activation is deliberately separate.
+    if (!env.BOOTSTRAP_TOKEN || !env.TELEGRAM_BOT_TOKEN) {
       return response(request, env, { error: "bootstrap_disabled" }, 404);
     }
     const supplied = request.headers.get("x-bootstrap-token") || "";
@@ -245,29 +245,6 @@ async function handle(request, env) {
       return response(request, env, { error: "telegram_channel_ownership_not_verified" }, 403);
     }
 
-    // Register the webhook during the one-time owner bootstrap so bot updates work
-    // immediately after the owner/channel record is committed.
-    try {
-      const webhookResponse = await fetch(
-        `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            url: env.TELEGRAM_WEBHOOK_URL,
-            secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-            allowed_updates: ["message", "channel_post", "edited_channel_post", "callback_query"]
-          })
-        }
-      );
-      const webhookData = await webhookResponse.json().catch(() => null);
-      if (!webhookResponse.ok || webhookData?.ok !== true || webhookData?.result !== true) {
-        return response(request, env, { error: "telegram_webhook_registration_failed" }, 502);
-      }
-    } catch {
-      return response(request, env, { error: "telegram_webhook_registration_failed" }, 502);
-    }
-
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const hash = await passwordHash(body.password, salt);
     const id = crypto.randomUUID();
@@ -287,7 +264,35 @@ async function handle(request, env) {
     await writeAudit(env, id, "staff.owner.initialized", "staff", id, {
       telegram_user_id: String(body.telegram_user_id), storage_chat_id: String(body.storage_chat_id)
     });
-    return response(request, env, { ok: true, message: "owner_initialized" }, 201);
+
+    // Activate the bot only after the owner/channel record is safely committed.
+    // A Telegram outage must never undo or block owner registration.
+    let botActivation = "pending";
+    if (env.TELEGRAM_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET) {
+      try {
+        const webhookResponse = await fetch(
+          `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              url: env.TELEGRAM_WEBHOOK_URL,
+              secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+              allowed_updates: ["message", "channel_post", "edited_channel_post", "callback_query"]
+            })
+          }
+        );
+        const webhookData = await webhookResponse.json().catch(() => null);
+        if (webhookResponse.ok && webhookData?.ok === true && webhookData?.result === true) {
+          botActivation = "active";
+        }
+      } catch { /* Owner registration remains successful; activation can be retried. */ }
+    }
+    return response(request, env, {
+      ok: true,
+      message: "owner_initialized",
+      bot_activation: botActivation
+    }, 201);
   }
 
   if (method === "POST" && path === "/v1/auth/login") {
