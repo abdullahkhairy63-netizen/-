@@ -400,6 +400,18 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
         }
     }
 
+    fun loadRouting(current: StaffSession) {
+        scope.launch {
+            routingBusy = true
+            try {
+                val result = api.call("/v1/admin/catalog/routing", token = current.token)
+                legacyCutoff = result.optInt("legacy_cutoff", 1122).toString()
+            } catch (e: Exception) {
+                routingMessage = e.message ?: "تعذر تحميل إعدادات توجيه الحلقات."
+            } finally { routingBusy = false }
+        }
+    }
+
     fun submitAuth() {
         if (busy) return
         scope.launch {
@@ -430,18 +442,6 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                 }
             } catch (e: Exception) { message = e.message ?: "تعذر إكمال العملية." }
             finally { busy = false }
-        }
-    }
-
-    fun loadRouting(current: StaffSession) {
-        scope.launch {
-            routingBusy = true
-            try {
-                val result = api.call("/v1/admin/catalog/routing", token = current.token)
-                legacyCutoff = result.optInt("legacy_cutoff", 1122).toString()
-            } catch (e: Exception) {
-                routingMessage = e.message ?: "تعذر تحميل إعدادات توجيه الحلقات."
-            } finally { routingBusy = false }
         }
     }
 
