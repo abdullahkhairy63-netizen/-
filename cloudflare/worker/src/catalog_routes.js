@@ -68,7 +68,7 @@ function cursorDecode(value) {
     const timestamp = decoded.slice(0, splitAt);
     const id = decoded.slice(splitAt + 1);
     if (!Number.isFinite(Date.parse(timestamp)) || !id || id.length > 128 ||
-        /[\\u0000-\\u001f\\u007f]/.test(id)) return null;
+        /[\u0000-\u001f\u007f]/.test(id)) return null;
     return { timestamp, id };
   } catch {
     return null;
@@ -77,7 +77,7 @@ function cursorDecode(value) {
 
 function episodeCursorEncode(entryNumber, id) {
   return btoa(String(entryNumber) + "~" + id)
-    .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 function episodeCursorDecode(value) {
@@ -89,7 +89,7 @@ function episodeCursorDecode(value) {
     const entryNumber = Number(decoded.slice(0, splitAt));
     const id = decoded.slice(splitAt + 1);
     if (!Number.isInteger(entryNumber) || entryNumber < 0 || !id || id.length > 128 ||
-        /[\\u0000-\\u001f\\u007f]/.test(id)) return null;
+        /[\u0000-\u001f\u007f]/.test(id)) return null;
     return { entryNumber, id };
   } catch {
     return null;
