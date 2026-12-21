@@ -85,15 +85,13 @@ class TelegramUserSession(context: Context) {
 
     /**
      * Create the private platform channel under the signed-in user's Telegram account,
-     * grant the platform bot only the channel-post permissions it needs, and issue a viewer invite.
+     * and issue a viewer invite. The platform bot is intentionally added later by the owner.
      */
-    suspend fun createPrivateStorageChannel(title: String, botUsername: String): StorageChannel =
+    suspend fun createPrivateStorageChannel(title: String): StorageChannel =
         withContext(Dispatchers.IO) {
             check(status.state == AuthState.READY) { "Telegram account is not authorized" }
             val cleanTitle = title.trim().take(128)
-            val cleanBot = botUsername.trim().removePrefix("@")
             require(cleanTitle.isNotBlank()) { "Channel title is required" }
-            require(cleanBot.matches(Regex("[A-Za-z0-9_]{5,32}"))) { "Invalid bot username" }
             val me = sendAwait<TdApi.User>(TdApi.GetMe())
             val channel = sendAwait<TdApi.Chat>(
                 TdApi.CreateNewSupergroupChat(
