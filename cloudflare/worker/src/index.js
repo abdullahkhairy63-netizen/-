@@ -265,29 +265,8 @@ async function handle(request, env) {
       telegram_user_id: String(body.telegram_user_id), storage_chat_id: String(body.storage_chat_id)
     });
 
-    // Activate the bot only after the owner/channel record is safely committed.
-    // A Telegram outage must never undo or block owner registration.
-    let botActivation = "pending";
-    if (env.TELEGRAM_WEBHOOK_URL && env.TELEGRAM_WEBHOOK_SECRET) {
-      try {
-        const webhookResponse = await fetch(
-          `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`,
-          {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              url: env.TELEGRAM_WEBHOOK_URL,
-              secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-              allowed_updates: ["message", "channel_post", "edited_channel_post", "callback_query"]
-            })
-          }
-        );
-        const webhookData = await webhookResponse.json().catch(() => null);
-        if (webhookResponse.ok && webhookData?.ok === true && webhookData?.result === true) {
-          botActivation = "active";
-        }
-      } catch { /* Owner registration remains successful; activation can be retried. */ }
-    }
+    // Return immediately after the owner record is committed. The app activates
+    // the webhook after the owner signs in; Telegram availability never delays setup.
     return response(request, env, {
       ok: true,
       message: "owner_initialized",
