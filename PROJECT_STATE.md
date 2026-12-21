@@ -333,3 +333,10 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [ ] Verify the newest native CI run reaches signature verification and artifact upload using the existing key. If a required secret is missing or invalid, the build must fail clearly; do not generate a replacement key.
 - [ ] Continue the implementation gaps in `docs/FEATURE_GAP_PLAN.md`: Telegram-verified staff requests, full publishing UI, complete persistent viewer features, and rewarded-ad integration after provider selection.
 - [ ] No production deployment, D1 migration, main merge or release has been performed.
+
+## Conan identity and first-run clarity — 2026-12-21
+
+- [x] First-owner welcome screen now uses the approved app icon asset rather than a text placeholder; the icon asset itself was not altered.
+- [x] First-run role choice now clearly distinguishes user registration from moderator/admin access and explains that Telegram login is required when starting private-channel playback.
+- [x] Replaced leftover generic archive branding in the detail screen with the correct **المتحري الصغير / عالم كونان** identity.
+- [ ] Verify the newest Android CI run for the exact latest native commit, including APK signing-certificate verification and artifact upload.
