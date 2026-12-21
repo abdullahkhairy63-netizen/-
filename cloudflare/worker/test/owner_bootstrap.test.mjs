@@ -154,7 +154,40 @@ test("owner setup can be retried on the same saved channel after the bot becomes
     botIsAdmin = true;
     const second = await worker.fetch(ownerRequest(), env);
     assert.equal(second.status, 201);
-    assert.deepEqual(await second.json(), { ok: true, message: "owner_initialized" });
+    assert.deepEqual(await second.json(), { ok: true, message: "owner_initialized", bot_activation: "active" });
+    assert.equal(env.batchCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("owner registration succeeds even when Telegram webhook activation fails", async () => {
+  const env = makeEnv();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = String(url).split("/").pop();
+    const payload = init.body ? JSON.parse(init.body) : {};
+    let result;
+    if (method === "getChat") result = { type: "channel" };
+    else if (method === "getMe") result = { id: 777000, username: "test_storage_bot", is_bot: true };
+    else if (method === "getChatMember") {
+      result = Number(payload.user_id) === 123456789
+        ? { status: "creator" }
+        : { status: "administrator" };
+    } else if (method === "setWebhook") {
+      return new Response(JSON.stringify({ ok: false, description: "temporary Telegram outage" }), { status: 502 });
+    } else throw new Error("Unexpected Telegram API method: " + method);
+    return new Response(JSON.stringify({ ok: true, result }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(ownerRequest(), env);
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), {
+      ok: true,
+      message: "owner_initialized",
+      bot_activation: "pending"
+    });
     assert.equal(env.batchCalls, 1);
   } finally {
     globalThis.fetch = originalFetch;
