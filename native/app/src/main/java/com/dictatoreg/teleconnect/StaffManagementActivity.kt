@@ -164,6 +164,9 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
     var routingMessage by remember { mutableStateOf("") }
     var routingBusy by remember { mutableStateOf(false) }
     var showRoutingSettings by remember { mutableStateOf(false) }
+    var showBotSettings by remember { mutableStateOf(false) }
+    var showContentEditor by remember { mutableStateOf(true) }
+    var showUploadQueue by remember { mutableStateOf(true) }
     var uploadRequests by remember { mutableStateOf(emptyList<UploadRequestRow>()) }
     var selectedUploadRequest by remember { mutableStateOf<UploadRequestDetail?>(null) }
     var uploadQueueBusy by remember { mutableStateOf(false) }
@@ -840,7 +843,8 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("ربط بوت تيليجرام", style = MaterialTheme.typography.titleMedium)
+                                TextButton(onClick = { showBotSettings = !showBotSettings }) { Text(if (showBotSettings) "إخفاء إعدادات البوت" else "إعدادات بوت تيليجرام") }
+                                if (showBotSettings) {
                                 Text("التوكن وسر Webhook يظلان داخل Cloudflare Secrets فقط؛ لا تكتبهما في التطبيق أو ترسلهما في المحادثة.", style = MaterialTheme.typography.bodySmall)
                                 if (botLink.isNotBlank()) {
                                     Text("رابط البوت: $botLink", style = MaterialTheme.typography.bodySmall)
@@ -872,6 +876,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                         Text(if (botBusy) "جارٍ التنفيذ…" else "تسجيل / تصحيح Webhook")
                                     }
                                 }
+                                }
                             }
                         }
                     }
@@ -880,7 +885,8 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Text("إضافة محتوى المحقق كونان", style = MaterialTheme.typography.titleMedium)
+                                TextButton(onClick = { showContentEditor = !showContentEditor }) { Text(if (showContentEditor) "إخفاء إضافة المحتوى" else "إضافة محتوى المحقق كونان") }
+                                if (showContentEditor) {
                                 Text("اختر فهرس كونان وحلقة موجودة، أو أنشئ حلقة جديدة. طلب الرفع يصل إلى البوت، ثم ارفع كل جودة ردًا على رسالة الطلب في قناة التخزين.", style = MaterialTheme.typography.bodySmall)
                                 if (seriesItems.isEmpty()) {
                                     Text("لم يتم العثور على فهرس مسلسل.", style = MaterialTheme.typography.bodySmall)
@@ -1001,6 +1007,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                 }
                                 if (publishingMessage.isNotBlank()) Text(publishingMessage, color = MaterialTheme.colorScheme.primary)
                                 if (publishingBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                }
                             }
                         }
                     }
@@ -1009,16 +1016,18 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("طلبات رفع الحلقات", style = MaterialTheme.typography.titleMedium)
+                                TextButton(onClick = { showUploadQueue = !showUploadQueue }) { Text(if (showUploadQueue) "إخفاء طلبات الرفع" else "طلبات رفع الحلقات") }
+                                if (showUploadQueue) {
                                 Text("بعد رفع كل الجودات واعتماد البوت، افتح الطلب وانشر الحلقة لتظهر للمشاهدين.", style = MaterialTheme.typography.bodySmall)
                                 OutlinedButton(onClick = { loadUploadRequests(current) }, enabled = !uploadQueueBusy) { Text("تحديث طلبات الرفع") }
                                 if (uploadQueueMessage.isNotBlank()) Text(uploadQueueMessage, color = MaterialTheme.colorScheme.primary)
                                 if (uploadQueueBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                                 if (uploadRequests.isEmpty()) Text("لا توجد طلبات رفع مفتوحة حاليًا.", style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
-                    items(uploadRequests, key = { it.id }) { row ->
+                    if (showUploadQueue) items(uploadRequests, key = { it.id }) { row ->
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(row.title, style = MaterialTheme.typography.titleSmall)
