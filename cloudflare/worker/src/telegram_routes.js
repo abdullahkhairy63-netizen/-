@@ -113,6 +113,133 @@ async function approvedTelegramUsers(env) {
   return new Set(configured);
 }
 
+async function processNewsApprovalCallback(update, env) {
+  const query = update.callback_query;
+  const match = String(query?.data || "").match(/^tc_news_(approve|reject):([a-f0-9-]{36})$/i);
+  const chatId = String(query.message?.chat?.id || "");
+  const messageId = String(query.message?.message_id || "");
+  const senderId = String(query.from?.id || "");
+  const newsChannelId = String(env.TELEGRAM_NEWS_CHANNEL_ID || "");
+  const allowed = (await approvedTelegramUsers(env)).has(senderId);
+  let accepted = false;
+  let answer = "طلب الخبر غير متاح أو انتهت صلاحيته.";
+
+  if (match && allowed && newsChannelId && chatId === newsChannelId) {
+    const submission = await env.DB.prepare(
+      "SELECT id, catalog_item_id, status FROM telegram_news_submissions " +
+      "WHERE id = ? AND approval_chat_id = ? AND approval_message_id = ? AND status = 'pending' LIMIT 1"
+    ).bind(match[2], chatId, messageId).first();
+
+    if (submission) {
+      const now = new Date().toISOString();
+      const approved = match[1].toLowerCase() === "approve";
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE telegram_news_submissions SET status = ?, approved_at = ?, approved_by_telegram_user_id = ? " +
+          "WHERE id = ? AND status = 'pending'"
+        ).bind(approved ? "approved" : "rejected", approved ? now : null, approved ? senderId : null, submission.id),
+        env.DB.prepare(
+          "UPDATE catalog_items SET status = ?, published_at = ?, updated_at = ? " +
+          "WHERE id = ? AND content_type = 'news' AND status = 'draft'"
+        ).bind(approved ? "published" : "archived", approved ? now : null, now, submission.catalog_item_id)
+      ]);
+      accepted = true;
+      answer = approved ? "تمت الموافقة ونُشر الخبر في التطبيق." : "تم رفض الخبر ولن يظهر في التطبيق.";
+      await telegramApi(env, "editMessageReplyMarkup", {
+        chat_id: chatId, message_id: Number(messageId), reply_markup: { inline_keyboard: [] }
+      }).catch(() => null);
+    }
+  } else if (!allowed) {
+    answer = "غير مصرح لك باعتماد الأخبار.";
+  }
+
+  await telegramApi(env, "answerCallbackQuery", {
+    callback_query_id: query.id, text: answer, show_alert: !accepted
+  }).catch(() => null);
+  await env.DB.prepare(
+    "UPDATE telegram_updates SET processing_status = ?, processed_at = ? WHERE update_id = ?"
+  ).bind(accepted ? "processed" : "ignored", new Date().toISOString(), update.update_id).run();
+  return json({ ok: true, accepted });
+}
+
+async function ingestTelegramNewsPost(message, update, env) {
+  const channelId = String(env.TELEGRAM_NEWS_CHANNEL_ID || "");
+  if (!channelId || String(message.chat?.id || "") !== channelId) return null;
+
+  const body = String(message.text || message.caption || "").trim();
+  if (!body) {
+    await env.DB.prepare(
+      "UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?"
+    ).bind(new Date().toISOString(), update.update_id).run();
+    return json({ ok: true, ignored: true, reason: "news_text_required" });
+  }
+
+  const sourceChatId = String(message.chat.id);
+  const sourceMessageId = String(message.message_id);
+  const existing = await env.DB.prepare(
+    "SELECT id FROM telegram_news_submissions WHERE source_chat_id = ? AND source_message_id = ? LIMIT 1"
+  ).bind(sourceChatId, sourceMessageId).first();
+  if (existing) {
+    await env.DB.prepare(
+      "UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?"
+    ).bind(new Date().toISOString(), update.update_id).run();
+    return json({ ok: true, duplicate: true });
+  }
+
+  const id = crypto.randomUUID();
+  const itemId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const firstLine = body.split(/\r?\n/).map(line => line.trim()).find(Boolean) || "خبر جديد";
+  const title = firstLine.length > 180 ? firstLine.slice(0, 177) + "..." : firstLine;
+  const slug = "news-" + itemId.replaceAll("-", "").slice(0, 24);
+  const media = extractMedia(message);
+
+  await env.DB.prepare(
+    "INSERT INTO catalog_items (id, content_type, slug, title, synopsis, status, created_at, updated_at) " +
+    "VALUES (?, 'news', ?, ?, ?, 'draft', ?, ?)"
+  ).bind(itemId, slug, title, body, now, now).run();
+
+  await env.DB.prepare(
+    "INSERT INTO telegram_news_submissions " +
+    "(id, catalog_item_id, source_chat_id, source_message_id, source_entities_json, source_media_kind, source_file_id, status, submitted_at) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
+  ).bind(
+    id, itemId, sourceChatId, sourceMessageId,
+    JSON.stringify(message.entities || message.caption_entities || []),
+    media?.kind || null, media?.file?.file_id || null, now
+  ).run();
+
+  try {
+    const approvalMessage = await telegramApi(env, "sendMessage", {
+      chat_id: channelId,
+      text: "📰 طلب اعتماد خبر جديد\n\n" + title + "\n\nراجع المنشور الأصلي ثم اختر:",
+      reply_parameters: { message_id: Number(sourceMessageId), allow_sending_without_reply: true },
+      disable_web_page_preview: true,
+      reply_markup: { inline_keyboard: [[
+        { text: "✅ موافقة ونشر", callback_data: "tc_news_approve:" + id },
+        { text: "❌ رفض", callback_data: "tc_news_reject:" + id }
+      ]] }
+    });
+    await env.DB.prepare(
+      "UPDATE telegram_news_submissions SET approval_chat_id = ?, approval_message_id = ? WHERE id = ? AND status = 'pending'"
+    ).bind(String(approvalMessage.chat.id), String(approvalMessage.message_id), id).run();
+  } catch (error) {
+    console.error("Telegram news approval message failed", error instanceof Error ? error.message : "unknown");
+    await env.DB.prepare(
+      "UPDATE telegram_news_submissions SET status = 'rejected' WHERE id = ? AND status = 'pending'"
+    ).bind(id).run();
+    await env.DB.prepare(
+      "UPDATE catalog_items SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'draft'"
+    ).bind(new Date().toISOString(), itemId).run();
+    throw error;
+  }
+
+  await env.DB.prepare(
+    "UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?"
+  ).bind(new Date().toISOString(), update.update_id).run();
+  return json({ ok: true, news_pending_approval: true });
+}
+
 async function processApprovalCallback(update, env) {
   const query = update.callback_query;
   const data = String(query?.data || "");
@@ -324,11 +451,16 @@ async function webhook(request, env) {
 
   try {
     if (update.callback_query) {
+      if (String(update.callback_query.data || "").startsWith("tc_news_")) return await processNewsApprovalCallback(update, env);
       if (String(update.callback_query.data || "").startsWith("tc_quality:")) return await processQualityCallback(update, env);
       return await processApprovalCallback(update, env);
     }
     if (update.message && await processPrivateCommand(update, env)) return json({ ok: true, command_handled: true });
     const message = update.channel_post || update.edited_channel_post;
+    if (message) {
+      const newsResult = await ingestTelegramNewsPost(message, update, env);
+      if (newsResult) return newsResult;
+    }
     if (!message || !storageId || String(message.chat?.id) !== storageId) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
         .bind(new Date().toISOString(), update.update_id).run();
