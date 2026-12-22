@@ -893,6 +893,19 @@ async function adminUploads(request, env, user, path, method) {
     });
   }
 
+  const retryMatch = path.match(/^\/v1\/admin\/upload-requests\/([a-f0-9-]{36})\/retry-notification$/i);
+  if (method === "POST" && retryMatch) {
+    if (!allowed(user, "media.request")) return reply(request, env, { error: "forbidden" }, 403);
+    const id = retryMatch[1];
+    const row = await env.DB.prepare(
+      "SELECT id, status, telegram_request_message_id FROM upload_requests WHERE id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!row || !["pending", "collecting"].includes(row.status)) return reply(request, env, { error: "upload_request_not_open" }, 404);
+    if (row.telegram_request_message_id) return reply(request, env, { id, notification_status: "already_sent" });
+    const notification = await sendUploadRequestToTelegram(env, id);
+    return reply(request, env, { id, notification_status: notification.ok ? "sent" : notification.reason }, notification.ok ? 200 : 409);
+  }
+
   const match = path.match(/^\/v1\/admin\/upload-requests\/([a-f0-9-]{36})\/(confirm|cancel)$/i);
   if (method === "POST" && match) {
     const [, id, action] = match;
