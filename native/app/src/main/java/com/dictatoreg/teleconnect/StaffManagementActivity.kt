@@ -375,8 +375,8 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
             generalMessage = "اكتب عنوانًا ورابطًا مختصرًا بالإنجليزية مثل: my-movie."
             return
         }
-        if (type in setOf("movie", "manga") && (entryNumber == null || entryNumber < 1 || generalEntryTitle.isBlank())) {
-            generalMessage = "اكتب رقم الجزء/الفصل وعنوانه."
+        if (type == "manga" && (entryNumber == null || entryNumber < 1 || generalEntryTitle.isBlank())) {
+            generalMessage = "اكتب رقم الفصل وعنوانه."
             return
         }
         if (type in setOf("movie", "manga") && selectedQualities.isEmpty()) {
@@ -962,9 +962,11 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                 OutlinedTextField(generalTitle, { generalTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان المحتوى") }, singleLine = true)
                                 OutlinedTextField(generalSlug, { generalSlug = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("الرابط المختصر بالإنجليزية") }, singleLine = true)
                                 OutlinedTextField(generalSynopsis, { generalSynopsis = it.take(3000) }, Modifier.fillMaxWidth(), label = { Text("الوصف (اختياري)") }, minLines = 2)
+                                if (generalType == "manga") {
+                                    OutlinedTextField(generalEntryNumber, { generalEntryNumber = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("رقم الفصل") }, singleLine = true)
+                                    OutlinedTextField(generalEntryTitle, { generalEntryTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان الفصل") }, singleLine = true)
+                                }
                                 if (generalType != "news") {
-                                    OutlinedTextField(generalEntryNumber, { generalEntryNumber = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text(if (generalType == "manga") "رقم الفصل" else "رقم الجزء") }, singleLine = true)
-                                    OutlinedTextField(generalEntryTitle, { generalEntryTitle = it }, Modifier.fillMaxWidth(), label = { Text(if (generalType == "manga") "عنوان الفصل" else "عنوان الجزء") }, singleLine = true)
                                     Text("الجودات المطلوبة", style = MaterialTheme.typography.titleSmall)
                                     listOf("1080p", "720p", "480p").forEach { quality ->
                                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
