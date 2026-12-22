@@ -193,23 +193,37 @@ private fun ConanApp(resumeCounter: Int) {
             val remoteEpisodes = if (baseUrl.startsWith("https://")) {
                 withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchApprovedEpisodes(baseUrl) }.getOrDefault(emptyList()) }
             } else emptyList()
+            val remoteMovies = if (baseUrl.startsWith("https://")) {
+                withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchPublishedMovies(baseUrl) }.getOrDefault(emptyList()) }
+            } else emptyList()
+            val remoteManga = if (baseUrl.startsWith("https://")) {
+                withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchPublishedManga(baseUrl) }.getOrDefault(emptyList()) }
+            } else emptyList()
             val remoteNews = if (baseUrl.startsWith("https://")) {
                 withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchNews(baseUrl) }.getOrDefault(emptyList()) }
             } else emptyList()
-            catalog = localCatalog.copy(episodes = remoteEpisodes, news = remoteNews)
+            catalog = localCatalog.copy(episodes = remoteEpisodes, movies = remoteMovies, manga = remoteManga, news = remoteNews)
         } else {
             catalog = null
         }
     }
 
     LaunchedEffect(section?.key, catalog != null) {
-        if (section?.key == "news" && catalog != null) {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
-            if (baseUrl.startsWith("https://")) {
-                val remoteNews = withContext(Dispatchers.IO) {
-                    runCatching { PublicCatalogClient().fetchNews(baseUrl) }.getOrDefault(emptyList())
+        val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+        if (catalog != null && baseUrl.startsWith("https://")) {
+            when (section?.key) {
+                "news" -> {
+                    val remote = withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchNews(baseUrl) }.getOrDefault(emptyList()) }
+                    catalog = catalog?.copy(news = remote)
                 }
-                if (remoteNews.isNotEmpty()) catalog = catalog?.copy(news = remoteNews)
+                "movies" -> {
+                    val remote = withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchPublishedMovies(baseUrl) }.getOrDefault(emptyList()) }
+                    catalog = catalog?.copy(movies = remote)
+                }
+                "manga" -> {
+                    val remote = withContext(Dispatchers.IO) { runCatching { PublicCatalogClient().fetchPublishedManga(baseUrl) }.getOrDefault(emptyList()) }
+                    catalog = catalog?.copy(manga = remote)
+                }
             }
         }
     }
@@ -218,7 +232,7 @@ private fun ConanApp(resumeCounter: Int) {
         val item = selected
         selectedQualities = emptyList()
         qualityMessage = null
-        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video") && item.playbackRoute != "legacy_bot") {
+        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video", "manga_chapter") && item.playbackRoute != "legacy_bot") {
             val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
             if (baseUrl.isBlank()) {
                 qualityMessage = "فهرس المكتبة المركزية غير مربوط في إعدادات نسخة التطوير."
