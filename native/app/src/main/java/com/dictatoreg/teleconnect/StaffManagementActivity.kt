@@ -390,10 +390,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     JSONObject().put("content_type", type).put("slug", slug).put("title", title)
                         .put("synopsis", generalSynopsis.trim()))
                 val itemId = created.getString("id")
-                if (type == "news") {
-                    api.call("/v1/admin/catalog/items/$itemId/publish", "POST", current.token)
-                    generalMessage = "تم نشر الخبر وأصبح متاحًا للمشاهدين."
-                } else if (type == "movie") {
+                if (type == "movie") {
                     api.call("/v1/admin/upload-requests", "POST", current.token,
                         JSONObject().put("catalog_item_id", itemId)
                             .put("expected_qualities", JSONArray(selectedQualities.sorted())))
@@ -950,14 +947,14 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("إضافة أفلام ومانجا وأخبار", style = MaterialTheme.typography.titleMedium)
+                                Text("إضافة أفلام ومانجا", style = MaterialTheme.typography.titleMedium)
                                 var generalTypeMenu by remember { mutableStateOf(false) }
                                 Box {
                                     OutlinedButton(onClick = { generalTypeMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                                        Text(when (generalType) { "manga" -> "مانجا / فصل"; "news" -> "خبر"; else -> "فيلم" })
+                                        Text(if (generalType == "manga") "مانجا / فصل" else "فيلم")
                                     }
                                     DropdownMenu(expanded = generalTypeMenu, onDismissRequest = { generalTypeMenu = false }) {
-                                        listOf("movie" to "فيلم", "manga" to "مانجا / فصل", "news" to "خبر").forEach { option ->
+                                        listOf("movie" to "فيلم", "manga" to "مانجا / فصل").forEach { option ->
                                             DropdownMenuItem(text = { Text(option.second) }, onClick = {
                                                 generalType = option.first
                                                 generalTypeMenu = false
@@ -972,19 +969,17 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                     OutlinedTextField(generalEntryNumber, { generalEntryNumber = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("رقم الفصل") }, singleLine = true)
                                     OutlinedTextField(generalEntryTitle, { generalEntryTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان الفصل") }, singleLine = true)
                                 }
-                                if (generalType != "news") {
-                                    Text("الجودات المطلوبة", style = MaterialTheme.typography.titleSmall)
-                                    listOf("1080p", "720p", "480p").forEach { quality ->
-                                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                            Checkbox(checked = quality in selectedQualities, onCheckedChange = { checked ->
-                                                selectedQualities = if (checked) selectedQualities + quality else selectedQualities - quality
-                                            })
-                                            Text(quality)
-                                        }
+                                Text("الجودات المطلوبة", style = MaterialTheme.typography.titleSmall)
+                                listOf("1080p", "720p", "480p").forEach { quality ->
+                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Checkbox(checked = quality in selectedQualities, onCheckedChange = { checked ->
+                                            selectedQualities = if (checked) selectedQualities + quality else selectedQualities - quality
+                                        })
+                                        Text(quality)
                                     }
                                 }
                                 Button(onClick = { createGeneralContent(current) }, enabled = !generalBusy, modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (generalBusy) "جارٍ الإضافة…" else if (generalType == "news") "إنشاء ونشر الخبر" else "إنشاء وإرسال طلب الرفع")
+                                    Text(if (generalBusy) "جارٍ الإضافة…" else "إنشاء وإرسال طلب الرفع")
                                 }
                                 if (generalMessage.isNotBlank()) Text(generalMessage, color = MaterialTheme.colorScheme.primary)
                             }
