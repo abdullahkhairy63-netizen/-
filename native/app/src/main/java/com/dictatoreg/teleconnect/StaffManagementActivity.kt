@@ -172,6 +172,14 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
     var selectedUploadRequest by remember { mutableStateOf<UploadRequestDetail?>(null) }
     var uploadQueueBusy by remember { mutableStateOf(false) }
     var uploadQueueMessage by remember { mutableStateOf("") }
+    var generalType by remember { mutableStateOf("movie") }
+    var generalSlug by remember { mutableStateOf("") }
+    var generalTitle by remember { mutableStateOf("") }
+    var generalSynopsis by remember { mutableStateOf("") }
+    var generalEntryNumber by remember { mutableStateOf("1") }
+    var generalEntryTitle by remember { mutableStateOf("") }
+    var generalBusy by remember { mutableStateOf(false) }
+    var generalMessage by remember { mutableStateOf("") }
 
     var botStatus by remember { mutableStateOf("لم يتم فحص اتصال البوت بعد.") }
     var botLink by remember { mutableStateOf("") }
@@ -353,6 +361,58 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
             } catch (e: Exception) {
                 publishingMessage = e.message ?: "تعذر إرسال طلب رفع الحلقة."
             } finally { publishingBusy = false }
+        }
+    }
+
+    fun createGeneralContent(current: StaffSession) {
+        if (generalBusy) return
+        val type = generalType
+        val slug = generalSlug.trim().lowercase()
+        val title = generalTitle.trim()
+        val entryNumber = generalEntryNumber.toIntOrNull()
+        if (slug.isBlank() || !slug.matches(Regex("[a-z0-9]+(?:-[a-z0-9]+)*")) || title.isBlank()) {
+            generalMessage = "اكتب عنوانًا ورابطًا مختصرًا بالإنجليزية مثل: my-movie."
+            return
+        }
+        if (type in setOf("movie", "manga") && (entryNumber == null || entryNumber < 1 || generalEntryTitle.isBlank())) {
+            generalMessage = "اكتب رقم الجزء/الفصل وعنوانه."
+            return
+        }
+        if (type in setOf("movie", "manga") && selectedQualities.isEmpty()) {
+            generalMessage = "اختر جودة واحدة على الأقل."
+            return
+        }
+        scope.launch {
+            generalBusy = true
+            try {
+                val created = api.call("/v1/admin/catalog/items", "POST", current.token,
+                    JSONObject().put("content_type", type).put("slug", slug).put("title", title)
+                        .put("synopsis", generalSynopsis.trim()))
+                val itemId = created.getString("id")
+                if (type == "news") {
+                    api.call("/v1/admin/catalog/items/$itemId/publish", "POST", current.token)
+                    generalMessage = "تم نشر الخبر وأصبح متاحًا للمشاهدين."
+                } else {
+                    val entryType = if (type == "manga") "chapter" else "part"
+                    val entry = api.call("/v1/admin/catalog/items/$itemId/entries", "POST", current.token,
+                        JSONObject().put("entry_type", entryType).put("entry_number", entryNumber)
+                            .put("title", generalEntryTitle.trim()))
+                    api.call("/v1/admin/upload-requests", "POST", current.token,
+                        JSONObject().put("catalog_item_id", itemId).put("catalog_entry_id", entry.getString("id"))
+                            .put("expected_qualities", JSONArray(selectedQualities.sorted())))
+                    generalMessage = if (type == "manga")
+                        "تم إنشاء المانجا والفصل الأول وإرسال طلب رفعه للبوت."
+                    else "تم إنشاء الفيلم وطلب رفع ملفه من البوت."
+                    loadUploadRequests(current)
+                }
+                generalSlug = ""
+                generalTitle = ""
+                generalSynopsis = ""
+                generalEntryNumber = "1"
+                generalEntryTitle = ""
+            } catch (e: Exception) {
+                generalMessage = e.message ?: "تعذر إضافة المحتوى."
+            } finally { generalBusy = false }
         }
     }
 
@@ -850,6 +910,50 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
             Text("مرحبًا ${current.username} • ${if (current.role == "owner") "المالك" else if (current.role == "administrator") "المدير" else current.role}")
             TextButton(onClick = { StaffSessionStore.clear(context); session = null; requests = emptyList(); members = emptyList() }) { Text("تسجيل الخروج") }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (current.role in setOf("owner", "administrator", "editor")) {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("إضافة أفلام ومانجا وأخبار", style = MaterialTheme.typography.titleMedium)
+                                var generalTypeMenu by remember { mutableStateOf(false) }
+                                Box {
+                                    OutlinedButton(onClick = { generalTypeMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                        Text(when (generalType) { "manga" -> "مانجا / فصل"; "news" -> "خبر"; else -> "فيلم" })
+                                    }
+                                    DropdownMenu(expanded = generalTypeMenu, onDismissRequest = { generalTypeMenu = false }) {
+                                        listOf("movie" to "فيلم", "manga" to "مانجا / فصل", "news" to "خبر").forEach { option ->
+                                            DropdownMenuItem(text = { Text(option.second) }, onClick = {
+                                                generalType = option.first
+                                                generalTypeMenu = false
+                                            })
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(generalTitle, { generalTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان المحتوى") }, singleLine = true)
+                                OutlinedTextField(generalSlug, { generalSlug = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("الرابط المختصر بالإنجليزية") }, singleLine = true)
+                                OutlinedTextField(generalSynopsis, { generalSynopsis = it.take(3000) }, Modifier.fillMaxWidth(), label = { Text("الوصف (اختياري)") }, minLines = 2)
+                                if (generalType != "news") {
+                                    OutlinedTextField(generalEntryNumber, { generalEntryNumber = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text(if (generalType == "manga") "رقم الفصل" else "رقم الجزء") }, singleLine = true)
+                                    OutlinedTextField(generalEntryTitle, { generalEntryTitle = it }, Modifier.fillMaxWidth(), label = { Text(if (generalType == "manga") "عنوان الفصل" else "عنوان الجزء") }, singleLine = true)
+                                    Text("الجودات المطلوبة", style = MaterialTheme.typography.titleSmall)
+                                    listOf("1080p", "720p", "480p").forEach { quality ->
+                                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                            Checkbox(checked = quality in selectedQualities, onCheckedChange = { checked ->
+                                                selectedQualities = if (checked) selectedQualities + quality else selectedQualities - quality
+                                            })
+                                            Text(quality)
+                                        }
+                                    }
+                                }
+                                Button(onClick = { createGeneralContent(current) }, enabled = !generalBusy, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (generalBusy) "جارٍ الإضافة…" else if (generalType == "news") "إنشاء ونشر الخبر" else "إنشاء وإرسال طلب الرفع")
+                                }
+                                if (generalMessage.isNotBlank()) Text(generalMessage, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+
                 if (current.role == "owner") {
                     item {
                         Card(Modifier.fillMaxWidth()) {
