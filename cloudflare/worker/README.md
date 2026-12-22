@@ -13,7 +13,8 @@ This Worker is the backend for the Conan Android app. It is being prepared on th
 ## Current D1 migrations
 - `0001_initial.sql` through `0008_media_replacement_tracking.sql`: staff, catalog, upload, media and audit schema.
 - `0009_platform_owner_bootstrap.sql`: one-time platform owner and private storage channel record.
-- `0010_single_manager.sql`: at most one delegated administrator.
+- `0010_single_manager.sql` through `0013_episode_external_playback.sql`: manager limits and episode routing.
+- `0014_telegram_news_approval.sql`: channel-sourced news submissions and bot approval state.
 
 Migrations are forward-only. Never rewrite migrations that may already have been applied remotely.
 
