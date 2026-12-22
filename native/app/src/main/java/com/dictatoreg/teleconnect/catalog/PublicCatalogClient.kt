@@ -125,7 +125,8 @@ class PublicCatalogClient {
     ): EpisodeMedia {
         require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
         require(parentSlug.matches(Regex("[a-z0-9]+(?:-[a-z0-9]+)*"))) { "Invalid catalog slug" }
-        val endpoint = baseUrl.trimEnd('/') + "/v1/catalog/" + parentSlug
+        val endpoint = baseUrl.trimEnd('/') + "/v1/catalog/" + parentSlug +
+            (if (!standalone && entryNumber != null && entryNumber > 0) "?entry_number=$entryNumber" else "")
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
