@@ -28,6 +28,13 @@ The bot is not a separate app or VPS process. Its webhook and message-handling c
 
 The token from BotFather is not sufficient by itself. Configure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SESSION_SECRET`, and the one-time `BOOTSTRAP_TOKEN` as Worker Secrets. Configure the webhook URL, approver IDs and channel ID as Variables. Follow `docs/TELEGRAM_BOT_SETUP.md` and `docs/CLOUDFLARE_CONFIGURATION_TEMPLATE.md`.
 
+## Telegram news channel workflow
+- Set `TELEGRAM_NEWS_CHANNEL_ID` to the numeric ID of the channel used as the news source; add the bot as an administrator with permission to post messages.
+- Each new channel post with text or a caption is saved as a draft and receives approval/rejection buttons from the bot.
+- Only an authorized Telegram approver can publish it. Rejected or pending posts never appear in the public catalog.
+- Approved text is shown in the in-app news reader. Photo posts are served through the Worker image endpoint; the bot token remains server-side.
+- News cannot be created or published manually from the admin panel.
+
 ## Current API surface
 
 ### Public
