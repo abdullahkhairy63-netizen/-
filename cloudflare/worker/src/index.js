@@ -273,17 +273,15 @@ async function handle(request, env) {
       "SELECT id, username, password_hash, password_salt, role, active, session_version, shared_password FROM staff WHERE username_lower = ? LIMIT 1"
     ).bind(body.username.trim().toLowerCase()).first();
     if (!user || user.active !== 1) return response(request, env, { error: "invalid_credentials" }, 401);
-    if (user.role === "owner") {
-      if (!env.BOOTSTRAP_TOKEN ||
-          !equalBytes(await sha256(body.password), await sha256(env.BOOTSTRAP_TOKEN))) {
-        return response(request, env, { error: "invalid_credentials" }, 401);
-      }
-    } else if (user.shared_password === 1) {
+    if (user.shared_password === 1) {
       if (!env.STAFF_SHARED_PASSWORD ||
           !equalBytes(await sha256(body.password), await sha256(env.STAFF_SHARED_PASSWORD))) {
         return response(request, env, { error: "invalid_credentials" }, 401);
       }
     } else {
+      // The owner starts with the bootstrap token as their initial password,
+      // but login must use the stored hash so rotating the deployment secret
+      // does not lock the owner out after setup.
       const calculated = await passwordHash(body.password, fromB64url(user.password_salt));
       if (!equalBytes(calculated, fromB64url(user.password_hash))) {
         return response(request, env, { error: "invalid_credentials" }, 401);
@@ -456,7 +454,12 @@ async function handle(request, env) {
     let body;
     try { body = await readBody(request); } catch { return response(request, env, { error: "invalid_json" }, 400); }
     const target = await env.DB.prepare("SELECT id, role FROM staff WHERE id = ? LIMIT 1").bind(id).first();
-    if (!target || target.role === "owner" || (user.role === "administrator" && target.role === "administrator")) return response(request, env, { error: "staff_not_found_or_protected" }, 404);
+    const selfOwnerPasswordChange = Boolean(target && target.role === "owner" && user.role === "owner" &&
+      target.id === user.id && body.password !== undefined && body.role === undefined && body.active === undefined);
+    if (!target || (target.role === "owner" && !selfOwnerPasswordChange) ||
+        (user.role === "administrator" && target.role === "administrator")) {
+      return response(request, env, { error: "staff_not_found_or_protected" }, 404);
+    }
     if (body.role !== undefined && (!ROLES.has(body.role) || (body.role === "administrator" && user.role !== "owner"))) return response(request, env, { error: "invalid_role" }, 400);
     if (body.role === "administrator" && user.role === "owner" && target.role !== "administrator") {
       const currentManager = await env.DB.prepare("SELECT id FROM staff WHERE role = 'administrator' LIMIT 1").first();
