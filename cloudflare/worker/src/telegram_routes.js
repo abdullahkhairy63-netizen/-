@@ -280,14 +280,24 @@ async function processApprovalCallback(update, env) {
   } else if (match && chatId === storageId) {
     const requestId = match[1];
     const requestRow = await env.DB.prepare(
-      "SELECT id, status, expected_qualities_json FROM upload_requests WHERE id = ? AND telegram_chat_id = ? AND telegram_request_message_id = ? LIMIT 1"
+      "SELECT r.id, r.status, r.expected_qualities_json, i.content_type FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id WHERE r.id = ? AND r.telegram_chat_id = ? AND r.telegram_request_message_id = ? LIMIT 1"
     ).bind(requestId, chatId, messageId).first();
     if (requestRow && ["pending", "collecting"].includes(requestRow.status)) {
       const assets = await env.DB.prepare(
-        "SELECT id, quality_label, telegram_message_id FROM media_assets WHERE upload_request_id = ? AND status = 'pending' ORDER BY CAST(telegram_message_id AS INTEGER) ASC"
+        "SELECT id, quality_label, telegram_message_id, mime_type, source_kind FROM media_assets WHERE upload_request_id = ? AND status = 'pending' ORDER BY CAST(telegram_message_id AS INTEGER) ASC"
       ).bind(requestId).all();
       const files = assets.results || [];
-      if (files.length === 3 && files.every(a => a.quality_label === "غير محدد")) {
+      const mangaPdf = requestRow.content_type === "manga" && files.length === 1 &&
+        String(files[0].mime_type || "").toLowerCase() === "application/pdf";
+      if (mangaPdf && files[0].quality_label === "غير محدد") {
+        await env.DB.prepare(
+          "UPDATE media_assets SET quality_label = 'PDF', updated_at = ? WHERE id = ? AND status = 'pending' AND quality_label = 'غير محدد'"
+        ).bind(new Date().toISOString(), files[0].id).run();
+        files[0].quality_label = "PDF";
+      }
+      if (requestRow.content_type === "manga" && files.length > 0 && !mangaPdf) {
+        answer = "فصل المانجا لازم يكون ملف PDF واحد.";
+      } else if (files.length === 3 && files.every(a => a.quality_label === "غير محدد")) {
         await env.DB.batch(files.map((a, i) => env.DB.prepare("UPDATE media_assets SET quality_label = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND quality_label = 'غير محدد'").bind(["480p","720p","1080p"][i], new Date().toISOString(), a.id)));
         files.forEach((a,i) => a.quality_label = ["480p","720p","1080p"][i]);
       }
@@ -580,7 +590,7 @@ export async function sendUploadRequestToTelegram(env, requestId) {
     row.entry_title ? `العنصر: ${row.entry_title}` : null,
     row.season_number != null ? `الموسم: ${row.season_number}` : null,
     row.entry_number != null ? `الرقم: ${row.entry_number}` : null,
-    `الجودات المطلوبة: ${expected.length ? expected.join("، ") : "أي جودة متاحة"}`,
+    row.content_type === "manga" ? "الملف المطلوب: PDF واحد للفصل" : `الجودات المطلوبة: ${expected.length ? expected.join("، ") : "أي جودة متاحة"}`,
     row.notes ? `ملاحظات: ${row.notes}` : null,
     `Request ID: ${row.id}`,
     "ارفع الملفات عادي في القناة بعد الطلب، ثم اضغط تم. لا تحتاج للرد أو كتابة الجودة. عند رفع 3 ملفات يكون الترتيب 480p، 720p، 1080p."
