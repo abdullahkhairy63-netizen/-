@@ -522,13 +522,21 @@ async function adminCatalog(request, env, user, path, method) {
     ).bind(id).first();
     if (!media) return reply(request, env, { error: "approved_telegram_media_required" }, 409);
     const now = new Date().toISOString();
-    await env.DB.prepare(
-      "UPDATE catalog_entries SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
-    ).bind(now, now, id).run();
-    await env.DB.prepare(
-      "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? " +
-      "WHERE id = ? AND status IN ('pending', 'collecting')"
-    ).bind(user.id, now, now, media.id).run();
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE catalog_entries SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
+      ).bind(now, now, id),
+      // A published entry must belong to a publicly visible catalog item.
+      // Promote the parent in the same operation so the viewer catalog can discover it.
+      env.DB.prepare(
+        "UPDATE catalog_items SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? " +
+        "WHERE id = ? AND status <> 'published'"
+      ).bind(now, now, entry.catalog_item_id),
+      env.DB.prepare(
+        "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? " +
+        "WHERE id = ? AND status IN ('pending', 'collecting')"
+      ).bind(user.id, now, now, media.id)
+    ]);
     await audit(env, user.id, "catalog.entry.published", "catalog_entry", id);
     return reply(request, env, { id, status: "published" });
   }
