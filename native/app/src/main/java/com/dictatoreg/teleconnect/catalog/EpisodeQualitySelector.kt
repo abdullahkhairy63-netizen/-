@@ -96,6 +96,7 @@ fun EpisodeQualitySelector(
                         }
                         Text(
                             text = when {
+                                playable && quality.telegramChatId != null -> "تشغيل من تيليجرام"
                                 playable -> "تشغيل"
                                 !quality.isApproved -> "غير معتمدة"
                                 !quality.isReady -> "قيد التجهيز"
