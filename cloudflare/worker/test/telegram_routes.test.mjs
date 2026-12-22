@@ -341,6 +341,7 @@ test("owner attaches an approved queued Telegram upload to a compatible numbered
           sql,
           bind(...args) {
             return {
+              sql,
               first: async () => {
                 if (sql.includes("FROM upload_requests r JOIN catalog_items")) {
                   return { id: requestId, catalog_item_id: "parent-1", catalog_entry_id: null, content_type: "series" };
