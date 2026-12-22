@@ -14,6 +14,7 @@ migrations_dir = "migrations"
 # Add the TeleConnect app/site origins here as a comma-separated list.
 ALLOWED_ORIGINS = ""
 TELEGRAM_STORAGE_CHAT_ID = ""
+TELEGRAM_NEWS_CHANNEL_ID = ""
 TELEGRAM_BOT_USERNAME = ""
 
 # Telegram webhook endpoint
