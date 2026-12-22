@@ -53,6 +53,7 @@ fun ConanItemDetailDialog(
 ) {
     val context = LocalContext.current
     val video = item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video")
+    val mangaChapter = item.kind.equals("manga_chapter", ignoreCase = true)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -105,6 +106,42 @@ fun ConanItemDetailDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
                     )
+                }
+                if (mangaChapter) {
+                    val pdf = qualities.firstOrNull { it.label.equals("PDF", ignoreCase = true) && it.isPlayable }
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        color = DetailPanel,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("قارئ المانجا", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (pdf != null) "الفصل جاهز للقراءة داخل التطبيق."
+                                else qualityMessage ?: "ملف PDF المعتمد للفصل لم يصبح جاهزًا بعد.",
+                                color = Color(0xFFD5D9E2),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Button(
+                                onClick = {
+                                    val chatId = pdf?.telegramChatId ?: return@Button
+                                    val messageId = pdf.telegramMessageId ?: return@Button
+                                    if (TelegramSessionProvider.get(context).status.state != TelegramUserSession.AuthState.READY) {
+                                        context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java))
+                                    } else {
+                                        context.startActivity(
+                                            Intent(context, MangaReaderActivity::class.java)
+                                                .putExtra(MangaReaderActivity.EXTRA_CHAT_ID, chatId)
+                                                .putExtra(MangaReaderActivity.EXTRA_MESSAGE_ID, messageId)
+                                                .putExtra(MangaReaderActivity.EXTRA_TITLE, item.title)
+                                        )
+                                    }
+                                },
+                                enabled = pdf != null,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("اقرأ الفصل") }
+                        }
+                    }
                 }
                 if (video) {
                     Surface(Modifier.fillMaxWidth(), color = DetailPanel, shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)) {
