@@ -41,7 +41,7 @@ test("public news rejects malformed pagination cursors", async () => {
 });
 
 
-test("viewer episode catalog includes only entries with a bot approval or completed ingestion", async () => {
+test("viewer episode catalog includes only entries whose media completed ingestion", async () => {
   const { handleCatalogRoute } = await import("../src/catalog_routes.js");
   let sql = "";
   const env = {
@@ -61,7 +61,7 @@ test("viewer episode catalog includes only entries with a bot approval or comple
   const response = await handleCatalogRoute(request, env, null);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { items: [], next_cursor: null, page_size: 20 });
-  assert.match(sql, /telegram_upload_approvals/);
+  assert.match(sql, /m\.status = 'ready' AND m\.ingestion_status = 'imported'/);
   assert.match(sql, /e\.entry_type = 'episode'/);
   assert.match(sql, /i\.status = 'published'/);
 });
