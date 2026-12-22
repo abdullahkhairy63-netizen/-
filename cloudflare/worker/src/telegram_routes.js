@@ -399,6 +399,8 @@ export async function sendUploadRequestToTelegram(env, requestId) {
   ).bind(requestId).first();
   if (!row) return { ok: false, reason: "request_not_found" };
 
+  const other = await env.DB.prepare("SELECT id FROM upload_requests WHERE id != ? AND telegram_chat_id = ? AND status IN ('pending','collecting') AND telegram_request_message_id IS NOT NULL LIMIT 1").bind(requestId, storageId).first();
+  if (other) return {ok:false, reason:"another_upload_request_active"};
   const expected = JSON.parse(row.expected_qualities_json || "[]");
   const lines = [
     "📥 TeleConnect | طلب رفع محتوى",
