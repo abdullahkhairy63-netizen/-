@@ -1,3 +1,4 @@
+import { handleNewsUpdate } from "./news_telegram.js";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store"
@@ -240,6 +241,18 @@ async function webhook(request, env) {
     }
     return json({ ok: true, ignored: true });
   }
+  // News channel is independent of the private media storage channel.
+  if (env.TELEGRAM_NEWS_CHANNEL_ID &&
+      (String(update.channel_post?.chat?.id || "") === String(env.TELEGRAM_NEWS_CHANNEL_ID).trim() ||
+       String(update.callback_query?.data || "").startsWith("tc_news:"))) {
+    try {
+      const result = await handleNewsUpdate(update, env, await approvedTelegramUsers(env));
+      return json({ ok: true, ...(result || { ignored: true }) });
+    } catch {
+      return json({ error: "news_processing_failed" }, 500);
+    }
+  }
+
   if (!storageId) return json({ error: "storage_not_configured" }, 503);
 
   const insert = await env.DB.prepare(
