@@ -77,6 +77,79 @@ class PublicCatalogClient {
         return collected
     }
 
+    fun fetchPublishedMovies(baseUrl: String): List<ConanCatalogItem> =
+        fetchPublishedItems(baseUrl, "movie").map { row ->
+            ConanCatalogItem(
+                id = row.optString("id"),
+                title = row.optString("title"),
+                description = row.optString("synopsis"),
+                imageUrl = row.optString("poster_url").takeIf { it.startsWith("https://") }.orEmpty(),
+                subtitle = row.optInt("release_year").takeIf { it > 0 }?.toString().orEmpty(),
+                kind = "movie",
+                remoteSlug = row.optString("slug")
+            )
+        }
+
+    fun fetchPublishedManga(baseUrl: String): List<ConanCatalogItem> {
+        val mangaItems = fetchPublishedItems(baseUrl, "manga")
+        val chapters = ArrayList<ConanCatalogItem>()
+        for (item in mangaItems) {
+            val slug = item.optString("slug")
+            if (slug.isBlank()) continue
+            val detail = getJson(baseUrl.trimEnd('/') + "/v1/catalog/" + slug)
+            val entries = detail.optJSONArray("entries") ?: continue
+            for (i in 0 until entries.length()) {
+                val entry = entries.optJSONObject(i) ?: continue
+                val number = entry.optInt("entry_number", 0).takeIf { it > 0 } ?: continue
+                chapters += ConanCatalogItem(
+                    id = entry.optString("id"),
+                    title = entry.optString("title").ifBlank { "الفصل $number" },
+                    description = entry.optString("synopsis"),
+                    imageUrl = item.optString("poster_url").takeIf { it.startsWith("https://") }.orEmpty(),
+                    subtitle = item.optString("title") + " • الفصل " + number,
+                    kind = "manga_chapter",
+                    remoteSlug = slug,
+                    entryNumber = number
+                )
+            }
+        }
+        return chapters
+    }
+
+    private fun fetchPublishedItems(baseUrl: String, type: String): List<JSONObject> {
+        require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
+        val items = ArrayList<JSONObject>()
+        var cursor: String? = null
+        var pageCount = 0
+        do {
+            val url = baseUrl.trimEnd('/') + "/v1/catalog?type=" + type +
+                (cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
+            val root = getJson(url)
+            val rows = root.optJSONArray("items") ?: org.json.JSONArray()
+            for (i in 0 until rows.length()) rows.optJSONObject(i)?.let(items::add)
+            cursor = root.optString("next_cursor").takeIf { it.isNotBlank() && it != "null" }
+            pageCount++
+            check(pageCount <= 100 || cursor == null) { "Catalog pagination exceeded the safe page limit" }
+        } while (cursor != null)
+        return items
+    }
+
+    private fun getJson(url: String): JSONObject {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(status in 200..299) { "Catalog API returned HTTP $status" }
+            return JSONObject(body)
+        } finally { connection.disconnect() }
+    }
+
     fun fetchNews(baseUrl: String): List<ConanCatalogItem> {
         require(baseUrl.startsWith("https://")) { "News API must use HTTPS" }
         val connection = (URL(baseUrl.trimEnd('/') + "/v1/news").openConnection() as HttpURLConnection).apply {
