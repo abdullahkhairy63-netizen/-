@@ -2,7 +2,7 @@ import { handleCatalogRoute } from "./catalog_routes.js";
 import { handleTelegramRoute } from "./telegram_routes.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const ROLES = new Set(["administrator", "editor", "moderator", "viewer"]);
-const PBKDF2_ITERATIONS = 210000;
+const PBKDF2_ITERATIONS = 100000;
 const SESSION_SECONDS = 8 * 60 * 60;
 const MAX_BODY_BYTES = 16 * 1024;
 
