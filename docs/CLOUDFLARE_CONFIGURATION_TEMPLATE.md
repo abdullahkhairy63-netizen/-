@@ -83,3 +83,9 @@ After deployment is explicitly approved:
 - No R2, paid storage, VPS, or other billable service without explicit approval.
 - No video bytes are proxied through Cloudflare.
 - Never put Telegram tokens, API hashes, login codes, 2FA passwords, or TDLib session files in GitHub or ChatGPT.
+
+## Separate news channel (optional)
+
+Set Worker variable `TELEGRAM_NEWS_CHANNEL_ID` to the numeric ID of the news channel (not the storage channel). Add the platform bot as an administrator with permission to post. Existing owner and TELEGRAM_APPROVER_IDS determine who may approve. Never use the storage channel as the news channel. No extra bot token is needed.
+
+After the owner explicitly approves deployment, apply migrations including 0011 and register the webhook from the owner dashboard. Publish a text post or caption in the news channel. The bot stages the text and posts an approval button. Only after an authorized approval does it appear in the public /v1/news API. Edits to source posts are not automatically published; submit a new post for review. Media attachments are not copied by this initial text-only integration. Test with a real channel and viewer before release. No deployment or remote migration is performed by this change.
