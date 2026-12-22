@@ -42,6 +42,8 @@ The token from BotFather is not sufficient by itself. Configure `TELEGRAM_BOT_TO
 - `GET /health`
 - `GET /v1/catalog?type=series&q=naruto&cursor=...` — published catalog, prefix search and 20 rows per page.
 - `GET /v1/catalog/:slug` — published item, entries and ready media variants.
+- `GET /v1/news` — published Telegram-channel news only.
+- `GET /v1/news/:slug/image` — approved Telegram news cover image, streamed through the Worker.
 
 ### Authenticated staff
 - `POST /v1/auth/login`, `GET /v1/auth/me`, `POST /v1/staff-requests`.
