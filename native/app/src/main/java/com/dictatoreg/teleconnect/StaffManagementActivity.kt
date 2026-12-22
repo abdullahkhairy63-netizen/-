@@ -379,7 +379,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
             generalMessage = "اكتب رقم الفصل وعنوانه."
             return
         }
-        if (type in setOf("movie", "manga") && selectedQualities.isEmpty()) {
+        if (type == "movie" && selectedQualities.isEmpty()) {
             generalMessage = "اختر جودة واحدة على الأقل."
             return
         }
@@ -969,13 +969,17 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                     OutlinedTextField(generalEntryNumber, { generalEntryNumber = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("رقم الفصل") }, singleLine = true)
                                     OutlinedTextField(generalEntryTitle, { generalEntryTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان الفصل") }, singleLine = true)
                                 }
-                                Text("الجودات المطلوبة", style = MaterialTheme.typography.titleSmall)
-                                listOf("1080p", "720p", "480p").forEach { quality ->
-                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                        Checkbox(checked = quality in selectedQualities, onCheckedChange = { checked ->
-                                            selectedQualities = if (checked) selectedQualities + quality else selectedQualities - quality
-                                        })
-                                        Text(quality)
+                                if (generalType == "manga") {
+                                    Text("ارفع الفصل كملف PDF واحد من البوت؛ هيظهر بقارئ صفحات داخل التطبيق.", style = MaterialTheme.typography.bodySmall)
+                                } else {
+                                    Text("الجودات المطلوبة", style = MaterialTheme.typography.titleSmall)
+                                    listOf("1080p", "720p", "480p").forEach { quality ->
+                                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                            Checkbox(checked = quality in selectedQualities, onCheckedChange = { checked ->
+                                                selectedQualities = if (checked) selectedQualities + quality else selectedQualities - quality
+                                            })
+                                            Text(quality)
+                                        }
                                     }
                                 }
                                 Button(onClick = { createGeneralContent(current) }, enabled = !generalBusy, modifier = Modifier.fillMaxWidth()) {
