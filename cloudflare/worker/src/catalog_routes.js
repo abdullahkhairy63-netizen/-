@@ -416,6 +416,19 @@ async function adminCatalog(request, env, user, path, method) {
     return reply(request, env, { id, status: "published" });
   }
 
+  // Remove an entry from the public catalog without destroying its media or audit history.
+  const entryArchiveMatch = path.match(/^\/v1\/admin\/catalog\/entries\/([a-f0-9-]{36})\/archive$/i);
+  if (method === "POST" && entryArchiveMatch) {
+    if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
+    const id = entryArchiveMatch[1];
+    const existing = await env.DB.prepare("SELECT id FROM catalog_entries WHERE id = ? LIMIT 1").bind(id).first();
+    if (!existing) return reply(request, env, { error: "catalog_entry_not_found" }, 404);
+    await env.DB.prepare("UPDATE catalog_entries SET status = 'archived', updated_at = ? WHERE id = ?")
+      .bind(new Date().toISOString(), id).run();
+    await audit(env, user.id, "catalog.entry.archived", "catalog_entry", id);
+    return reply(request, env, { id, status: "archived" });
+  }
+
   const entryPatchMatch = path.match(/^\/v1\/admin\/catalog\/entries\/([a-f0-9-]{36})$/i);
   if (method === "PATCH" && entryPatchMatch) {
     if (!allowed(user, "catalog.manage")) return reply(request, env, { error: "forbidden" }, 403);
