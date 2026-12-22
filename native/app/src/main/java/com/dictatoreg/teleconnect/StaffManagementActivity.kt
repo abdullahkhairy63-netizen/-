@@ -69,8 +69,8 @@ private data class StaffRequestRow(val id: String, val username: String, val tel
 private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
 private data class ConanAdminItem(val id: String, val slug: String, val title: String, val status: String)
 private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String, val legacyBotLink: String? = null, val externalPlaybackUrl: String? = null)
-private data class UploadRequestRow(val id: String, val entryId: String, val title: String, val status: String, val telegramApproved: Boolean, val receivedCount: Int)
-private data class UploadRequestDetail(val id: String, val entryId: String, val title: String, val status: String, val expectedQualities: List<String>, val receivedQualities: List<String>, val readyQualities: List<String>, val telegramApproved: Boolean)
+private data class UploadRequestRow(val id: String, val entryId: String, val title: String, val status: String, val telegramApproved: Boolean, val receivedCount: Int, val catalogItemId: String = "", val contentType: String = "")
+private data class UploadRequestDetail(val id: String, val entryId: String, val title: String, val status: String, val expectedQualities: List<String>, val receivedQualities: List<String>, val readyQualities: List<String>, val telegramApproved: Boolean, val catalogItemId: String = "", val contentType: String = "")
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -293,7 +293,9 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                             row.optString("entry_title").takeIf { it.isNotBlank() && it != "null" } ?: row.optString("item_title"),
                             row.optString("status"),
                             row.optInt("telegram_approved") == 1 || row.optBoolean("telegram_approved"),
-                            row.optInt("received_media_count")
+                            row.optInt("received_media_count"),
+                            row.optString("catalog_item_id"),
+                            row.optString("content_type")
                         )
                     }
                 }
@@ -391,17 +393,20 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                 if (type == "news") {
                     api.call("/v1/admin/catalog/items/$itemId/publish", "POST", current.token)
                     generalMessage = "تم نشر الخبر وأصبح متاحًا للمشاهدين."
+                } else if (type == "movie") {
+                    api.call("/v1/admin/upload-requests", "POST", current.token,
+                        JSONObject().put("catalog_item_id", itemId)
+                            .put("expected_qualities", JSONArray(selectedQualities.sorted())))
+                    generalMessage = "تم إنشاء الفيلم وإرسال طلب رفع ملفه إلى البوت."
+                    loadUploadRequests(current)
                 } else {
-                    val entryType = if (type == "manga") "chapter" else "part"
-                    val entry = api.call("/v1/admin/catalog/items/$itemId/entries", "POST", current.token,
-                        JSONObject().put("entry_type", entryType).put("entry_number", entryNumber)
+                    val entry = api.call("/v1/admin/catalog/items/" + itemId + "/entries", "POST", current.token,
+                        JSONObject().put("entry_type", "chapter").put("entry_number", entryNumber)
                             .put("title", generalEntryTitle.trim()))
                     api.call("/v1/admin/upload-requests", "POST", current.token,
                         JSONObject().put("catalog_item_id", itemId).put("catalog_entry_id", entry.getString("id"))
                             .put("expected_qualities", JSONArray(selectedQualities.sorted())))
-                    generalMessage = if (type == "manga")
-                        "تم إنشاء المانجا والفصل الأول وإرسال طلب رفعه للبوت."
-                    else "تم إنشاء الفيلم وطلب رفع ملفه من البوت."
+                    generalMessage = "تم إنشاء المانجا والفصل الأول وإرسال طلب رفعه للبوت."
                     loadUploadRequests(current)
                 }
                 generalSlug = ""
@@ -639,7 +644,9 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     expected,
                     received,
                     ready,
-                    request.optInt("telegram_approved") == 1 || request.optBoolean("telegram_approved", row.telegramApproved)
+                    request.optInt("telegram_approved") == 1 || request.optBoolean("telegram_approved", row.telegramApproved),
+                    request.optString("catalog_item_id", row.catalogItemId),
+                    request.optString("content_type", row.contentType)
                 )
                 uploadQueueMessage = "تم تحديث تفاصيل طلب الرفع."
             } catch (e: Exception) {
@@ -652,15 +659,20 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
         val detail = selectedUploadRequest ?: return
         val complete = detail.expectedQualities.isNotEmpty() &&
             detail.expectedQualities.all { it in detail.readyQualities }
-        if (!detail.telegramApproved || !complete || detail.entryId.isBlank()) {
+        val standaloneMovie = detail.contentType == "movie"
+        if (!detail.telegramApproved || !complete || (!standaloneMovie && detail.entryId.isBlank()) || (standaloneMovie && detail.catalogItemId.isBlank())) {
             uploadQueueMessage = "لا يمكن النشر قبل اعتماد البوت واكتمال فهرسة كل الجودات المطلوبة. الملفات المستلمة وحدها لا تكفي."
             return
         }
         scope.launch {
             uploadQueueBusy = true
             try {
-                api.call("/v1/admin/catalog/entries/${detail.entryId}/publish", "POST", current.token)
-                uploadQueueMessage = "تم نشر الحلقة ${detail.title} في فهرس المشاهدة."
+                if (standaloneMovie) {
+                    api.call("/v1/admin/catalog/items/" + detail.catalogItemId + "/publish", "POST", current.token)
+                } else {
+                    api.call("/v1/admin/catalog/entries/" + detail.entryId + "/publish", "POST", current.token)
+                }
+                uploadQueueMessage = "تم نشر المحتوى " + detail.title + " في فهرس المشاهدة."
                 selectedUploadRequest = null
                 loadUploadRequests(current)
                 if (selectedSeriesId.isNotBlank()) loadEpisodeEntries(current, selectedSeriesId)
@@ -1173,7 +1185,8 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                     }
                                     Text(if (detail.telegramApproved) "البوت اعتمد الطلب" else "لم يعتمد البوت الطلب بعد")
                                     val readyToPublish = detail.telegramApproved && detail.expectedQualities.isNotEmpty() &&
-                                        detail.expectedQualities.all { it in detail.readyQualities } && detail.entryId.isNotBlank()
+                                        detail.expectedQualities.all { it in detail.readyQualities } &&
+                                        (if (detail.contentType == "movie") detail.catalogItemId.isNotBlank() else detail.entryId.isNotBlank())
                                     Button(onClick = { publishEpisodeFromRequest(current) }, enabled = readyToPublish && !uploadQueueBusy, modifier = Modifier.fillMaxWidth()) {
                                         Text("نشر الحلقة للمشاهدين")
                                     }
