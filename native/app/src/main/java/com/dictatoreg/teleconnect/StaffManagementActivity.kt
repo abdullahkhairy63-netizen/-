@@ -29,6 +29,44 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private data class StaffSession(val token: String, val username: String, val role: String)
+
+private object StaffSessionStore {
+    private const val alias = "teleconnect_staff_session"
+    private fun key(): javax.crypto.SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias, null) as? javax.crypto.SecretKey)?.let { return it }
+        return javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
+        ).apply {
+            init(android.security.keystore.KeyGenParameterSpec.Builder(alias,
+                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        }.generateKey()
+    }
+    fun save(context: Context, session: StaffSession) {
+        runCatching {
+            val data = JSONObject().put("token", session.token).put("username", session.username).put("role", session.role)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
+            val bytes = cipher.iv + cipher.doFinal(data.toString().toByteArray(Charsets.UTF_8))
+            context.getSharedPreferences(alias, Context.MODE_PRIVATE).edit()
+                .putString("session", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)).apply()
+        }
+    }
+    fun load(context: Context): StaffSession? = runCatching {
+        val encoded = context.getSharedPreferences(alias, Context.MODE_PRIVATE).getString("session", null) ?: return null
+        val bytes = android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP)
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+        val json = JSONObject(String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8))
+        StaffSession(json.getString("token"), json.getString("username"), json.getString("role"))
+    }.getOrNull()
+    fun clear(context: Context) {
+        context.getSharedPreferences(alias, Context.MODE_PRIVATE).edit().remove("session").apply()
+    }
+}
+
 private data class StaffRequestRow(val id: String, val username: String, val telegramUsername: String?)
 private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
 private data class ConanAdminItem(val id: String, val slug: String, val title: String, val status: String)
@@ -91,7 +129,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
     val api = remember { StaffApi() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var session by remember { mutableStateOf<StaffSession?>(initialOwnerToken?.let { StaffSession(it, initialOwnerName.orEmpty(), "owner") }) }
+    var session by remember { mutableStateOf<StaffSession?>(initialOwnerToken?.let { StaffSession(it, initialOwnerName.orEmpty(), "owner") } ?: StaffSessionStore.load(context)) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var requestMode by remember { mutableStateOf(false) }
@@ -502,6 +540,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     val user = result.optJSONObject("user") ?: JSONObject()
                     val current = StaffSession(result.getString("token"), user.optString("username"), user.optString("role"))
                     session = current
+                    StaffSessionStore.save(context, current)
                     password = ""
                     loadDashboard(current)
                     if (current.role in setOf("owner", "administrator", "editor")) {
@@ -738,7 +777,13 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
         }
     }
     LaunchedEffect(Unit) {
-        if (initialOwnerToken != null) session?.let { loadDashboard(it) }
+        session?.let { current ->
+            loadDashboard(current)
+            if (current.role in setOf("owner", "administrator", "editor")) {
+                loadRouting(current)
+                loadUploadRequests(current)
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -789,7 +834,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
         } else {
             val current = session!!
             Text("مرحبًا ${current.username} • ${if (current.role == "owner") "المالك" else if (current.role == "administrator") "المدير" else current.role}")
-            TextButton(onClick = { session = null; requests = emptyList(); members = emptyList() }) { Text("تسجيل الخروج") }
+            TextButton(onClick = { StaffSessionStore.clear(context); session = null; requests = emptyList(); members = emptyList() }) { Text("تسجيل الخروج") }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (current.role == "owner") {
                     item {
