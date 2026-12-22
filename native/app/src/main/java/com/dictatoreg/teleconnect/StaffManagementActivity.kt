@@ -1247,7 +1247,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                         }
                                     }
                                 }
-                                if (current.role == "owner" && member.role != "owner") {
+                                if (current.role == "owner" && (member.role != "owner" || member.username == current.username)) {
                                     TextButton(onClick = { showPasswordReset = !showPasswordReset }) {
                                         Text(if (showPasswordReset) "إلغاء تغيير كلمة المرور" else "إعادة تعيين كلمة المرور")
                                     }
