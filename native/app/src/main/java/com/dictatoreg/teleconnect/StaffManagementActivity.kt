@@ -545,11 +545,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     session = current
                     StaffSessionStore.save(context, current)
                     password = ""
-                    loadDashboard(current)
-                    if (current.role in setOf("owner", "administrator", "editor")) {
-                        loadRouting(current)
-                        loadUploadRequests(current)
-                    }
+                    // Dashboard data is loaded by the session-keyed effect.
                 }
             } catch (e: Exception) { message = e.message ?: "تعذر إكمال العملية." }
             finally { busy = false }
@@ -779,7 +775,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
             registerBot(current)
         }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(session?.token) {
         session?.let { current ->
             loadDashboard(current)
             if (current.role in setOf("owner", "administrator", "editor")) {
