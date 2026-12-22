@@ -729,6 +729,19 @@ async function adminUploads(request, env, user, path, method) {
     if (body.notes != null && !validText(body.notes, 500, 0)) {
       return reply(request, env, { error: "invalid_notes" }, 400);
     }
+    const open = await env.DB.prepare(
+      "SELECT id, telegram_request_message_id FROM upload_requests WHERE status IN ('pending','collecting') ORDER BY created_at ASC LIMIT 1"
+    ).first();
+    if (open) {
+      const notification = open.telegram_request_message_id
+        ? await sendUploadRequestToTelegram(env, open.id)
+        : await sendUploadRequestToTelegram(env, open.id);
+      return reply(request, env, {
+        id: open.id, status: "existing_request",
+        notification_status: notification.reason || "sent",
+        error: "another_upload_request_active"
+      }, 409);
+    }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     await env.DB.prepare(
