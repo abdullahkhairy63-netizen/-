@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS telegram_news_submissions (
   approval_message_id TEXT,
   source_entities_json TEXT NOT NULL DEFAULT '[]',
   source_media_kind TEXT,
+  source_mime_type TEXT,
   source_file_id TEXT,
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'approved', 'rejected')),
