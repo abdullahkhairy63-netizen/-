@@ -338,6 +338,7 @@ test("owner attaches an approved queued Telegram upload to a compatible numbered
     DB: {
       prepare(sql) {
         return {
+          sql,
           bind(...args) {
             return {
               first: async () => {
