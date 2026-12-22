@@ -842,16 +842,6 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                 TextButton(onClick = { showBotSettings = !showBotSettings }) { Text(if (showBotSettings) "إخفاء إعدادات البوت" else "إعدادات بوت تيليجرام") }
                                 if (showBotSettings) {
                                 Text("التوكن وسر Webhook يظلان داخل Cloudflare Secrets فقط؛ لا تكتبهما في التطبيق أو ترسلهما في المحادثة.", style = MaterialTheme.typography.bodySmall)
-                                if (botLink.isNotBlank()) {
-                                    Text("رابط البوت: $botLink", style = MaterialTheme.typography.bodySmall)
-                                    OutlinedButton(onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Telegram bot link", botLink))
-                                        Toast.makeText(context, "تم نسخ رابط البوت", Toast.LENGTH_SHORT).show()
-                                    }) { Text("نسخ رابط البوت") }
-                                } else {
-                                    Text("رابط البوت سيظهر بعد ضبط اسم البوت أو توكن صالح في Cloudflare.", style = MaterialTheme.typography.bodySmall)
-                                }
                                 if (channelInviteLink.isNotBlank()) {
                                     Text("دعوة قناة التخزين (للمالك فقط):", style = MaterialTheme.typography.bodySmall)
                                     Text(channelInviteLink, style = MaterialTheme.typography.bodySmall)
@@ -927,9 +917,6 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                                 })
                                             }
                                         }
-                                    }
-                                    OutlinedButton(onClick = { seedEpisodeSlots(current) }, enabled = !publishingBusy, modifier = Modifier.fillMaxWidth()) {
-                                        Text("تجهيز خانات الحلقات 1 إلى 1225")
                                     }
                                     Text("أو إنشاء حلقة جديدة", style = MaterialTheme.typography.titleSmall)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
