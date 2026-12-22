@@ -35,7 +35,7 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
         error = null
         try {
             val cacheKey = "$type:$start"
-            val cached = if (retry == 0) cache.getString(cacheKey, null) else null
+            val cached = cache.getString(cacheKey, null)
             val result = withContext(Dispatchers.IO) {
                 val base = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
                 require(base.startsWith("https://"))
