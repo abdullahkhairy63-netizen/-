@@ -521,7 +521,7 @@ async function adminCatalog(request, env, user, path, method) {
       "AND m.telegram_chat_id IS NOT NULL AND m.telegram_message_id IS NOT NULL)) " +
       "LIMIT 1"
     ).bind(id).first();
-    if (!media) return reply(request, env, { error: "approved_telegram_media_required" }, 409);
+    if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
     const now = new Date().toISOString();
     await env.DB.prepare(
       "UPDATE catalog_entries SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
