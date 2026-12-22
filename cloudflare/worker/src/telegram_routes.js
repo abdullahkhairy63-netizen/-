@@ -116,6 +116,25 @@ async function approvedTelegramUsers(env) {
 async function processApprovalCallback(update, env) {
   const query = update.callback_query;
   const data = String(query?.data || "");
+  const control = data.match(/^tc_(resume|cancel):([a-f0-9-]{36})$/i);
+  if (control) {
+    const chatId = String(query.message?.chat?.id || "");
+    const allowed = (await approvedTelegramUsers(env)).has(String(query.from?.id || ""));
+    const storageId = await getStorageChatId(env);
+    let answer = "غير مصرح أو الطلب غير متاح.";
+    if (allowed && chatId === storageId) {
+      const row = await env.DB.prepare("SELECT id, telegram_request_message_id FROM upload_requests WHERE id = ? AND telegram_chat_id = ? AND status IN ('pending','collecting') LIMIT 1").bind(control[2], chatId).first();
+      if (row && control[1].toLowerCase() === "cancel") {
+        await env.DB.prepare("UPDATE upload_requests SET status = 'cancelled', updated_at = ? WHERE id = ? AND status IN ('pending','collecting')").bind(new Date().toISOString(), row.id).run();
+        answer = "تم إلغاء الطلب السابق. يمكنك إنشاء طلب جديد من التطبيق.";
+      } else if (row) {
+        answer = "استكمل رفع الملفات واضغط تم في رسالة الطلب الأصلية.";
+      }
+    }
+    await telegramApi(env, "answerCallbackQuery", { callback_query_id: query.id, text: answer, show_alert: true }).catch(() => null);
+    await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?").bind(new Date().toISOString(), update.update_id).run();
+    return json({ ok: true });
+  }
   const match = data.match(/^tc_done:([a-f0-9-]{36})$/i);
   const senderId = String(query?.from?.id || "");
   const message = query?.message;
@@ -400,7 +419,21 @@ export async function sendUploadRequestToTelegram(env, requestId) {
   if (!row) return { ok: false, reason: "request_not_found" };
 
   const other = await env.DB.prepare("SELECT id FROM upload_requests WHERE id != ? AND telegram_chat_id = ? AND status IN ('pending','collecting') AND telegram_request_message_id IS NOT NULL LIMIT 1").bind(requestId, storageId).first();
-  if (other) return {ok:false, reason:"another_upload_request_active"};
+  if (other) {
+    try {
+      await telegramApi(env, "sendMessage", {
+        chat_id: storageId,
+        text: "⚠️ يوجد طلب رفع سابق مفتوح. استكمل الطلب السابق من رسالته في القناة أو ألغِه قبل إرسال طلب جديد.\nRequest ID: " + other.id,
+        reply_markup: { inline_keyboard: [[
+          { text: "▶️ استكمال الطلب السابق", callback_data: "tc_resume:" + other.id },
+          { text: "❌ إلغاء الطلب السابق", callback_data: "tc_cancel:" + other.id }
+        ]] }
+      });
+    } catch (error) {
+      console.error("Telegram existing request notice failed", error instanceof Error ? error.message : "unknown");
+    }
+    return {ok:false, reason:"another_upload_request_active"};
+  }
   const expected = JSON.parse(row.expected_qualities_json || "[]");
   const lines = [
     "📥 TeleConnect | طلب رفع محتوى",
