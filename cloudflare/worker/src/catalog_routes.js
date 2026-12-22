@@ -476,6 +476,7 @@ async function adminCatalog(request, env, user, path, method) {
       return reply(request, env, { error: error.message === "BODY_TOO_LARGE" ? "payload_too_large" : "invalid_request_body" }, error.message === "BODY_TOO_LARGE" ? 413 : 400);
     }
     const type = body.content_type;
+    if (type === "news") return reply(request, env, { error: "news_must_come_from_telegram_channel" }, 403);
     const slug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
     const title = typeof body.title === "string" ? body.title.trim() : "";
     if (!CONTENT_TYPES.has(type) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 100 ||
@@ -992,6 +993,56 @@ async function adminUploads(request, env, user, path, method) {
   return null;
 }
 
+async function publicNewsImage(request, env, slug) {
+  if (!env.TELEGRAM_BOT_TOKEN) return reply(request, env, { error: "telegram_not_configured" }, 503);
+  const row = await env.DB.prepare(
+    "SELECT n.source_file_id, n.source_mime_type FROM telegram_news_submissions n " +
+    "JOIN catalog_items i ON i.id = n.catalog_item_id " +
+    "WHERE i.slug = ? AND i.content_type = 'news' AND i.status = 'published' " +
+    "AND n.status = 'approved' AND n.source_file_id IS NOT NULL LIMIT 1"
+  ).bind(slug).first();
+  if (!row?.source_file_id) return reply(request, env, { error: "news_image_not_found" }, 404);
+
+  const mime = String(row.source_mime_type || "").toLowerCase();
+  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mime)) {
+    return reply(request, env, { error: "unsupported_news_image" }, 415);
+  }
+
+  let filePath;
+  try {
+    const telegramResponse = await fetch(
+      "https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getFile",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ file_id: row.source_file_id })
+      }
+    );
+    const result = await telegramResponse.json();
+    if (!telegramResponse.ok || result?.ok !== true || typeof result.result?.file_path !== "string") {
+      return reply(request, env, { error: "telegram_file_unavailable" }, 502);
+    }
+    filePath = result.result.file_path;
+  } catch {
+    return reply(request, env, { error: "telegram_file_unavailable" }, 502);
+  }
+
+  const fileResponse = await fetch(
+    "https://api.telegram.org/file/bot" + env.TELEGRAM_BOT_TOKEN + "/" + filePath
+  );
+  if (!fileResponse.ok || !fileResponse.body) {
+    return reply(request, env, { error: "telegram_file_unavailable" }, 502);
+  }
+  return new Response(fileResponse.body, {
+    status: 200,
+    headers: {
+      "content-type": mime,
+      "cache-control": "public, max-age=3600",
+      ...cors(request, env)
+    }
+  });
+}
+
 async function publicNews(request, env, url) {
   const cursorValue = url.searchParams.get("cursor");
   const cursor = cursorValue ? cursorDecode(cursorValue) : null;
@@ -1030,6 +1081,10 @@ export async function handleCatalogRoute(request, env, user = null) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
 
+  const newsImageMatch = path.match(/^\/v1\/news\/([a-z0-9-]{1,100})\/image$/i);
+  if (method === "GET" && newsImageMatch) {
+    return publicNewsImage(request, env, newsImageMatch[1]);
+  }
   if (method === "GET" && path === "/v1/news") {
     return publicNews(request, env, url);
   }
