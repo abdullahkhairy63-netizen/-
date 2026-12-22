@@ -319,3 +319,90 @@ test("storage channel join requests are automatically approved only for the conf
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("owner attaches an approved queued Telegram upload to a compatible numbered slot", async () => {
+  const requestId = "123e4567-e89b-12d3-a456-426614174000";
+  const entryId = "223e4567-e89b-12d3-a456-426614174000";
+  const url = "https://teleconnect.example.workers.dev/v1/admin/telegram/approved-requests/" + requestId + "/attach";
+  const makeRequest = () => new Request(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ catalog_entry_id: entryId })
+  });
+  const forbidden = await handleTelegramRoute(makeRequest(), {}, { role: "editor" });
+  assert.equal(forbidden.status, 403);
+
+  const batchSql = [];
+  const env = {
+    DB: {
+      prepare(sql) {
+        return {
+          bind(...args) {
+            return {
+              first: async () => {
+                if (sql.includes("FROM upload_requests r JOIN catalog_items")) {
+                  return { id: requestId, catalog_item_id: "parent-1", catalog_entry_id: null, content_type: "series" };
+                }
+                if (sql.includes("FROM telegram_upload_approvals")) return { upload_request_id: requestId };
+                if (sql.includes("FROM catalog_entries")) {
+                  return { id: entryId, catalog_item_id: "parent-1", entry_type: "episode", status: "draft" };
+                }
+                if (sql.includes("FROM media_assets")) return { id: "asset-1" };
+                return null;
+              },
+              run: async () => ({ meta: { changes: 1 } })
+            };
+          }
+        };
+      },
+      async batch(statements) {
+        batchSql.push(...statements.map(statement => statement.sql));
+        return [{ meta: { changes: 1 } }, { meta: { changes: 2 } }];
+      }
+    }
+  };
+  const response = await handleTelegramRoute(makeRequest(), env, { id: "owner-1", role: "owner" });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    upload_request_id: requestId,
+    catalog_entry_id: entryId,
+    status: "attached",
+    media_assets_updated: 2
+  });
+  assert.match(batchSql[0], /UPDATE upload_requests SET catalog_entry_id/);
+  assert.match(batchSql[1], /UPDATE media_assets SET catalog_entry_id/);
+});
+
+test("approved Telegram upload cannot be attached to a slot in another catalog", async () => {
+  const requestId = "123e4567-e89b-12d3-a456-426614174000";
+  const entryId = "223e4567-e89b-12d3-a456-426614174000";
+  const request = new Request("https://teleconnect.example.workers.dev/v1/admin/telegram/approved-requests/" + requestId + "/attach", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ catalog_entry_id: entryId })
+  });
+  const env = {
+    DB: {
+      prepare(sql) {
+        return {
+          bind() {
+            return { first: async () => {
+              if (sql.includes("FROM upload_requests r JOIN catalog_items")) {
+                return { id: requestId, catalog_item_id: "parent-1", catalog_entry_id: null, content_type: "series" };
+              }
+              if (sql.includes("FROM telegram_upload_approvals")) return { upload_request_id: requestId };
+              if (sql.includes("FROM catalog_entries")) {
+                return { id: entryId, catalog_item_id: "other-parent", entry_type: "episode", status: "draft" };
+              }
+              throw new Error("Unexpected query");
+            } };
+          }
+        };
+      }
+    }
+  };
+  const response = await handleTelegramRoute(request, env, { id: "owner-1", role: "owner" });
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "catalog_entry_type_mismatch" });
+});
