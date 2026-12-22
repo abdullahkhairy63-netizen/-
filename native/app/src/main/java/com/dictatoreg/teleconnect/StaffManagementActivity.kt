@@ -53,7 +53,6 @@ private object StaffSessionStore {
                 .putString("session", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)).commit()
             true
         }.getOrDefault(false)
-    }
     fun load(context: Context): StaffSession? = runCatching {
         val encoded = context.getSharedPreferences(alias, Context.MODE_PRIVATE).getString("session", null) ?: return null
         val bytes = android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP)
