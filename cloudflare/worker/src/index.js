@@ -113,7 +113,11 @@ async function rateLimit(request, env) {
   const row = await env.DB.prepare(
     "SELECT attempts FROM login_attempts WHERE ip_hash = ? AND window_start = ?"
   ).bind(ipHash, windowStart).first();
-  await env.DB.prepare("DELETE FROM login_attempts WHERE window_start < ?").bind(windowStart - 2 * 60 * 60 * 1000).run();
+  // Amortize expired-row cleanup instead of issuing a DELETE on every login attempt.
+  // This does not change the per-window attempt counter or its enforcement.
+  if (crypto.getRandomValues(new Uint8Array(1))[0] < 4) {
+    await env.DB.prepare("DELETE FROM login_attempts WHERE window_start < ?").bind(windowStart - 2 * 60 * 60 * 1000).run();
+  }
   return (row?.attempts || 0) <= 8;
 }
 async function writeAudit(env, actorId, action, entityType, entityId, metadata = {}) {
