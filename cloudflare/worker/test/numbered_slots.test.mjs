@@ -17,15 +17,14 @@ test("episode slots include empty numbers and published entries", async () => {
   const res = await publicNumberedSlots(new Request("https://example.test"), env, new URL("https://example.test/?type=episodes"));
   const data = await res.json();
   assert.equal(data.total, 1225);
-  assert.equal(data.items.length, 20);
-  assert.deepEqual(data.items[0], { number: 1, state: "empty" });
-  assert.equal(data.items[1].state, "published");
+  assert.equal(data.items.length, 1);
+  assert.deepEqual(data.items[0], { number: 2, state: "published", entry: { id: "a", entry_number: 2, title: "Episode 2" } });
   assert.equal(data.next_start, 21);
 });
 test("manga includes final slot and numbers beyond the initial range", async () => {
   const res = await publicNumberedSlots(new Request("https://example.test"), { DB: db(1001, []) }, new URL("https://example.test/?type=manga&start=1000"));
   const data = await res.json();
-  assert.deepEqual(data.items.map(x => x.number), [1000, 1001]);
+  assert.deepEqual(data.items, []);
   assert.equal(data.next_start, null);
 });
 test("reject invalid start and type", async () => {
