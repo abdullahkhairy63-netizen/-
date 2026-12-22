@@ -223,6 +223,12 @@ async function publicCatalog(request, env, path, url) {
   ).bind(slug).first();
   if (!item) return reply(request, env, { error: "catalog_item_not_found" }, 404);
 
+  // A viewer requesting one episode must not be limited to the first 500 entries.
+  const requestedNumber = new URL(request.url).searchParams.get("entry_number");
+  if (requestedNumber !== null && (!/^[1-9][0-9]{0,8}$/.test(requestedNumber))) {
+    return reply(request, env, { error: "invalid_entry_number" }, 400);
+  }
+  const entryNumber = requestedNumber === null ? null : Number(requestedNumber);
   const [entriesResult, mediaResult] = await Promise.all([
     env.DB.prepare(
       "SELECT id, entry_type, season_number, entry_number, title, synopsis, sort_order, published_at, " +
@@ -230,8 +236,9 @@ async function publicCatalog(request, env, path, url) {
       "CASE WHEN entry_number <= COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN legacy_bot_link ELSE NULL END AS legacy_bot_link, " +
       "CASE WHEN entry_number > COALESCE((SELECT legacy_cutoff FROM catalog_routing_settings WHERE singleton = 1), 1122) THEN external_playback_url ELSE NULL END AS external_playback_url " +
       "FROM catalog_entries WHERE catalog_item_id = ? AND status = 'published' " +
+      (entryNumber === null ? "" : "AND entry_number = ? ") +
       "ORDER BY sort_order ASC, season_number ASC, entry_number ASC LIMIT 500"
-    ).bind(item.id).all(),
+    ).bind(...(entryNumber === null ? [item.id] : [item.id, entryNumber])).all(),
     env.DB.prepare(
       "SELECT id, catalog_entry_id, quality_label, container, source_kind, mime_type, duration_ms, " +
       "COALESCE(ingested_file_size_bytes, file_size_bytes) AS file_size_bytes, status, ingestion_status, " +
@@ -240,8 +247,9 @@ async function publicCatalog(request, env, path, url) {
       "(status = 'ready' AND ingestion_status = 'imported') OR EXISTS (" +
       "SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
       "WHERE ur.id = media_assets.upload_request_id)) " +
+      (entryNumber === null ? "" : "AND catalog_entry_id IN (SELECT id FROM catalog_entries WHERE catalog_item_id = ? AND entry_number = ? AND status = 'published') ") +
       "ORDER BY catalog_entry_id, quality_label"
-    ).bind(item.id).all()
+    ).bind(...(entryNumber === null ? [item.id] : [item.id, item.id, entryNumber])).all()
   ]);
 
   // Telegram message coordinates are public catalog metadata, not credentials.
