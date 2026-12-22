@@ -164,7 +164,7 @@ async function processNewsApprovalCallback(update, env) {
 
 async function ingestTelegramNewsPost(request, message, update, env) {
   const channelId = String(env.TELEGRAM_NEWS_CHANNEL_ID || "");
-  if (!channelId || String(message.chat?.id || "") !== channelId) return null;
+  if (!channelId || String(message.chat?.id || "") !== channelId || message.from?.is_bot) return null;
 
   const body = String(message.text || message.caption || "").trim();
   if (!body) {
