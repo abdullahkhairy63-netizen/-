@@ -14,6 +14,7 @@ export async function handleNewsUpdate(update, env, approvers) {
   const msg = update.channel_post;
   const query = update.callback_query;
   if (msg && String(msg.chat?.id) === chatId) {
+    if (msg.reply_markup?.inline_keyboard?.some(row => row.some(button => String(button.callback_data || "").startsWith("tc_news:")))) return { ignored: true };
     // Text and captions are snapshotted. Edits require a new post and approval.
     const body = String(msg.text || msg.caption || "").trim();
     if (!body || body.length > 4096) return { ignored: true };
