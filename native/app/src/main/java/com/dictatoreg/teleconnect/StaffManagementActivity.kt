@@ -371,6 +371,7 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
     var result by remember { mutableStateOf("") }
     val limit = if (type == "episodes") 1225 else 1000
     var editId by remember { mutableStateOf<String?>(null) }
+    var confirmArchive by remember { mutableStateOf(false) }
     var editTitle by remember { mutableStateOf("") }
     var editSynopsis by remember { mutableStateOf("") }
     fun allocate(number: Int?) {
@@ -439,7 +440,30 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
                     finally { busy = false }
                 }
             }) { Text("حفظ") } },
-            dismissButton = { TextButton(onClick = { editId = null }) { Text("إلغاء") } })
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { confirmArchive = true }, enabled = !busy) { Text("إزالة من العرض") }
+                    TextButton(onClick = { editId = null }, enabled = !busy) { Text("إلغاء") }
+                }
+            })
+        if (confirmArchive) {
+            AlertDialog(onDismissRequest = { if (!busy) confirmArchive = false },
+                title = { Text("إزالة المحتوى من العرض؟") },
+                text = { Text("سيتم أرشفة الخانة دون حذف ملفات تيليجرام.") },
+                confirmButton = { TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            api.call("/v1/admin/catalog/entries/$id/archive", "POST", token, JSONObject())
+                            result = "تمت أرشفة الخانة."
+                            editId = null
+                            confirmArchive = false
+                        } catch (e: Exception) { result = e.message ?: "تعذرت الأرشفة."; confirmArchive = false }
+                        finally { busy = false }
+                    }
+                }) { Text("تأكيد الأرشفة") } },
+                dismissButton = { TextButton(onClick = { confirmArchive = false }, enabled = !busy) { Text("إلغاء") } })
+        }
     }
     selected?.let { n ->
         AlertDialog(onDismissRequest = { if (!busy) selected = null },
