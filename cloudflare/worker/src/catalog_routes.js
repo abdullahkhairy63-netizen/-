@@ -190,6 +190,7 @@ async function publicCatalog(request, env, path, url) {
       "SELECT id, content_type, slug, title, synopsis, poster_url, banner_url, release_year, published_at " +
       "FROM catalog_items WHERE status = 'published' " +
       "AND (? IS NULL OR content_type = ?) " +
+      "AND (content_type <> 'news' OR EXISTS (SELECT 1 FROM telegram_news_submissions n WHERE n.catalog_item_id = catalog_items.id AND n.status = 'approved')) " +
       "AND (? IS NULL OR title LIKE ? COLLATE NOCASE) " +
       "AND (? IS NULL OR published_at < ? OR (published_at = ? AND id < ?)) " +
       "ORDER BY published_at DESC, id DESC LIMIT ?"
@@ -219,7 +220,8 @@ async function publicCatalog(request, env, path, url) {
   if (!validText(slug, 100)) return reply(request, env, { error: "invalid_slug" }, 400);
   const item = await env.DB.prepare(
     "SELECT id, content_type, slug, title, synopsis, poster_url, banner_url, release_year, published_at " +
-    "FROM catalog_items WHERE slug = ? AND status = 'published' LIMIT 1"
+    "FROM catalog_items WHERE slug = ? AND status = 'published' " +
+    "AND (content_type <> 'news' OR EXISTS (SELECT 1 FROM telegram_news_submissions n WHERE n.catalog_item_id = catalog_items.id AND n.status = 'approved')) LIMIT 1"
   ).bind(slug).first();
   if (!item) return reply(request, env, { error: "catalog_item_not_found" }, 404);
 
@@ -1050,6 +1052,7 @@ async function publicNews(request, env, url) {
   const rows = await env.DB.prepare(
     "SELECT id, slug, title, synopsis, poster_url, published_at FROM catalog_items " +
     "WHERE status = 'published' AND content_type = 'news' " +
+    "AND EXISTS (SELECT 1 FROM telegram_news_submissions n WHERE n.catalog_item_id = catalog_items.id AND n.status = 'approved') " +
     "AND (? IS NULL OR published_at < ? OR (published_at = ? AND id < ?)) " +
     "ORDER BY published_at DESC, id DESC LIMIT ?"
   ).bind(
