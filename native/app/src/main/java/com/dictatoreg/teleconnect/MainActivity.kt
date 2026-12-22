@@ -100,7 +100,9 @@ private fun ConanApp(resumeCounter: Int) {
     var setupRetry by remember { mutableIntStateOf(0) }
     var entryChoiceDismissed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(resumeCounter, setupRetry) {
+    // Platform setup is checked once per app launch, not on every return from
+    // login, playback or settings. A failed initial check can be retried explicitly.
+    LaunchedEffect(setupRetry) {
         setupLoading = true
         setupError = null
         try {
