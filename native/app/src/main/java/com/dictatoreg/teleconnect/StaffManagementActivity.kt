@@ -165,7 +165,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
     var routingBusy by remember { mutableStateOf(false) }
     var showRoutingSettings by remember { mutableStateOf(false) }
     var showBotSettings by remember { mutableStateOf(false) }
-    var showContentEditor by remember { mutableStateOf(true) }
+    var showContentEditor by remember { mutableStateOf(false) }
     var showUploadQueue by remember { mutableStateOf(true) }
     var uploadRequests by remember { mutableStateOf(emptyList<UploadRequestRow>()) }
     var selectedUploadRequest by remember { mutableStateOf<UploadRequestDetail?>(null) }
@@ -1043,7 +1043,9 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("تفاصيل: ${detail.title}", style = MaterialTheme.typography.titleMedium)
                                     Text("الجودات المطلوبة: ${detail.expectedQualities.joinToString("، ")}")
-                                    Text("الجودات المستلمة: ${detail.receivedQualities.joinToString("، ")}")
+                                    detail.expectedQualities.forEach { quality ->
+                                        Text("$quality — ${if (quality in detail.receivedQualities) "تم الاستلام" else "بانتظار الملف"}")
+                                    }
                                     Text(if (detail.telegramApproved) "البوت اعتمد الطلب" else "لم يعتمد البوت الطلب بعد")
                                     val readyToPublish = detail.telegramApproved && detail.expectedQualities.isNotEmpty() &&
                                         detail.expectedQualities.all { it in detail.receivedQualities } && detail.entryId.isNotBlank()
