@@ -419,18 +419,21 @@ export async function sendUploadRequestToTelegram(env, requestId) {
   if (!row) return { ok: false, reason: "request_not_found" };
 
   const other = await env.DB.prepare("SELECT id FROM upload_requests WHERE id != ? AND telegram_chat_id = ? AND status IN ('pending','collecting') AND telegram_request_message_id IS NOT NULL LIMIT 1").bind(requestId, storageId).first();
-  if (other) {
+  const current = await env.DB.prepare("SELECT telegram_request_message_id FROM upload_requests WHERE id = ? LIMIT 1").bind(requestId).first();
+  const conflict = other || (current?.telegram_request_message_id ? { id: requestId } : null);
+  if (conflict) {
     try {
       await telegramApi(env, "sendMessage", {
         chat_id: storageId,
-        text: "⚠️ يوجد طلب رفع سابق مفتوح. استكمل الطلب السابق من رسالته في القناة أو ألغِه قبل إرسال طلب جديد.\nRequest ID: " + other.id,
+        text: "⚠️ يوجد طلب رفع سابق مفتوح. استكمل رفع الملفات واضغط تم في رسالة الطلب الأصلية، أو ألغِ الطلب السابق.\nRequest ID: " + conflict.id,
         reply_markup: { inline_keyboard: [[
-          { text: "▶️ استكمال الطلب السابق", callback_data: "tc_resume:" + other.id },
-          { text: "❌ إلغاء الطلب السابق", callback_data: "tc_cancel:" + other.id }
+          { text: "▶️ استكمال الطلب السابق", callback_data: "tc_resume:" + conflict.id },
+          { text: "❌ إلغاء الطلب السابق", callback_data: "tc_cancel:" + conflict.id }
         ]] }
       });
     } catch (error) {
       console.error("Telegram existing request notice failed", error instanceof Error ? error.message : "unknown");
+      return {ok:false, reason:"telegram_send_failed"};
     }
     return {ok:false, reason:"another_upload_request_active"};
   }
