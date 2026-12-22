@@ -297,6 +297,13 @@ async function processApprovalCallback(update, env) {
       }
       if (requestRow.content_type === "manga" && files.length > 0 && !mangaPdf) {
         answer = "فصل المانجا لازم يكون ملف PDF واحد.";
+        await telegramApi(env, "answerCallbackQuery", {
+          callback_query_id: query.id, text: answer, show_alert: true
+        }).catch(() => null);
+        await env.DB.prepare(
+          "UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?"
+        ).bind(new Date().toISOString(), update.update_id).run();
+        return json({ ok: true, awaiting_pdf: true });
       } else if (files.length === 3 && files.every(a => a.quality_label === "غير محدد")) {
         await env.DB.batch(files.map((a, i) => env.DB.prepare("UPDATE media_assets SET quality_label = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND quality_label = 'غير محدد'").bind(["480p","720p","1080p"][i], new Date().toISOString(), a.id)));
         files.forEach((a,i) => a.quality_label = ["480p","720p","1080p"][i]);
