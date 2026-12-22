@@ -116,7 +116,8 @@ private fun ConanApp(resumeCounter: Int) {
                         TelegramUserSession.AuthState.WAITING_FOR_CODE,
                         TelegramUserSession.AuthState.WAITING_FOR_PASSWORD,
                         TelegramUserSession.AuthState.FAILED,
-                        TelegramUserSession.AuthState.CLOSED
+                        TelegramUserSession.AuthState.CLOSED,
+                        TelegramUserSession.AuthState.STOPPED
                     )) return@LaunchedEffect
                 delay(500)
             }
