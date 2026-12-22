@@ -162,7 +162,7 @@ async function processNewsApprovalCallback(update, env) {
   return json({ ok: true, accepted });
 }
 
-async function ingestTelegramNewsPost(message, update, env) {
+async function ingestTelegramNewsPost(request, message, update, env) {
   const channelId = String(env.TELEGRAM_NEWS_CHANNEL_ID || "");
   if (!channelId || String(message.chat?.id || "") !== channelId) return null;
 
@@ -193,20 +193,23 @@ async function ingestTelegramNewsPost(message, update, env) {
   const title = firstLine.length > 180 ? firstLine.slice(0, 177) + "..." : firstLine;
   const slug = "news-" + itemId.replaceAll("-", "").slice(0, 24);
   const media = extractMedia(message);
+  const posterUrl = media?.kind === "photo"
+    ? new URL("/v1/news/" + slug + "/image", request.url).toString()
+    : null;
 
   await env.DB.prepare(
-    "INSERT INTO catalog_items (id, content_type, slug, title, synopsis, status, created_at, updated_at) " +
-    "VALUES (?, 'news', ?, ?, ?, 'draft', ?, ?)"
-  ).bind(itemId, slug, title, body, now, now).run();
+    "INSERT INTO catalog_items (id, content_type, slug, title, synopsis, poster_url, status, created_at, updated_at) " +
+    "VALUES (?, 'news', ?, ?, ?, ?, 'draft', ?, ?)"
+  ).bind(itemId, slug, title, body, posterUrl, now, now).run();
 
   await env.DB.prepare(
     "INSERT INTO telegram_news_submissions " +
-    "(id, catalog_item_id, source_chat_id, source_message_id, source_entities_json, source_media_kind, source_file_id, status, submitted_at) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
+    "(id, catalog_item_id, source_chat_id, source_message_id, source_entities_json, source_media_kind, source_mime_type, source_file_id, status, submitted_at) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
   ).bind(
     id, itemId, sourceChatId, sourceMessageId,
     JSON.stringify(message.entities || message.caption_entities || []),
-    media?.kind || null, media?.file?.file_id || null, now
+    media?.kind || null, media?.mimeType || null, media?.file?.file_id || null, now
   ).run();
 
   try {
@@ -458,7 +461,7 @@ async function webhook(request, env) {
     if (update.message && await processPrivateCommand(update, env)) return json({ ok: true, command_handled: true });
     const message = update.channel_post || update.edited_channel_post;
     if (message) {
-      const newsResult = await ingestTelegramNewsPost(message, update, env);
+      const newsResult = await ingestTelegramNewsPost(request, message, update, env);
       if (newsResult) return newsResult;
     }
     if (!message || !storageId || String(message.chat?.id) !== storageId) {
