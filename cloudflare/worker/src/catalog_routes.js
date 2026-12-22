@@ -730,12 +730,10 @@ async function adminUploads(request, env, user, path, method) {
       return reply(request, env, { error: "invalid_notes" }, 400);
     }
     const open = await env.DB.prepare(
-      "SELECT id, telegram_request_message_id FROM upload_requests WHERE status IN ('pending','collecting') ORDER BY created_at ASC LIMIT 1"
+      "SELECT id, telegram_request_message_id FROM upload_requests WHERE status IN ('pending','collecting') ORDER BY (telegram_request_message_id IS NOT NULL) DESC, created_at ASC LIMIT 1"
     ).first();
     if (open) {
-      const notification = open.telegram_request_message_id
-        ? await sendUploadRequestToTelegram(env, open.id)
-        : await sendUploadRequestToTelegram(env, open.id);
+      const notification = await sendUploadRequestToTelegram(env, open.id);
       return reply(request, env, {
         id: open.id, status: "existing_request",
         notification_status: notification.reason || "sent",
