@@ -32,13 +32,10 @@ export async function publicNumberedSlots(request, env, url) {
   for (const row of rows.results || []) {
     if (!published.has(row.entry_number)) published.set(row.entry_number, row);
   }
-  const items = [];
-  for (let n = start; n <= total && n < start + 20; n++) {
-    const entry = published.get(n);
-    items.push(entry
-      ? { number: n, state: "published", entry }
-      : { number: n, state: "empty" });
-  }
+  // Empty slots are administrative placeholders, never viewer catalog entries.
+  const items = [...published.values()].map(entry => ({
+    number: entry.entry_number, state: "published", entry
+  }));
   return Response.json({ items, total, next_start: start + 20 <= total ? start + 20 : null },
     { headers: { "cache-control": "no-store" } });
 }
