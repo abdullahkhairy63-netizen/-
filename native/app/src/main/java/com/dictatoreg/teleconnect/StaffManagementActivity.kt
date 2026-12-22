@@ -51,7 +51,6 @@ private object StaffSessionStore {
             val bytes = cipher.iv + cipher.doFinal(data.toString().toByteArray(Charsets.UTF_8))
             context.getSharedPreferences(alias, Context.MODE_PRIVATE).edit()
                 .putString("session", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)).commit()
-            true
         }.getOrDefault(false)
     fun load(context: Context): StaffSession? = runCatching {
         val encoded = context.getSharedPreferences(alias, Context.MODE_PRIVATE).getString("session", null) ?: return null
@@ -105,6 +104,7 @@ private class StaffApi {
                     val serverMessage = data.optString("message").takeIf { it.isNotBlank() && it != "null" }
                     val message = when (code) {
                         "invalid_credentials" -> "اسم المستخدم أو كلمة المرور غير صحيحة."
+                        "password_reset_not_allowed_or_invalid" -> "لا يمكن تغيير كلمة المرور بهذه القيمة أو بهذه الصلاحية."
                         "unauthorized" -> "انتهت الجلسة. سجّل الدخول مجددًا."
                         "forbidden" -> "حسابك لا يملك صلاحية هذا الإجراء."
                         "too_many_attempts" -> "محاولات كثيرة. انتظر قليلًا."
@@ -825,6 +825,25 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
         }
     }
 
+    fun resetStaffPassword(current: StaffSession, member: StaffMemberRow, newPassword: String) {
+        if (current.role != "owner") return
+        if (newPassword.length !in 12..128) {
+            message = "كلمة المرور الجديدة لازم تكون من 12 إلى 128 حرفًا."
+            return
+        }
+        scope.launch {
+            busy = true
+            try {
+                api.call("/v1/admin/staff/" + member.id, "PATCH", current.token,
+                    JSONObject().put("password", newPassword))
+                message = "تم تغيير كلمة مرور " + member.username + ". لازم يسجل الدخول بكلمة المرور الجديدة."
+                loadDashboard(current)
+            } catch (e: Exception) {
+                message = e.message ?: "تعذر تغيير كلمة المرور."
+            } finally { busy = false }
+        }
+    }
+
     fun setActive(member: StaffMemberRow, active: Boolean) {
         val current = session ?: return
         scope.launch {
@@ -1196,18 +1215,39 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                 if (current.role == "owner" || current.role == "administrator") {
                     item { Spacer(Modifier.height(8.dp)); Text("حسابات الفريق", style = MaterialTheme.typography.titleMedium) }
                     items(members, key = { it.id }) { member ->
+                        var showPasswordReset by remember(member.id) { mutableStateOf(false) }
+                        var newStaffPassword by remember(member.id) { mutableStateOf("") }
                         Card(Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(member.username)
-                                    Text(member.role, style = MaterialTheme.typography.bodySmall)
-                                }
-                                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
-                                    if (current.role == "owner" && member.role !in setOf("owner", "administrator")) {
-                                        TextButton(onClick = { promoteToManager(member) }, enabled = !busy) { Text("ترقية إلى مدير") }
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(member.username)
+                                        Text(member.role, style = MaterialTheme.typography.bodySmall)
                                     }
-                                    if (member.role != "owner" && !(current.role == "administrator" && member.role == "administrator")) {
-                                        Switch(checked = member.active, onCheckedChange = { setActive(member, it) }, enabled = !busy)
+                                    Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                                        if (current.role == "owner" && member.role !in setOf("owner", "administrator")) {
+                                            TextButton(onClick = { promoteToManager(member) }, enabled = !busy) { Text("ترقية إلى مدير") }
+                                        }
+                                        if (member.role != "owner" && !(current.role == "administrator" && member.role == "administrator")) {
+                                            Switch(checked = member.active, onCheckedChange = { setActive(member, it) }, enabled = !busy)
+                                        }
+                                    }
+                                }
+                                if (current.role == "owner" && member.role != "owner") {
+                                    TextButton(onClick = { showPasswordReset = !showPasswordReset }) {
+                                        Text(if (showPasswordReset) "إلغاء تغيير كلمة المرور" else "إعادة تعيين كلمة المرور")
+                                    }
+                                    if (showPasswordReset) {
+                                        OutlinedTextField(newStaffPassword, { newStaffPassword = it.take(128) },
+                                            Modifier.fillMaxWidth(), label = { Text("كلمة المرور الجديدة (12 حرفًا على الأقل)") },
+                                            visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                                        Button(onClick = {
+                                            resetStaffPassword(current, member, newStaffPassword)
+                                            newStaffPassword = ""
+                                            showPasswordReset = false
+                                        }, enabled = !busy && newStaffPassword.length >= 12, modifier = Modifier.fillMaxWidth()) {
+                                            Text("حفظ كلمة المرور الجديدة")
+                                        }
                                     }
                                 }
                             }
