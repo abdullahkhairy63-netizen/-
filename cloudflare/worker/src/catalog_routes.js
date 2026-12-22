@@ -455,7 +455,8 @@ async function adminCatalog(request, env, user, path, method) {
         if (!entry) return reply(request, env, { error: "published_entry_required" }, 409);
       } else if (!["news", "post"].includes(item.content_type)) {
         const media = await env.DB.prepare(
-          "SELECT id FROM media_assets WHERE catalog_item_id = ? AND status IN ('pending', 'ready') AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
+          "SELECT id FROM media_assets m WHERE m.catalog_item_id = ? AND m.status = 'ready' AND m.ingestion_status = 'imported' " +
+          "AND EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = m.upload_request_id) LIMIT 1"
         ).bind(id).first();
         if (!media) return reply(request, env, { error: "ingested_media_required" }, 409);
       }
@@ -902,7 +903,7 @@ async function adminUploads(request, env, user, path, method) {
     if (cursorValue && !cursor) return reply(request, env, { error: "invalid_cursor" }, 400);
     const rows = await env.DB.prepare(
       "SELECT r.id, r.catalog_item_id, r.catalog_entry_id, r.expected_qualities_json, r.status, r.notes, r.created_at, " +
-      "i.title AS item_title, e.title AS entry_title, " +
+      "i.title AS item_title, i.content_type, e.title AS entry_title, " +
       "EXISTS (SELECT 1 FROM telegram_upload_approvals ua WHERE ua.upload_request_id = r.id) AS telegram_approved, " +
       "(SELECT COUNT(*) FROM media_assets m WHERE m.upload_request_id = r.id AND m.status = 'pending') AS received_media_count " +
       "FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id " +
