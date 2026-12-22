@@ -849,7 +849,6 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                 api.call("/v1/admin/staff/" + member.id, "PATCH", current.token,
                     JSONObject().put("password", newPassword))
                 message = "تم تغيير كلمة مرور " + member.username + ". لازم يسجل الدخول بكلمة المرور الجديدة."
-                loadDashboard(current)
             } catch (e: Exception) {
                 message = e.message ?: "تعذر تغيير كلمة المرور."
             } finally { busy = false }
