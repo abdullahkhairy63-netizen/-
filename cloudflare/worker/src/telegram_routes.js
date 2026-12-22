@@ -135,14 +135,27 @@ async function processApprovalCallback(update, env) {
     ).bind(requestId, chatId, messageId).first();
     if (requestRow && ["pending", "collecting"].includes(requestRow.status)) {
       const assets = await env.DB.prepare(
-        "SELECT quality_label FROM media_assets WHERE upload_request_id = ? AND status = 'pending'"
+        "SELECT id, quality_label, telegram_message_id FROM media_assets WHERE upload_request_id = ? AND status = 'pending' ORDER BY CAST(telegram_message_id AS INTEGER) ASC"
       ).bind(requestId).all();
-      const receivedQualities = new Set((assets.results || []).map(asset => asset.quality_label));
+      const files = assets.results || [];
+      if (files.length === 3 && files.every(a => a.quality_label === "غير محدد")) {
+        await env.DB.batch(files.map((a, i) => env.DB.prepare("UPDATE media_assets SET quality_label = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND quality_label = 'غير محدد'").bind(["480p","720p","1080p"][i], new Date().toISOString(), a.id)));
+        files.forEach((a,i) => a.quality_label = ["480p","720p","1080p"][i]);
+      }
+      if (files.length > 0 && files.length <= 2 && files.some(a => a.quality_label === "غير محدد")) {
+        for (const a of files.filter(a => a.quality_label === "غير محدد")) {
+          await telegramApi(env, "sendMessage", { chat_id: chatId, text: "اختار جودة الملف رقم " + a.telegram_message_id, reply_markup: { inline_keyboard: [[480,720,1080].map(q => ({text:q+"p",callback_data:"tc_quality:"+a.id+":"+q}))] } });
+        }
+        await telegramApi(env, "answerCallbackQuery", {callback_query_id:query.id,text:"اختار الجودة لكل ملف ثم اضغط تم تاني.",show_alert:true}).catch(()=>null);
+        await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?").bind(new Date().toISOString(), update.update_id).run();
+        return json({ok:true, awaiting_quality:true});
+      }
+      const receivedQualities = new Set(files.map(asset => asset.quality_label));
       let expectedQualities = [];
       try { expectedQualities = JSON.parse(requestRow.expected_qualities_json || "[]"); } catch { expectedQualities = []; }
       if (!Array.isArray(expectedQualities)) expectedQualities = [];
       const missingQualities = expectedQualities.filter(quality => !receivedQualities.has(quality));
-      if ((assets.results?.length || 0) > 0 && missingQualities.length === 0) {
+      if (files.length > 0 && files.length <= 3 && files.every(a => a.quality_label !== "غير محدد") && missingQualities.length === 0) {
         const now = new Date().toISOString();
         const inserted = await env.DB.prepare(
           "INSERT OR IGNORE INTO telegram_upload_approvals (upload_request_id, telegram_user_id, telegram_username, telegram_message_id, approved_at, telegram_update_id) VALUES (?, ?, ?, ?, ?, ?)"
@@ -247,9 +260,9 @@ async function processPrivateCommand(update, env) {
     "1) ينشئ المسؤول طلب رفع من تطبيق TeleConnect.",
     "2) ينشر البوت الطلب في قناة التخزين.",
     "3) ارفع الملف كرد مباشر على رسالة الطلب، واكتب الجودة في التعليق أو اسم الملف.",
-    "4) يعتمد المالك أو أحد المعتمدين الملفات من زر الاعتماد.", "",
+    "4) اضغط تم؛ لو 3 ملفات تتوزع بالترتيب 480p ثم 720p ثم 1080p، ولو أقل اختار جودة كل ملف.", "",
     "الأوامر المتاحة:", "/start — بدء الاستخدام", "/help — عرض المساعدة", "",
-    "ملاحظة: لا ترسل ملفاتك إلى محادثة البوت الخاصة؛ ارفعها كرد على رسالة الطلب داخل قناة التخزين."
+    "ملاحظة: ارفع الملفات في قناة التخزين بعد الطلب، وليس في محادثة البوت."
   ].join(String.fromCharCode(10));
   await telegramApi(env, "sendMessage", { chat_id: chat.id, text: reply, disable_web_page_preview: true });
   await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?")
@@ -291,7 +304,10 @@ async function webhook(request, env) {
   }
 
   try {
-    if (update.callback_query) return await processApprovalCallback(update, env);
+    if (update.callback_query) {
+      if (String(update.callback_query.data || "").startsWith("tc_quality:")) return await processQualityCallback(update, env);
+      return await processApprovalCallback(update, env);
+    }
     if (update.message && await processPrivateCommand(update, env)) return json({ ok: true, command_handled: true });
     const message = update.channel_post || update.edited_channel_post;
     if (!message || !storageId || String(message.chat?.id) !== storageId) {
@@ -301,8 +317,7 @@ async function webhook(request, env) {
     }
 
     const media = extractMedia(message);
-    const repliedToId = message.reply_to_message?.message_id;
-    if (!media || !repliedToId) {
+    if (!media) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
         .bind(new Date().toISOString(), update.update_id).run();
       return json({ ok: true, ignored: true });
@@ -310,10 +325,11 @@ async function webhook(request, env) {
 
     const requestRow = await env.DB.prepare(
       "SELECT id, catalog_item_id, catalog_entry_id, status FROM upload_requests " +
-      "WHERE telegram_chat_id = ? AND telegram_request_message_id = ? AND status IN ('pending', 'collecting') LIMIT 1"
-    ).bind(String(message.chat.id), String(repliedToId)).first();
+      "WHERE telegram_chat_id = ? AND status IN ('pending', 'collecting') AND telegram_request_message_id IS NOT NULL ORDER BY created_at ASC LIMIT 2"
+    ).bind(String(message.chat.id)).all();
+    const selected = requestRow.results?.length === 1 ? requestRow.results[0] : null;
 
-    if (!requestRow) {
+    if (!selected) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
         .bind(new Date().toISOString(), update.update_id).run();
       return json({ ok: true, ignored: true, reason: "request_not_found" });
@@ -321,14 +337,14 @@ async function webhook(request, env) {
 
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    const quality = qualityFrom((message.caption || "") + " " + media.fileName);
+    const quality = "غير محدد";
     await env.DB.prepare(
       "INSERT OR IGNORE INTO media_assets " +
       "(id, catalog_item_id, catalog_entry_id, upload_request_id, quality_label, container, duration_ms, file_size_bytes, " +
       "telegram_chat_id, telegram_message_id, telegram_file_id, telegram_file_unique_id, file_name, mime_type, source_kind, status, created_at, updated_at) " +
       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
     ).bind(
-      id, requestRow.catalog_item_id, requestRow.catalog_entry_id, requestRow.id,
+      id, selected.catalog_item_id, selected.catalog_entry_id, selected.id,
       quality, containerFrom(media.fileName), media.durationMs,
       Number.isFinite(media.file.file_size) ? media.file.file_size : null,
       String(message.chat.id), String(message.message_id),
@@ -338,7 +354,7 @@ async function webhook(request, env) {
 
     await env.DB.prepare(
       "UPDATE upload_requests SET status = 'collecting', updated_at = ? WHERE id = ? AND status = 'pending'"
-    ).bind(now, requestRow.id).run();
+    ).bind(now, selected.id).run();
     await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?")
       .bind(now, update.update_id).run();
 
@@ -350,6 +366,24 @@ async function webhook(request, env) {
     console.error("Telegram webhook processing failed", error instanceof Error ? error.message : "unknown");
     return json({ error: "processing_failed" }, 500);
   }
+}
+
+async function processQualityCallback(update, env) {
+  const q = update.callback_query;
+  const match = String(q.data || "").match(/^tc_quality:([a-f0-9-]{36}):(480|720|1080)$/i);
+  const chatId = String(q.message?.chat?.id || "");
+  let ok = false;
+  if (match && chatId === await getStorageChatId(env) && (await approvedTelegramUsers(env)).has(String(q.from?.id || ""))) {
+    const asset = await env.DB.prepare("SELECT m.id, m.upload_request_id FROM media_assets m JOIN upload_requests r ON r.id = m.upload_request_id WHERE m.id = ? AND m.status = 'pending' AND r.status IN ('pending','collecting') AND r.telegram_chat_id = ? LIMIT 1").bind(match[1], chatId).first();
+    if (asset) {
+      const result = await env.DB.prepare("UPDATE media_assets SET quality_label = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND NOT EXISTS (SELECT 1 FROM media_assets WHERE upload_request_id = ? AND quality_label = ? AND status = 'pending' AND id != ?)").bind(match[2]+"p", new Date().toISOString(), asset.id, asset.upload_request_id, match[2]+"p", asset.id).run();
+      ok = result.meta?.changes === 1;
+    }
+  }
+  await telegramApi(env, "answerCallbackQuery", {callback_query_id:q.id,text:ok?"تم اختيار الجودة. اضغط تم في الطلب.":"تعذر الاختيار أو الجودة مستخدمة.",show_alert:!ok}).catch(()=>null);
+  if (ok) await telegramApi(env, "editMessageReplyMarkup", {chat_id:chatId,message_id:q.message.message_id,reply_markup:{inline_keyboard:[]}}).catch(()=>null);
+  await env.DB.prepare("UPDATE telegram_updates SET processing_status = ?, processed_at = ? WHERE update_id = ?").bind(ok?"processed":"ignored",new Date().toISOString(),update.update_id).run();
+  return json({ok:true, quality_selected:ok});
 }
 
 export async function sendUploadRequestToTelegram(env, requestId) {
@@ -376,7 +410,7 @@ export async function sendUploadRequestToTelegram(env, requestId) {
     `الجودات المطلوبة: ${expected.length ? expected.join("، ") : "أي جودة متاحة"}`,
     row.notes ? `ملاحظات: ${row.notes}` : null,
     `Request ID: ${row.id}`,
-    "ارفع الملف كردّ مباشر على هذه الرسالة. اكتب الجودة في التعليق أو اسم الملف."
+    "ارفع الملفات عادي في القناة بعد الطلب، ثم اضغط تم. لا تحتاج للرد أو كتابة الجودة. عند رفع 3 ملفات يكون الترتيب 480p، 720p، 1080p."
   ].filter(Boolean);
 
   try {
