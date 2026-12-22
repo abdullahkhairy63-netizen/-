@@ -44,15 +44,15 @@ private object StaffSessionStore {
                 .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
-    fun save(context: Context, session: StaffSession) {
-        runCatching {
+    fun save(context: Context, session: StaffSession): Boolean = runCatching {
             val data = JSONObject().put("token", session.token).put("username", session.username).put("role", session.role)
             val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
             val bytes = cipher.iv + cipher.doFinal(data.toString().toByteArray(Charsets.UTF_8))
             context.getSharedPreferences(alias, Context.MODE_PRIVATE).edit()
-                .putString("session", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)).apply()
-        }
+                .putString("session", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)).commit()
+            true
+        }.getOrDefault(false)
     }
     fun load(context: Context): StaffSession? = runCatching {
         val encoded = context.getSharedPreferences(alias, Context.MODE_PRIVATE).getString("session", null) ?: return null
@@ -72,7 +72,7 @@ private data class StaffMemberRow(val id: String, val username: String, val role
 private data class ConanAdminItem(val id: String, val slug: String, val title: String, val status: String)
 private data class ConanAdminEntry(val id: String, val entryType: String, val season: Int?, val number: Int?, val title: String, val status: String, val legacyBotLink: String? = null, val externalPlaybackUrl: String? = null)
 private data class UploadRequestRow(val id: String, val entryId: String, val title: String, val status: String, val telegramApproved: Boolean, val receivedCount: Int)
-private data class UploadRequestDetail(val id: String, val entryId: String, val title: String, val status: String, val expectedQualities: List<String>, val receivedQualities: List<String>, val telegramApproved: Boolean)
+private data class UploadRequestDetail(val id: String, val entryId: String, val title: String, val status: String, val expectedQualities: List<String>, val receivedQualities: List<String>, val readyQualities: List<String>, val telegramApproved: Boolean)
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,6 +103,7 @@ private class StaffApi {
                 val data = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
                 if (!response.isSuccessful) {
                     val code = data.optString("error")
+                    val serverMessage = data.optString("message").takeIf { it.isNotBlank() && it != "null" }
                     val message = when (code) {
                         "invalid_credentials" -> "اسم المستخدم أو كلمة المرور غير صحيحة."
                         "unauthorized" -> "انتهت الجلسة. سجّل الدخول مجددًا."
@@ -115,7 +116,7 @@ private class StaffApi {
                         "telegram_webhook_configuration_missing" -> "أضف عنوان Webhook وسر Webhook في إعدادات Worker."
                         "telegram_api_unavailable" -> "تعذر الوصول إلى Telegram Bot API. راجع حالة البوت والتوكن."
                         "telegram_webhook_registration_failed" -> "فشل تسجيل Webhook لدى Telegram. راجع العنوان والسر."
-                        else -> "تعذر تنفيذ الطلب ($code)."
+                        else -> serverMessage ?: "تعذر تنفيذ الطلب (\$code)."
                     }
                     error(message)
                 }
@@ -543,8 +544,11 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     val user = result.optJSONObject("user") ?: JSONObject()
                     val current = StaffSession(result.getString("token"), user.optString("username"), user.optString("role"))
                     session = current
-                    StaffSessionStore.save(context, current)
+                    val saved = StaffSessionStore.save(context, current)
                     password = ""
+                    if (!saved || StaffSessionStore.load(context)?.token != current.token) {
+                        message = "تم تسجيل الدخول، لكن تعذر حفظ الجلسة على هذا الجهاز. قد تحتاج لتسجيل الدخول مرة أخرى."
+                    }
                     // Dashboard data is loaded by the session-keyed effect.
                 }
             } catch (e: Exception) { message = e.message ?: "تعذر إكمال العملية." }
@@ -562,6 +566,12 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                 val expected = (0 until expectedJson.length()).mapNotNull { expectedJson.optString(it).takeIf(String::isNotBlank) }
                 val media = result.optJSONArray("media") ?: JSONArray()
                 val received = (0 until media.length()).mapNotNull { media.optJSONObject(it)?.optString("quality_label")?.takeIf(String::isNotBlank) }
+                val ready = (0 until media.length()).mapNotNull { index ->
+                    media.optJSONObject(index)?.takeIf { mediaRow ->
+                        mediaRow.optString("status") in setOf("ready", "imported") &&
+                            mediaRow.optString("ingestion_status") == "imported"
+                    }?.optString("quality_label")?.takeIf(String::isNotBlank)
+                }
                 selectedUploadRequest = UploadRequestDetail(
                     request.optString("id", row.id),
                     request.optString("catalog_entry_id", row.entryId),
@@ -569,6 +579,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                     request.optString("status", row.status),
                     expected,
                     received,
+                    ready,
                     request.optInt("telegram_approved") == 1 || request.optBoolean("telegram_approved", row.telegramApproved)
                 )
                 uploadQueueMessage = "تم تحديث تفاصيل طلب الرفع."
@@ -581,9 +592,9 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
     fun publishEpisodeFromRequest(current: StaffSession) {
         val detail = selectedUploadRequest ?: return
         val complete = detail.expectedQualities.isNotEmpty() &&
-            detail.expectedQualities.all { it in detail.receivedQualities }
+            detail.expectedQualities.all { it in detail.readyQualities }
         if (!detail.telegramApproved || !complete || detail.entryId.isBlank()) {
-            uploadQueueMessage = "لا يمكن النشر قبل اعتماد البوت واستلام كل الجودات المطلوبة."
+            uploadQueueMessage = "لا يمكن النشر قبل اعتماد البوت واكتمال فهرسة كل الجودات المطلوبة. الملفات المستلمة وحدها لا تكفي."
             return
         }
         scope.launch {
@@ -1027,11 +1038,16 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                     Text("تفاصيل: ${detail.title}", style = MaterialTheme.typography.titleMedium)
                                     Text("الجودات المطلوبة: ${detail.expectedQualities.joinToString("، ")}")
                                     detail.expectedQualities.forEach { quality ->
-                                        Text("$quality — ${if (quality in detail.receivedQualities) "تم الاستلام" else "بانتظار الملف"}")
+                                        val state = when {
+                                            quality in detail.readyQualities -> "جاهزة للمشاهدة"
+                                            quality in detail.receivedQualities -> "وصل الملف — جارٍ التجهيز والفهرسة"
+                                            else -> "بانتظار الملف"
+                                        }
+                                        Text("$quality — $state")
                                     }
                                     Text(if (detail.telegramApproved) "البوت اعتمد الطلب" else "لم يعتمد البوت الطلب بعد")
                                     val readyToPublish = detail.telegramApproved && detail.expectedQualities.isNotEmpty() &&
-                                        detail.expectedQualities.all { it in detail.receivedQualities } && detail.entryId.isNotBlank()
+                                        detail.expectedQualities.all { it in detail.readyQualities } && detail.entryId.isNotBlank()
                                     Button(onClick = { publishEpisodeFromRequest(current) }, enabled = readyToPublish && !uploadQueueBusy, modifier = Modifier.fillMaxWidth()) {
                                         Text("نشر الحلقة للمشاهدين")
                                     }
