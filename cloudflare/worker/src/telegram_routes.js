@@ -284,11 +284,12 @@ async function processApprovalCallback(update, env) {
     ).bind(requestId, chatId, messageId).first();
     if (requestRow && ["pending", "collecting"].includes(requestRow.status)) {
       const assets = await env.DB.prepare(
-        "SELECT id, quality_label, telegram_message_id, mime_type, source_kind FROM media_assets WHERE upload_request_id = ? AND status = 'pending' ORDER BY CAST(telegram_message_id AS INTEGER) ASC"
+        "SELECT id, quality_label, telegram_message_id, mime_type, file_name, source_kind FROM media_assets WHERE upload_request_id = ? AND status = 'pending' ORDER BY CAST(telegram_message_id AS INTEGER) ASC"
       ).bind(requestId).all();
       const files = assets.results || [];
       const mangaPdf = requestRow.content_type === "manga" && files.length === 1 &&
-        String(files[0].mime_type || "").toLowerCase() === "application/pdf";
+        (String(files[0].mime_type || "").toLowerCase() === "application/pdf" ||
+          String(files[0].file_name || "").toLowerCase().endsWith(".pdf"));
       if (mangaPdf && files[0].quality_label === "غير محدد") {
         await env.DB.prepare(
           "UPDATE media_assets SET quality_label = 'PDF', updated_at = ? WHERE id = ? AND status = 'pending' AND quality_label = 'غير محدد'"
