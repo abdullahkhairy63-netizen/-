@@ -346,7 +346,7 @@ private fun StaffNumberedSlots(api: StaffApi, token: String, isOwner: Boolean) {
                 TextButton(onClick = { start = maxOf(1, start - 20) }, enabled = start > 1 && !busy) { Text("السابق") }
                 TextButton(onClick = { start += 20 }, enabled = start + 20 <= limit && !busy) { Text("التالي") }
             }
-            Button(onClick = { allocate(null) }, enabled = !busy) { Text("إضافة حلقة جديدة") }
+            Button(onClick = { allocate(null) }, enabled = !busy) { Text(if (type == "episodes") "إضافة حلقة جديدة" else "إضافة فصل جديد") }
             if (result.isNotBlank()) Text(result)
         }
     }
