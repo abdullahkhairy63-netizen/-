@@ -463,11 +463,22 @@ async function handle(request, env) {
       if (currentManager && currentManager.id !== id) return response(request, env, { error: "manager_already_assigned" }, 409);
     }
     if (body.active !== undefined && typeof body.active !== "boolean") return response(request, env, { error: "invalid_active_value" }, 400);
-    await env.DB.prepare(
-      "UPDATE staff SET role = COALESCE(?, role), active = COALESCE(?, active), session_version = session_version + 1 WHERE id = ?"
-    ).bind(body.role ?? null, body.active === undefined ? null : (body.active ? 1 : 0), id).run();
-    await writeAudit(env, user.id, "staff.updated", "staff", id, { role: body.role, active: body.active });
-    return response(request, env, { ok: true, message: "staff_updated_sessions_revoked" });
+    if (body.password !== undefined && (user.role !== "owner" || typeof body.password !== "string" || body.password.length < 12 || body.password.length > 128)) {
+      return response(request, env, { error: "password_reset_not_allowed_or_invalid" }, 400);
+    }
+    if (body.password !== undefined) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const hash = await passwordHash(body.password, salt);
+      await env.DB.prepare(
+        "UPDATE staff SET role = COALESCE(?, role), active = COALESCE(?, active), password_hash = ?, password_salt = ?, shared_password = 0, session_version = session_version + 1 WHERE id = ?"
+      ).bind(body.role ?? null, body.active === undefined ? null : (body.active ? 1 : 0), b64url(hash), b64url(salt), id).run();
+    } else {
+      await env.DB.prepare(
+        "UPDATE staff SET role = COALESCE(?, role), active = COALESCE(?, active), session_version = session_version + 1 WHERE id = ?"
+      ).bind(body.role ?? null, body.active === undefined ? null : (body.active ? 1 : 0), id).run();
+    }
+    await writeAudit(env, user.id, body.password !== undefined ? "staff.password_reset" : "staff.updated", "staff", id, { role: body.role, active: body.active });
+    return response(request, env, { ok: true, message: body.password !== undefined ? "staff_password_reset_sessions_revoked" : "staff_updated_sessions_revoked" });
   }
   return response(request, env, { error: "not_found" }, 404);
 }
