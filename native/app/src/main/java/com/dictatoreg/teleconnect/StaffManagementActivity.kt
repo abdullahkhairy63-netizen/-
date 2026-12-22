@@ -1,10 +1,6 @@
 package com.dictatoreg.teleconnect
 
 import android.os.Bundle
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -80,7 +76,6 @@ private class StaffApi {
 @Composable
 private fun StaffManagementScreen(onClose: () -> Unit) {
     val api = remember { StaffApi() }
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<StaffSession?>(null) }
     var username by remember { mutableStateOf("") }
@@ -91,86 +86,6 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     var requests by remember { mutableStateOf(emptyList<StaffRequestRow>()) }
     var members by remember { mutableStateOf(emptyList<StaffMemberRow>()) }
     var chosenRoles by remember { mutableStateOf(mapOf<String, String>()) }
-
-    var botStatus by remember { mutableStateOf("لم يتم فحص اتصال البوت بعد.") }
-    var botLink by remember { mutableStateOf("") }
-    var channelInviteLink by remember { mutableStateOf("") }
-    var botBusy by remember { mutableStateOf(false) }
-
-    fun checkBot(current: StaffSession) {
-        if (botBusy) return
-        scope.launch {
-            botBusy = true
-            try {
-                val state = api.call("/v1/admin/telegram/status", token = current.token)
-                val connected = state.optBoolean("url_configured")
-                val matches = state.optBoolean("webhook_matches_expected_url")
-                val channelConfigured = state.optBoolean("owner_channel_configured")
-                val botIsAdmin = state.optBoolean("bot_is_channel_admin")
-                val ownerTelegramId = state.optString("owner_telegram_id").takeIf { it.isNotBlank() && it != "null" }
-                val storageChatId = state.optString("storage_chat_id").takeIf { it.isNotBlank() && it != "null" }
-                val pending = state.optInt("pending_update_count", 0)
-                val lastError = state.optString("last_error_message").takeIf { it.isNotBlank() && it != "null" }
-                channelInviteLink = state.optString("owner_storage_invite_link").takeIf { it.startsWith("https://t.me/") }.orEmpty()
-                val setup = api.call("/v1/setup/status")
-                val botUsername = setup.optString("telegram_bot_username").removePrefix("@")
-                botLink = botUsername.takeIf { it.isNotBlank() && it != "null" }?.let { "https://t.me/$it" }.orEmpty()
-                botStatus = buildString {
-                    append(when {
-                        matches -> "Webhook البوت متصل بعنوان Worker الصحيح."
-                        connected -> "Webhook مسجل، لكنه يشير إلى عنوان Worker مختلف. اضغط تصحيح الربط."
-                        else -> "البوت لم يسجل Webhook حتى الآن."
-                    })
-                    append("\\nحالة قناة المالك: ")
-                    append(if (channelConfigured) "تم إنشاء قناة التخزين." else "لم يتم تأسيس قناة التخزين بعد.")
-                    if (ownerTelegramId != null) append("\\nحساب Telegram المالك: $ownerTelegramId")
-                    if (storageChatId != null) append("\\nقناة التخزين: $storageChatId")
-                    if (channelConfigured) append("\\nصلاحية البوت في القناة: ${if (botIsAdmin) "مشرف" else "غير متأكد / ليس مشرفًا"}")
-                    append("\\nالتحديثات المعلقة: $pending")
-                    if (lastError != null) append("\\nآخر خطأ من Telegram: $lastError")
-                }
-            } catch (e: Exception) {
-                botStatus = e.message ?: "تعذر فحص اتصال البوت."
-            } finally {
-                botBusy = false
-            }
-        }
-    }
-
-    fun registerBot(current: StaffSession) {
-        if (botBusy) return
-        scope.launch {
-            botBusy = true
-            try {
-                api.call("/v1/admin/telegram/webhook/register", "POST", current.token, JSONObject())
-                val state = api.call("/v1/admin/telegram/status", token = current.token)
-                channelInviteLink = state.optString("owner_storage_invite_link").takeIf { it.startsWith("https://t.me/") }.orEmpty()
-                val setup = api.call("/v1/setup/status")
-                val botUsername = setup.optString("telegram_bot_username").removePrefix("@")
-                botLink = botUsername.takeIf { it.isNotBlank() && it != "null" }?.let { "https://t.me/$it" }.orEmpty()
-                botStatus = buildString {
-                    append(when {
-                        state.optBoolean("webhook_matches_expected_url") ->
-                            "تم تسجيل Webhook والتحقق من عنوان Worker الصحيح."
-                        state.optBoolean("url_configured") ->
-                            "Telegram ما زال يشير إلى عنوان مختلف. أعد الفحص أو راجع إعدادات Worker."
-                        else -> "تم إرسال طلب التسجيل، لكن Telegram لم يؤكد وجود Webhook بعد."
-                    })
-                    if (state.optBoolean("owner_channel_configured")) {
-                        append("\\nقناة التخزين: ${state.optString("storage_chat_id")}")
-                        append("\\nصلاحية البوت: ${if (state.optBoolean("bot_is_channel_admin")) "مشرف" else "غير متأكد / ليس مشرفًا"}")
-                    } else {
-                        append("\\nلم يتم تأسيس قناة المالك بعد.")
-                    }
-                    append("\\nالتحديثات المعلقة: ${state.optInt("pending_update_count", 0)}")
-                }
-            } catch (e: Exception) {
-                botStatus = e.message ?: "تعذر تسجيل Webhook البوت."
-            } finally {
-                botBusy = false
-            }
-        }
-    }
 
     fun loadDashboard(current: StaffSession) {
         scope.launch {
@@ -190,7 +105,6 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
                         }
                     }
                 }
-                if (current.role == "owner") checkBot(current)
                 message = ""
             } catch (e: Exception) { message = e.message ?: "تعذر تحميل لوحة الإدارة." }
             finally { busy = false }
@@ -268,46 +182,6 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
             Text("مرحبًا ${current.username} • ${if (current.role == "owner") "المالك" else if (current.role == "administrator") "المدير" else current.role}")
             TextButton(onClick = { session = null; requests = emptyList(); members = emptyList() }) { Text("تسجيل الخروج") }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (current.role == "owner") {
-                    item {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("ربط بوت تيليجرام", style = MaterialTheme.typography.titleMedium)
-                                Text("التوكن وسر Webhook يظلان داخل Cloudflare Secrets فقط؛ لا تكتبهما في التطبيق أو ترسلهما في المحادثة.", style = MaterialTheme.typography.bodySmall)
-                                if (botLink.isNotBlank()) {
-                                    Text("رابط البوت: $botLink", style = MaterialTheme.typography.bodySmall)
-                                    OutlinedButton(onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Telegram bot link", botLink))
-                                        Toast.makeText(context, "تم نسخ رابط البوت", Toast.LENGTH_SHORT).show()
-                                    }) { Text("نسخ رابط البوت") }
-                                } else {
-                                    Text("رابط البوت سيظهر بعد ضبط اسم البوت أو توكن صالح في Cloudflare.", style = MaterialTheme.typography.bodySmall)
-                                }
-                                if (channelInviteLink.isNotBlank()) {
-                                    Text("دعوة قناة التخزين (للمالك فقط):", style = MaterialTheme.typography.bodySmall)
-                                    Text(channelInviteLink, style = MaterialTheme.typography.bodySmall)
-                                    OutlinedButton(onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Private storage invite", channelInviteLink))
-                                        Toast.makeText(context, "تم نسخ رابط القناة", Toast.LENGTH_SHORT).show()
-                                    }) { Text("نسخ رابط القناة الخاصة") }
-                                } else {
-                                    Text("رابط القناة سيظهر بعد تأسيس حساب المالك وإنشاء قناة التخزين.", style = MaterialTheme.typography.bodySmall)
-                                }
-                                Text(botStatus, style = MaterialTheme.typography.bodyMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { checkBot(current) }, enabled = !botBusy) {
-                                        Text("فحص الاتصال")
-                                    }
-                                    Button(onClick = { registerBot(current) }, enabled = !botBusy) {
-                                        Text(if (botBusy) "جارٍ التنفيذ…" else "تسجيل / تصحيح Webhook")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 if (current.role in listOf("owner", "administrator", "editor")) {
                     item { StaffNumberedSlots(api, current.token) }
                 }
