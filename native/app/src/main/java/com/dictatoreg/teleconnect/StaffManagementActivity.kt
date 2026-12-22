@@ -124,6 +124,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
     var legacyEpisodeNumberLookup by remember { mutableStateOf("") }
     var routingMessage by remember { mutableStateOf("") }
     var routingBusy by remember { mutableStateOf(false) }
+    var showRoutingSettings by remember { mutableStateOf(false) }
     var uploadRequests by remember { mutableStateOf(emptyList<UploadRequestRow>()) }
     var selectedUploadRequest by remember { mutableStateOf<UploadRequestDetail?>(null) }
     var uploadQueueBusy by remember { mutableStateOf(false) }
@@ -903,6 +904,11 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                     OutlinedButton(onClick = { loadSeriesCatalog(current) }, enabled = !publishingBusy, modifier = Modifier.fillMaxWidth()) {
                                         Text("تحديث فهرس الحلقات")
                                     }
+                                    if (current.role == "owner") {
+                                        OutlinedButton(onClick = { showRoutingSettings = !showRoutingSettings }, modifier = Modifier.fillMaxWidth()) {
+                                            Text(if (showRoutingSettings) "إخفاء إعدادات المصادر المتقدمة" else "إعدادات المصادر المتقدمة")
+                                        }
+                                        if (showRoutingSettings) {
                                     Divider()
                                     Text("توجيه حلقات كونان القديمة", style = MaterialTheme.typography.titleSmall)
                                     Text("الحلقات حتى الرقم المحدد تفتح رابط البوت الذي تديره هنا. ما بعده يعتمد على مصادر الفيديو والجودات المعتمدة داخل التطبيق.", style = MaterialTheme.typography.bodySmall)
@@ -940,6 +946,8 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                         modifier = Modifier.fillMaxWidth()
                                     ) { Text(if (externalPlaybackUrl.isBlank()) "حذف مصدر الفيديو الخارجي" else "حفظ / استبدال مصدر الفيديو") }
                                     if (routingMessage.isNotBlank()) Text(routingMessage, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
                                 }
                                 if (publishingMessage.isNotBlank()) Text(publishingMessage, color = MaterialTheme.colorScheme.primary)
                                 if (publishingBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
