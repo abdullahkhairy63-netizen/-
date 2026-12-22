@@ -25,6 +25,7 @@ import org.json.JSONObject
 private data class StaffSession(val token: String, val username: String, val role: String)
 private data class StaffRequestRow(val id: String, val username: String)
 private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
+private data class ApprovedContentRequest(val id: String, val itemTitle: String, val entryTitle: String?, val qualities: List<String>)
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -183,7 +184,7 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
             TextButton(onClick = { session = null; requests = emptyList(); members = emptyList() }) { Text("تسجيل الخروج") }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (current.role in listOf("owner", "administrator", "editor")) {
-                    item { StaffNumberedSlots(api, current.token) }
+                    item { StaffNumberedSlots(api, current.token, current.role == "owner") }
                 }
                 item { Text("طلبات الانضمام", style = MaterialTheme.typography.titleMedium) }
                 if (requests.isEmpty()) item { Text("لا توجد طلبات معلّقة.") }
@@ -234,9 +235,9 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
 }
 
 
-// Number slots are administrative drafts, not published viewer entries.
+// Number slots are administrative drafts, with a separate flow to attach bot-approved uploads.
 @Composable
-private fun StaffNumberedSlots(api: StaffApi, token: String) {
+private fun StaffNumberedSlots(api: StaffApi, token: String, isOwner: Boolean) {
     val scope = rememberCoroutineScope()
     var type by remember { mutableStateOf("episodes") }
     var start by remember { mutableIntStateOf(1) }
@@ -248,6 +249,10 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
     var confirmArchive by remember { mutableStateOf(false) }
     var editTitle by remember { mutableStateOf("") }
     var editSynopsis by remember { mutableStateOf("") }
+    var approvedTargetEntryId by remember { mutableStateOf<String?>(null) }
+    var approvedTargetNumber by remember { mutableIntStateOf(0) }
+    var approvedRequests by remember { mutableStateOf(emptyList<ApprovedContentRequest>()) }
+
     fun allocate(number: Int?) {
         if (busy) return
         busy = true
@@ -267,6 +272,58 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
             } finally { busy = false }
         }
     }
+
+    fun loadApprovedForSlot(number: Int) {
+        if (!isOwner || busy) return
+        busy = true
+        scope.launch {
+            try {
+                val body = JSONObject().put("type", type).put("number", number)
+                val slotResponse = api.call("/v1/admin/catalog/slots", "POST", token, body)
+                val entry = slotResponse.getJSONObject("entry")
+                val rows = api.call("/v1/admin/telegram/approved-requests", token = token)
+                    .optJSONArray("items") ?: JSONArray()
+                val grouped = linkedMapOf<String, MutableList<String>>()
+                val titles = mutableMapOf<String, String>()
+                val entryTitles = mutableMapOf<String, String?>()
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val requestId = row.optString("upload_request_id")
+                    if (requestId.isBlank()) continue
+                    grouped.getOrPut(requestId) { mutableListOf() }.add(row.optString("quality_label").ifBlank { "جودة غير محددة" })
+                    titles[requestId] = row.optString("item_title").ifBlank { "محتوى تيليجرام" }
+                    entryTitles[requestId] = row.optString("entry_title").takeIf { it.isNotBlank() && it != "null" }
+                }
+                approvedRequests = grouped.map { (id, qualities) ->
+                    ApprovedContentRequest(id, titles[id].orEmpty(), entryTitles[id], qualities.distinct())
+                }
+                approvedTargetEntryId = entry.getString("id")
+                approvedTargetNumber = number
+                selected = null
+                if (approvedRequests.isEmpty()) result = "لا يوجد محتوى معتمد ينتظر الربط حاليًا."
+            } catch (e: Exception) {
+                result = e.message ?: "تعذر تحميل المحتوى المعتمد."
+            } finally { busy = false }
+        }
+    }
+
+    fun attachApproved(request: ApprovedContentRequest) {
+        val entryId = approvedTargetEntryId ?: return
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                api.call("/v1/admin/telegram/approved-requests/${request.id}/attach", "POST", token,
+                    JSONObject().put("catalog_entry_id", entryId))
+                result = "تم ربط المحتوى بالحَلقة ${approvedTargetNumber}. سيظهر بعد اكتمال الاستيراد."
+                approvedTargetEntryId = null
+                approvedRequests = emptyList()
+            } catch (e: Exception) {
+                result = e.message ?: "تعذر ربط المحتوى بالخانة."
+            } finally { busy = false }
+        }
+    }
+
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("خانات الحلقات والفصول", style = MaterialTheme.typography.titleMedium)
@@ -289,7 +346,7 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
                 TextButton(onClick = { start = maxOf(1, start - 20) }, enabled = start > 1 && !busy) { Text("السابق") }
                 TextButton(onClick = { start += 20 }, enabled = start + 20 <= limit && !busy) { Text("التالي") }
             }
-            Button(onClick = { allocate(null) }, enabled = !busy) { Text("إضافة الرقم التالي") }
+            Button(onClick = { allocate(null) }, enabled = !busy) { Text("إضافة حلقة جديدة") }
             if (result.isNotBlank()) Text(result)
         }
     }
@@ -342,8 +399,33 @@ private fun StaffNumberedSlots(api: StaffApi, token: String) {
     selected?.let { n ->
         AlertDialog(onDismissRequest = { if (!busy) selected = null },
             title = { Text(if (type == "episodes") "الحلقة $n" else "الفصل $n") },
-            text = { Text("فتح أو إنشاء مسودة لهذه الخانة؟") },
-            confirmButton = { TextButton(onClick = { allocate(n) }, enabled = !busy) { Text("فتح المسودة") } },
+            text = { Text("اختار الإجراء المطلوب للخانة.") },
+            confirmButton = {
+                Row {
+                    if (isOwner) TextButton(onClick = { loadApprovedForSlot(n) }, enabled = !busy) { Text("إضافة محتوى") }
+                    TextButton(onClick = { allocate(n) }, enabled = !busy) { Text("فتح المسودة") }
+                }
+            },
             dismissButton = { TextButton(onClick = { selected = null }, enabled = !busy) { Text("إلغاء") } })
+    }
+    if (approvedTargetEntryId != null) {
+        AlertDialog(onDismissRequest = { if (!busy) { approvedTargetEntryId = null; approvedRequests = emptyList() } },
+            title = { Text("محتوى معتمد — الخانة $approvedTargetNumber") },
+            text = {
+                if (approvedRequests.isEmpty()) Text("لا توجد طلبات معتمدة جاهزة للربط.")
+                else LazyColumn(Modifier.height(320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(approvedRequests, key = { it.id }) { request ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(request.itemTitle, style = MaterialTheme.typography.titleSmall)
+                                request.entryTitle?.let { Text("المصدر الحالي: $it", style = MaterialTheme.typography.bodySmall) }
+                                Text("الجودات: ${request.qualities.joinToString("، ")}", style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { attachApproved(request) }, enabled = !busy) { Text("ربط بهذه الخانة") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { approvedTargetEntryId = null; approvedRequests = emptyList() }, enabled = !busy) { Text("إغلاق") } })
     }
 }
