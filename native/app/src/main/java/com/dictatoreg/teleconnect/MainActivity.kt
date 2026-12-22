@@ -42,6 +42,7 @@ import com.dictatoreg.teleconnect.catalog.ConanItemDetailDialog
 import com.dictatoreg.teleconnect.catalog.PublicCatalogClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 // The Little Detective — cinematic navy, cobalt and restrained crimson.
 private val Ink = Color(0xFF080D18)
@@ -70,6 +71,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Restore the viewer's local TDLib session on every cold start before
+        // deciding whether to show the first-entry/login screen.
+        runCatching { TelegramSessionProvider.get(applicationContext).startSavedSession() }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Red, background = Ink, surface = Panel, onPrimary = Color.White, onBackground = InkText, onSurface = InkText)) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -96,8 +100,26 @@ private fun ConanApp(resumeCounter: Int) {
     var entryChoiceDismissed by remember { mutableStateOf(false) }
 
     LaunchedEffect(resumeCounter) {
-        if (TelegramSessionProvider.get(context).status.state == TelegramUserSession.AuthState.READY) {
+        val telegram = TelegramSessionProvider.get(context)
+        if (telegram.status.state == TelegramUserSession.AuthState.READY) {
             entryChoiceDismissed = true
+        } else {
+            // TDLib restores its encrypted local database asynchronously.
+            // Wait for that restoration instead of asking for login on every launch.
+            repeat(40) {
+                if (telegram.status.state == TelegramUserSession.AuthState.READY) {
+                    entryChoiceDismissed = true
+                    return@LaunchedEffect
+                }
+                if (telegram.status.state in setOf(
+                        TelegramUserSession.AuthState.WAITING_FOR_PHONE,
+                        TelegramUserSession.AuthState.WAITING_FOR_CODE,
+                        TelegramUserSession.AuthState.WAITING_FOR_PASSWORD,
+                        TelegramUserSession.AuthState.FAILED,
+                        TelegramUserSession.AuthState.CLOSED
+                    )) return@LaunchedEffect
+                delay(500)
+            }
         }
     }
 
