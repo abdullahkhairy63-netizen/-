@@ -372,14 +372,77 @@ export async function handleTelegramRoute(request, env, user = null) {
     if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
     const result = await env.DB.prepare(
       "SELECT r.id AS upload_request_id, r.catalog_item_id, r.catalog_entry_id, r.telegram_chat_id, " +
-      "r.telegram_request_message_id, r.created_at, a.telegram_user_id AS approved_by_telegram_id, " +
-      "a.telegram_username, a.approved_at, m.id AS media_asset_id, m.quality_label, m.telegram_message_id, " +
-      "m.file_name, m.mime_type, m.file_size_bytes " +
-      "FROM upload_requests r JOIN telegram_upload_approvals a ON a.upload_request_id = r.id " +
+      "r.telegram_request_message_id, r.created_at, i.title AS item_title, i.content_type, e.title AS entry_title, " +
+      "a.telegram_user_id AS approved_by_telegram_id, a.telegram_username, a.approved_at, " +
+      "m.id AS media_asset_id, m.quality_label, m.telegram_message_id, m.file_name, m.mime_type, m.file_size_bytes " +
+      "FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id " +
+      "JOIN telegram_upload_approvals a ON a.upload_request_id = r.id " +
       "JOIN media_assets m ON m.upload_request_id = r.id AND m.status = 'pending' AND m.ingestion_status = 'queued' " +
+      "LEFT JOIN catalog_entries e ON e.id = r.catalog_entry_id " +
       "ORDER BY a.approved_at ASC, m.quality_label ASC LIMIT 100"
     ).all();
     return corsJson(request, env, { items: result.results || [] });
+  }
+
+  const attachMatch = path.match(/^\/v1\/admin\/telegram\/approved-requests\/([a-f0-9-]{36})\/attach$/i);
+  if (method === "POST" && attachMatch) {
+    if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await request.json(); } catch {
+      return corsJson(request, env, { error: "invalid_json" }, 400);
+    }
+    const entryId = typeof body.catalog_entry_id === "string" ? body.catalog_entry_id : "";
+    if (!/^[a-f0-9-]{36}$/i.test(entryId)) {
+      return corsJson(request, env, { error: "catalog_entry_required" }, 400);
+    }
+    const requestId = attachMatch[1];
+    const upload = await env.DB.prepare(
+      "SELECT r.id, r.catalog_item_id, r.catalog_entry_id, i.content_type " +
+      "FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id WHERE r.id = ? LIMIT 1"
+    ).bind(requestId).first();
+    if (!upload) return corsJson(request, env, { error: "approved_upload_not_found" }, 404);
+    const approval = await env.DB.prepare(
+      "SELECT upload_request_id FROM telegram_upload_approvals WHERE upload_request_id = ? LIMIT 1"
+    ).bind(requestId).first();
+    if (!approval) return corsJson(request, env, { error: "telegram_approval_required" }, 403);
+    const entry = await env.DB.prepare(
+      "SELECT id, catalog_item_id, entry_type, status FROM catalog_entries WHERE id = ? LIMIT 1"
+    ).bind(entryId).first();
+    if (!entry) return corsJson(request, env, { error: "catalog_entry_not_found" }, 404);
+    const compatible =
+      entry.catalog_item_id === upload.catalog_item_id &&
+      ((upload.content_type === "series" && entry.entry_type === "episode") ||
+       (upload.content_type === "manga" && entry.entry_type === "chapter"));
+    if (!compatible) return corsJson(request, env, { error: "catalog_entry_type_mismatch" }, 409);
+    if (entry.status === "archived") return corsJson(request, env, { error: "catalog_entry_archived" }, 409);
+    if (upload.catalog_entry_id && upload.catalog_entry_id !== entryId) {
+      return corsJson(request, env, { error: "upload_already_assigned" }, 409);
+    }
+    const pending = await env.DB.prepare(
+      "SELECT id FROM media_assets WHERE upload_request_id = ? AND status = 'pending' AND ingestion_status = 'queued' LIMIT 1"
+    ).bind(requestId).first();
+    if (!pending) return corsJson(request, env, { error: "approved_media_not_pending" }, 409);
+    const now = new Date().toISOString();
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE upload_requests SET catalog_entry_id = ?, updated_at = ? WHERE id = ? AND (catalog_entry_id IS NULL OR catalog_entry_id = ?)"
+      ).bind(entryId, now, requestId, entryId),
+      env.DB.prepare(
+        "UPDATE media_assets SET catalog_entry_id = ?, updated_at = ? WHERE upload_request_id = ? AND status = 'pending' AND ingestion_status = 'queued'"
+      ).bind(entryId, now, requestId)
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) < 1) {
+      return corsJson(request, env, { error: "approved_upload_attach_conflict" }, 409);
+    }
+    await env.DB.prepare(
+      "INSERT INTO audit_events (id, actor_staff_id, action, entity_type, entity_id, metadata_json, created_at) " +
+      "VALUES (?, ?, 'telegram.upload_request.attached_to_slot', 'upload_request', ?, ?, ?)"
+    ).bind(crypto.randomUUID(), user.id || null, requestId,
+      JSON.stringify({ catalog_entry_id: entryId }), now).run();
+    return corsJson(request, env, {
+      upload_request_id: requestId, catalog_entry_id: entryId,
+      status: "attached", media_assets_updated: results[1]?.meta?.changes ?? 0
+    });
   }
 
   const indexedMatch = path.match(/^\/v1\/admin\/telegram\/media\/([a-f0-9-]{36})\/indexed$/i);
