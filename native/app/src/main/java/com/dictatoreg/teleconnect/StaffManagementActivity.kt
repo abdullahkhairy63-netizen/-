@@ -402,8 +402,8 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                             .put("title", generalEntryTitle.trim()))
                     api.call("/v1/admin/upload-requests", "POST", current.token,
                         JSONObject().put("catalog_item_id", itemId).put("catalog_entry_id", entry.getString("id"))
-                            .put("expected_qualities", JSONArray(selectedQualities.sorted())))
-                    generalMessage = "تم إنشاء المانجا والفصل الأول وإرسال طلب رفعه للبوت."
+                            .put("expected_qualities", JSONArray()))
+                    generalMessage = "تم إنشاء المانجا والفصل الأول وإرسال طلب PDF إلى البوت."
                     loadUploadRequests(current)
                 }
                 generalSlug = ""
