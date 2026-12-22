@@ -513,30 +513,29 @@ async function adminCatalog(request, env, user, path, method) {
       "JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id " +
       "WHERE ur.catalog_entry_id = ? " +
       "AND EXISTS (SELECT 1 FROM media_assets m WHERE m.upload_request_id = ur.id " +
-      "AND m.status IN ('pending', 'ready') AND m.telegram_chat_id IS NOT NULL AND m.telegram_message_id IS NOT NULL) " +
+      "AND m.status = 'ready' AND m.ingestion_status = 'imported' " +
+      "AND m.telegram_chat_id IS NOT NULL AND m.telegram_message_id IS NOT NULL) " +
       "AND NOT EXISTS (SELECT 1 FROM json_each(COALESCE(ur.expected_qualities_json, '[]')) expected " +
       "WHERE NOT EXISTS (SELECT 1 FROM media_assets m WHERE m.upload_request_id = ur.id " +
-      "AND m.quality_label = expected.value AND m.status IN ('pending', 'ready') " +
+      "AND m.quality_label = expected.value AND m.status = 'ready' AND m.ingestion_status = 'imported' " +
       "AND m.telegram_chat_id IS NOT NULL AND m.telegram_message_id IS NOT NULL)) " +
       "LIMIT 1"
     ).bind(id).first();
     if (!media) return reply(request, env, { error: "approved_telegram_media_required" }, 409);
     const now = new Date().toISOString();
-    await env.DB.batch([
-      env.DB.prepare(
-        "UPDATE catalog_entries SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
-      ).bind(now, now, id),
-      // A published entry must belong to a publicly visible catalog item.
-      // Promote the parent in the same operation so the viewer catalog can discover it.
-      env.DB.prepare(
-        "UPDATE catalog_items SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? " +
-        "WHERE id = ? AND status <> 'published'"
-      ).bind(now, now, entry.catalog_item_id),
-      env.DB.prepare(
-        "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? " +
-        "WHERE id = ? AND status IN ('pending', 'collecting')"
-      ).bind(user.id, now, now, media.id)
-    ]);
+    await env.DB.prepare(
+      "UPDATE catalog_entries SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?"
+    ).bind(now, now, id).run();
+    // A published entry must belong to a publicly visible catalog item.
+    // Promote the parent so the viewer catalog can discover it.
+    await env.DB.prepare(
+      "UPDATE catalog_items SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? " +
+      "WHERE id = ? AND status <> 'published'"
+    ).bind(now, now, entry.catalog_item_id).run();
+    await env.DB.prepare(
+      "UPDATE upload_requests SET status = 'confirmed', confirmed_by = ?, confirmed_at = ?, updated_at = ? " +
+      "WHERE id = ? AND status IN ('pending', 'collecting')"
+    ).bind(user.id, now, now, media.id).run();
     await audit(env, user.id, "catalog.entry.published", "catalog_entry", id);
     return reply(request, env, { id, status: "published" });
   }
