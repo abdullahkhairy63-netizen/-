@@ -77,7 +77,35 @@ fun ConanItemDetailDialog(
                 }
                 Text(item.title, color = Color(0xFF17191D), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                 if (item.subtitle.isNotBlank()) Text(item.subtitle, color = DetailBlue, fontWeight = FontWeight.SemiBold)
-                Text(item.description.ifBlank { "لا توجد تفاصيل إضافية لهذا العنصر حاليًا." }, color = DetailMuted, style = MaterialTheme.typography.bodyMedium, lineHeight = MaterialTheme.typography.bodyMedium.lineHeight)
+                if (item.kind.equals("news", ignoreCase = true)) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFFECE8DF),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "خبر من قناة تيليجرام",
+                                color = DetailGold,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                item.description.ifBlank { "لا يوجد نص مرفق بهذا الخبر." },
+                                color = Color(0xFF24262B),
+                                style = MaterialTheme.typography.bodyLarge,
+                                lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.35f
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        item.description.ifBlank { "لا توجد تفاصيل إضافية لهذا العنصر حاليًا." },
+                        color = DetailMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
+                    )
+                }
                 if (video) {
                     Surface(Modifier.fillMaxWidth(), color = DetailPanel, shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
