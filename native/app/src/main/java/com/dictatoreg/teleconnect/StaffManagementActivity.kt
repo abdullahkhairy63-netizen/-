@@ -788,6 +788,10 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
     }
     LaunchedEffect(session?.token) {
         session?.let { current ->
+            // Owner bootstrap arrives through the setup activity; persist that session too.
+            if (current.role == "owner" && StaffSessionStore.load(context)?.token != current.token) {
+                StaffSessionStore.save(context, current)
+            }
             loadDashboard(current)
             if (current.role in setOf("owner", "administrator", "editor")) {
                 loadRouting(current)
