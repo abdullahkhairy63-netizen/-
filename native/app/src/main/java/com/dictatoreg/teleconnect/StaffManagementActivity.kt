@@ -848,7 +848,14 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
             try {
                 api.call("/v1/admin/staff/" + member.id, "PATCH", current.token,
                     JSONObject().put("password", newPassword))
-                message = "تم تغيير كلمة مرور " + member.username + ". لازم يسجل الدخول بكلمة المرور الجديدة."
+                if (member.role == "owner" && member.username == current.username) {
+                    StaffSessionStore.clear(context)
+                    session = null
+                    username = member.username
+                    message = "تم تغيير كلمة مرور المالك. سجّل الدخول الآن بكلمة المرور الجديدة."
+                } else {
+                    message = "تم تغيير كلمة مرور " + member.username + ". لازم يسجل الدخول بكلمة المرور الجديدة."
+                }
             } catch (e: Exception) {
                 message = e.message ?: "تعذر تغيير كلمة المرور."
             } finally { busy = false }
