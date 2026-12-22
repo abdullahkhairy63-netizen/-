@@ -111,6 +111,7 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
     var selectedEpisodeId by remember { mutableStateOf("") }
     var seriesMenu by remember { mutableStateOf(false) }
     var episodeMenu by remember { mutableStateOf(false) }
+    var episodeSearch by remember { mutableStateOf("") }
     var seasonInput by remember { mutableStateOf("1") }
     var episodeInput by remember { mutableStateOf("") }
     var episodeTitle by remember { mutableStateOf("") }
@@ -858,13 +859,17 @@ private fun StaffManagementScreen(onClose: () -> Unit, initialOwnerToken: String
                                         }
                                     }
                                     Box {
-                                        OutlinedButton(onClick = { episodeMenu = true }, enabled = !publishingBusy && episodeEntries.isNotEmpty()) {
+                                        OutlinedButton(onClick = { episodeSearch = ""; episodeMenu = true }, enabled = !publishingBusy && episodeEntries.isNotEmpty()) {
                                             Text(episodeEntries.firstOrNull { it.id == selectedEpisodeId }?.let {
                                                 "الموسم ${it.season ?: 1} • الحلقة ${it.number ?: 0} — ${it.title}"
                                             } ?: "اختيار حلقة موجودة")
                                         }
                                         DropdownMenu(expanded = episodeMenu, onDismissRequest = { episodeMenu = false }) {
-                                            episodeEntries.forEach { entry ->
+                                            OutlinedTextField(episodeSearch, { episodeSearch = it }, label = { Text("بحث برقم أو عنوان الحلقة") }, singleLine = true)
+                                            val query = episodeSearch.trim()
+                                            val matches = episodeEntries.filter { query.isEmpty() || it.number?.toString()?.contains(query) == true || it.title.contains(query, ignoreCase = true) }.take(50)
+                                            if (matches.isEmpty()) DropdownMenuItem(text = { Text("لا توجد نتائج") }, onClick = {}, enabled = false)
+                                            matches.forEach { entry ->
                                                 DropdownMenuItem(text = {
                                                     Text("م${entry.season ?: 1} • ح${entry.number ?: 0} — ${entry.title} • ${entry.status}")
                                                 }, onClick = {
