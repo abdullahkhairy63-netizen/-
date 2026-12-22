@@ -40,7 +40,7 @@ async function telegramApi(env, method, payload = {}) {
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.ok !== true) {
-    throw new Error("TELEGRAM_API_ERROR");
+    throw new Error(`TELEGRAM_API_ERROR_${response.status}_${Number(result?.error_code) || 0}`);
   }
   return result.result;
 }
@@ -427,7 +427,8 @@ export async function sendUploadRequestToTelegram(env, requestId) {
       "UPDATE upload_requests SET telegram_chat_id = ?, telegram_request_message_id = ?, status = 'collecting', updated_at = ? WHERE id = ?"
     ).bind(String(sent.chat.id), String(sent.message_id), now, requestId).run();
     return { ok: true, message_id: sent.message_id };
-  } catch {
+  } catch (error) {
+    console.error("Telegram upload notification failed", error instanceof Error ? error.message : "unknown");
     return { ok: false, reason: "telegram_send_failed" };
   }
 }
