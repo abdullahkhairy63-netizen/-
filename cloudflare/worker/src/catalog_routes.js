@@ -440,7 +440,12 @@ async function adminCatalog(request, env, user, path, method) {
     const item = await env.DB.prepare("SELECT id, content_type, status FROM catalog_items WHERE id = ? LIMIT 1").bind(id).first();
     if (!item) return reply(request, env, { error: "catalog_item_not_found" }, 404);
     if (action === "publish") {
-      if (!["news", "post"].includes(item.content_type)) {
+      if (["series", "manga"].includes(item.content_type)) {
+        const entry = await env.DB.prepare(
+          "SELECT id FROM catalog_entries WHERE catalog_item_id = ? AND status = 'published' LIMIT 1"
+        ).bind(id).first();
+        if (!entry) return reply(request, env, { error: "published_entry_required" }, 409);
+      } else if (!["news", "post"].includes(item.content_type)) {
         const media = await env.DB.prepare(
           "SELECT id FROM media_assets WHERE catalog_item_id = ? AND status IN ('pending', 'ready') AND ((status = 'ready' AND ingestion_status = 'imported') OR EXISTS (SELECT 1 FROM upload_requests ur JOIN telegram_upload_approvals ua ON ua.upload_request_id = ur.id WHERE ur.id = media_assets.upload_request_id)) LIMIT 1"
         ).bind(id).first();
