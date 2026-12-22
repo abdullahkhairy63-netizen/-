@@ -94,7 +94,7 @@ class PublicCatalogClient {
         val mangaItems = fetchPublishedItems(baseUrl, "manga")
         val chapters = ArrayList<ConanCatalogItem>()
         for (item in mangaItems) {
-            val slug = item.optString("slug")
+            val slug = item.remoteSlug
             if (slug.isBlank()) continue
             val detail = getJson(baseUrl.trimEnd('/') + "/v1/catalog/" + slug)
             val entries = detail.optJSONArray("entries") ?: continue
@@ -105,8 +105,8 @@ class PublicCatalogClient {
                     id = entry.optString("id"),
                     title = entry.optString("title").ifBlank { "الفصل $number" },
                     description = entry.optString("synopsis"),
-                    imageUrl = item.optString("poster_url").takeIf { it.startsWith("https://") }.orEmpty(),
-                    subtitle = item.optString("title") + " • الفصل " + number,
+                    imageUrl = item.imageUrl,
+                    subtitle = item.title + " • الفصل " + number,
                     kind = "manga_chapter",
                     remoteSlug = slug,
                     entryNumber = number
