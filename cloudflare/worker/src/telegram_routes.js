@@ -133,18 +133,24 @@ async function processNewsApprovalCallback(update, env) {
     if (submission) {
       const now = new Date().toISOString();
       const approved = match[1].toLowerCase() === "approve";
-      await env.DB.batch([
+      const results = await env.DB.batch([
         env.DB.prepare(
           "UPDATE telegram_news_submissions SET status = ?, approved_at = ?, approved_by_telegram_user_id = ? " +
           "WHERE id = ? AND status = 'pending'"
         ).bind(approved ? "approved" : "rejected", approved ? now : null, approved ? senderId : null, submission.id),
         env.DB.prepare(
           "UPDATE catalog_items SET status = ?, published_at = ?, updated_at = ? " +
-          "WHERE id = ? AND content_type = 'news' AND status = 'draft'"
-        ).bind(approved ? "published" : "archived", approved ? now : null, now, submission.catalog_item_id)
+          "WHERE id = ? AND content_type = 'news' AND status = 'draft' " +
+          "AND EXISTS (SELECT 1 FROM telegram_news_submissions WHERE id = ? AND status = ?)"
+        ).bind(
+          approved ? "published" : "archived", approved ? now : null, now,
+          submission.catalog_item_id, submission.id, approved ? "approved" : "rejected"
+        )
       ]);
-      accepted = true;
-      answer = approved ? "تمت الموافقة ونُشر الخبر في التطبيق." : "تم رفض الخبر ولن يظهر في التطبيق.";
+      accepted = (results[0]?.meta?.changes ?? 0) === 1;
+      answer = accepted
+        ? (approved ? "تمت الموافقة ونُشر الخبر في التطبيق." : "تم رفض الخبر ولن يظهر في التطبيق.")
+        : "تمت معالجة هذا الخبر بالفعل.";
       await telegramApi(env, "editMessageReplyMarkup", {
         chat_id: chatId, message_id: Number(messageId), reply_markup: { inline_keyboard: [] }
       }).catch(() => null);
@@ -165,6 +171,7 @@ async function processNewsApprovalCallback(update, env) {
 async function ingestTelegramNewsPost(request, message, update, env) {
   const channelId = String(env.TELEGRAM_NEWS_CHANNEL_ID || "");
   if (!channelId || String(message.chat?.id || "") !== channelId || message.from?.is_bot) return null;
+  if (channelId === await getStorageChatId(env)) return null;
 
   const body = String(message.text || message.caption || "").trim();
   if (!body) {
