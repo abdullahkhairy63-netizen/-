@@ -86,7 +86,13 @@ Deno.serve(async (req: Request) => {
   const actorId = authData.user.id;
   const { data: actor, error: actorError } = await db.from("staff_accounts")
     .select("id,username,role,active").eq("id", actorId).maybeSingle();
-  if (actorError || !actor || !actor.active) return json({ error: "staff_inactive" }, 403);
+  if (actorError || !actor) return json({ error: "staff_inactive" }, 403);
+  if (action === "me" && !actor.active) {
+    const { data: requestRow } = await db.from("staff_access_requests")
+      .select("status").eq("auth_user_id", actorId).maybeSingle();
+    return json({ status: requestRow?.status ?? "inactive" }, 403);
+  }
+  if (!actor.active) return json({ error: "staff_inactive" }, 403);
 
   if (action === "me") return json({ user: { id: actor.id, username: actor.username, role: actor.role, active: actor.active } });
 
