@@ -5,6 +5,19 @@ class AdminLoginPage extends StatefulWidget { const AdminLoginPage({super.key});
 class _AdminLoginPageState extends State<AdminLoginPage> {
   final _username = TextEditingController(); final _password = TextEditingController(); final _api = SupabaseStaffApiClient();
   bool _busy = false; bool _obscure = true; String? _error;
+  @override void initState() { super.initState(); _restoreSession(); }
+  Future<void> _restoreSession() async {
+    try {
+      final result = await _api.me();
+      final user = result['user'];
+      if (!mounted || user is! Map) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+        builder: (_) => AdminDashboardPage(username: user['username'] as String? ?? ''),
+      ));
+    } catch (_) {
+      // No valid saved session: keep the login form visible.
+    }
+  }
   @override void dispose() { _username.dispose(); _password.dispose(); super.dispose(); }
   Future<void> _login() async {
     if (_busy) return; setState(() { _busy = true; _error = null; });
