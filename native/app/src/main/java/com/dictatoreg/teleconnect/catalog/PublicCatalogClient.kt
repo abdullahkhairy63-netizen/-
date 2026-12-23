@@ -103,11 +103,11 @@ class PublicCatalogClient(
         fetchPublishedItemsPage(baseUrl, contentType).items
 
     fun fetchPublishedItemsPage(baseUrl: String, contentType: String, cursor: String? = null): CatalogPage {
-        require(contentType in setOf("movie", "special", "ova", "ona", "manga", "news", "post")) {
+        require(contentType in setOf("movie", "special", "ova", "ona", "manga", "news", "post", "event")) {
             "Unsupported public catalog type"
         }
         val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-        val mediaRequired = contentType in setOf("movie", "special", "ova", "ona")
+        val mediaRequired = contentType in setOf("movie", "special", "ova", "ona", "event")
         val select = if (mediaRequired) {
             "id,slug,title,synopsis,poster_url,release_year,content_type,catalog_media!inner(id)"
         } else {
