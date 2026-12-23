@@ -37,6 +37,7 @@ REVOKE INSERT, UPDATE, DELETE ON public.catalog_items, public.catalog_entries, p
   FROM anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.create_content_request(
+  p_request_id text,
   p_kind text,
   p_entry_number integer,
   p_title text,
@@ -55,7 +56,7 @@ DECLARE
   v_content_type text;
   v_title text;
   v_number integer;
-  v_request_id text := gen_random_uuid()::text;
+  v_request_id text := p_request_id;
 BEGIN
   IF EXISTS (SELECT 1 FROM content_workflow.requests WHERE status IN ('pending','collecting')) THEN
     RAISE EXCEPTION 'active_request_exists';
@@ -286,12 +287,12 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_content_request(text,integer,text,text,bigint,uuid) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.create_content_request(text,text,integer,text,text,bigint,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.list_content_requests(integer) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.decide_content_request(text,boolean,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.verify_content_request(text,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.publish_content_request(text,uuid) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.create_content_request(text,integer,text,text,bigint,uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.create_content_request(text,text,integer,text,text,bigint,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.list_content_requests(integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.decide_content_request(text,boolean,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.verify_content_request(text,uuid) TO service_role;
@@ -349,7 +350,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.complete_telegram_upload_request(p_chat_id text)
+CREATE OR REPLACE FUNCTION public.complete_telegram_upload_request(p_chat_id text,p_request_id text)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public, content_workflow
@@ -357,8 +358,8 @@ AS $$
 DECLARE v_request content_workflow.requests%ROWTYPE; v_count integer; v_qualities jsonb;
 BEGIN
   SELECT * INTO v_request FROM content_workflow.requests
-    WHERE telegram_chat_id=p_chat_id AND status IN ('pending','collecting')
-    ORDER BY created_at DESC LIMIT 1 FOR UPDATE;
+    WHERE telegram_chat_id=p_chat_id AND id=p_request_id AND status IN ('pending','collecting')
+    FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('accepted',false,'reason','no_active_request'); END IF;
   SELECT count(*),coalesce(jsonb_agg(q.quality_label ORDER BY q.quality_label),'[]'::jsonb)
     INTO v_count,v_qualities
@@ -376,10 +377,10 @@ $$;
 
 REVOKE ALL ON FUNCTION public.ingest_telegram_submission_for_active_request(text,bigint,text,text,text,text,text,jsonb)
   FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.complete_telegram_upload_request(text) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.complete_telegram_upload_request(text,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.ingest_telegram_submission_for_active_request(text,bigint,text,text,text,text,text,jsonb)
   TO service_role;
-GRANT EXECUTE ON FUNCTION public.complete_telegram_upload_request(text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.complete_telegram_upload_request(text,text) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.next_conan_episode_number()
 RETURNS integer
