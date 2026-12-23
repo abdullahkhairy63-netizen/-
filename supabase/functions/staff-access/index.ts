@@ -106,9 +106,14 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "staff") {
-    if (actor.role !== "owner") return json({ error: "forbidden" }, 403);
-    const { data, error } = await db.from("staff_accounts")
-      .select("id,username,role,active,created_at").order("created_at", { ascending: true }).limit(100);
+    if (!["owner", "administrator"].includes(actor.role)) return json({ error: "forbidden" }, 403);
+    let query = db.from("staff_accounts")
+      .select("id,username,role,active,created_at")
+      .order("created_at", { ascending: true }).limit(100);
+    if (actor.role === "administrator") {
+      query = query.neq("role", "owner").neq("role", "administrator");
+    }
+    const { data, error } = await query;
     if (error) return json({ error: "database_error" }, 500);
     return json({ items: data ?? [] });
   }
@@ -136,12 +141,15 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "update_staff") {
-    if (actor.role !== "owner") return json({ error: "forbidden" }, 403);
+    if (!["owner", "administrator"].includes(actor.role)) return json({ error: "forbidden" }, 403);
     const id = String(body.id ?? "");
     const active = body.active;
     if (typeof active !== "boolean") return json({ error: "invalid_request" }, 400);
     const { data: target } = await db.from("staff_accounts").select("role").eq("id", id).maybeSingle();
-    if (!target || target.role === "owner") return json({ error: "forbidden" }, 403);
+    if (!target || target.role === "owner" ||
+        (actor.role === "administrator" && target.role === "administrator")) {
+      return json({ error: "forbidden" }, 403);
+    }
     const { error } = await db.from("staff_accounts").update({ active, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) return json({ error: "database_error" }, 500);
     return json({ ok: true });
