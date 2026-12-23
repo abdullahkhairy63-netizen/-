@@ -90,7 +90,7 @@ Deno.serve(async (request: Request) => {
     const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
     if (callback) {
       if (!storage?.chat_id || !storage.bot_verified_at || callbackChatId !== storage.chat_id ||
-          callback.data !== "tc_upload_done" || !botToken) {
+          !/^tc_upload_done:[0-9a-f-]{36}$/i.test(String(callback.data ?? "")) || !botToken) {
         await db.rpc("finish_telegram_update", {
           p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
         });
@@ -116,8 +116,9 @@ Deno.serve(async (request: Request) => {
         });
         return json({ ok: true, ignored: true });
       }
+      const requestId = String(callback.data).slice("tc_upload_done:".length);
       const { data: completed, error: completeError } = await db.rpc("complete_telegram_upload_request", {
-        p_chat_id: callbackChatId,
+        p_chat_id: callbackChatId, p_request_id: requestId,
       });
       if (completeError) throw new Error("upload_completion_failed");
       if (!completed?.accepted) {
@@ -161,10 +162,11 @@ Deno.serve(async (request: Request) => {
     }
 
     const text = String(message.text ?? message.caption ?? "").trim();
-    if (/^\/done(?:@\w+)?(?:\s|$)/i.test(text)) {
+    const doneMatch = text.match(/^\/done(?:@\w+)?\s+([0-9a-f-]{36})$/i);
+    if (doneMatch) {
       if (!botToken) throw new Error("telegram_bot_not_configured");
       const { data: completed, error: completeError } = await db.rpc("complete_telegram_upload_request", {
-        p_chat_id: chatId,
+        p_chat_id: chatId, p_request_id: doneMatch[1],
       });
       if (completeError) throw new Error("upload_completion_failed");
       if (completed?.accepted) {
