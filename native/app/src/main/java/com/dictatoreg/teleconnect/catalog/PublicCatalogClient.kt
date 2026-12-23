@@ -25,15 +25,6 @@ class PublicCatalogClient(
         val entryType = if (type == "episodes") "episode" else "chapter"
         val parentType = if (type == "episodes") "series" else "manga"
         val slug = if (type == "episodes") "conan-episodes" else "conan-manga"
-        val baseFilters = listOf(
-            "catalog_item_id" to "not.is.null",
-            "entry_type" to "eq.$entryType",
-            "status" to "eq.published",
-            "catalog_items.slug" to "eq.$slug",
-            "catalog_items.content_type" to "eq.$parentType",
-            "catalog_items.status" to "eq.published",
-            "catalog_media.status" to "eq.approved"
-        )
         val latest = getArray(baseUrl, "catalog_entries", listOf(
             "select" to "entry_number,catalog_items!inner(id),catalog_media!inner(id)",
             "entry_type" to "eq.$entryType", "status" to "eq.published",
