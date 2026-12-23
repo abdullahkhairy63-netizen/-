@@ -53,7 +53,14 @@ class ReferenceContentRepository {
   }
 
   static Future<ReferenceContent> _load() async {
-    final raw = await rootBundle.loadString('assets/data/reference_seed.json');
+    late final String raw;
+    try {
+      raw = await rootBundle.loadString('assets/data/reference_seed.json');
+    } on FlutterError {
+      // The approved starting catalog is empty; a missing optional reference
+      // seed must render empty sections rather than break navigation/search.
+      return ReferenceContent.fromMap(const <String, dynamic>{});
+    }
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Invalid reference content catalog');
