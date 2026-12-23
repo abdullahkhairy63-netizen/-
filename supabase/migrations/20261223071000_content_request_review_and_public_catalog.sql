@@ -54,6 +54,7 @@ DECLARE
   v_slug text;
   v_content_type text;
   v_title text;
+  v_number integer;
   v_request_id text := gen_random_uuid()::text;
 BEGIN
   IF EXISTS (SELECT 1 FROM content_workflow.requests WHERE status IN ('pending','collecting')) THEN
@@ -63,9 +64,17 @@ BEGIN
     RAISE EXCEPTION 'invalid_content_kind';
   END IF;
   IF p_kind IN ('episode','chapter') THEN
-    IF p_entry_number IS NULL OR p_entry_number < 1 OR
-       (p_kind = 'episode' AND p_entry_number > 1225) OR
-       (p_kind = 'chapter' AND p_entry_number > 1000) THEN
+    IF p_kind = 'episode' AND p_entry_number IS NULL THEN
+      SELECT greatest(1226, coalesce(max(entry_number) + 1, 1226)) INTO v_number
+      FROM public.catalog_entries
+      WHERE catalog_item_id = (SELECT id FROM public.catalog_items WHERE slug='conan-episodes')
+        AND entry_type='episode';
+    ELSE
+      v_number := p_entry_number;
+    END IF;
+    IF v_number IS NULL OR v_number < 1 OR
+       (p_kind = 'episode' AND v_number > 10000) OR
+       (p_kind = 'chapter' AND v_number > 1000) THEN
       RAISE EXCEPTION 'invalid_entry_number';
     END IF;
     v_slug := CASE WHEN p_kind = 'episode' THEN 'conan-episodes' ELSE 'conan-manga' END;
@@ -74,7 +83,7 @@ BEGIN
     v_entry_type := CASE WHEN p_kind = 'episode' THEN 'episode' ELSE 'chapter' END;
     SELECT id INTO v_entry_id FROM public.catalog_entries
       WHERE catalog_item_id = v_item_id AND entry_type = v_entry_type
-        AND entry_number = p_entry_number
+        AND entry_number = v_number
         AND (p_kind <> 'episode' OR season_number = 1)
       LIMIT 1;
     IF v_entry_id IS NULL THEN
@@ -83,11 +92,11 @@ BEGIN
         id,catalog_item_id,entry_type,season_number,entry_number,title,sort_order,status,created_at,updated_at
       ) VALUES (
         v_entry_id,v_item_id,v_entry_type,CASE WHEN p_kind='episode' THEN 1 ELSE NULL END,
-        p_entry_number,CASE WHEN p_kind='episode' THEN 'الحلقة ' ELSE 'الفصل ' END || p_entry_number,
+        v_number,CASE WHEN p_kind='episode' THEN 'الحلقة ' ELSE 'الفصل ' END || v_number,
         p_entry_number,'draft',now()::text,now()::text
       );
     END IF;
-    v_title := CASE WHEN p_kind='episode' THEN 'الحلقة ' ELSE 'الفصل ' END || p_entry_number;
+    v_title := CASE WHEN p_kind='episode' THEN 'الحلقة ' ELSE 'الفصل ' END || v_number;
   ELSE
     v_content_type := p_kind;
     v_title := coalesce(nullif(trim(p_title),''), CASE p_kind
@@ -371,3 +380,16 @@ REVOKE ALL ON FUNCTION public.complete_telegram_upload_request(text) FROM PUBLIC
 GRANT EXECUTE ON FUNCTION public.ingest_telegram_submission_for_active_request(text,bigint,text,text,text,text,text,jsonb)
   TO service_role;
 GRANT EXECUTE ON FUNCTION public.complete_telegram_upload_request(text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.next_conan_episode_number()
+RETURNS integer
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+  SELECT greatest(1226, coalesce(max(e.entry_number) + 1, 1226))
+  FROM public.catalog_entries e
+  JOIN public.catalog_items i ON i.id=e.catalog_item_id
+  WHERE i.slug='conan-episodes' AND e.entry_type='episode';
+$$;
+REVOKE ALL ON FUNCTION public.next_conan_episode_number() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.next_conan_episode_number() TO service_role;
