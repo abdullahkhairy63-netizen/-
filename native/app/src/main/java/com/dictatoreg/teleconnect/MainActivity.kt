@@ -106,27 +106,34 @@ private fun ConanApp(resumeCounter: Int) {
         setupLoading = true
         setupError = null
         try {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
-            require(baseUrl.startsWith("https://")) { "عنوان خادم المنصة غير مضبوط في نسخة التطبيق." }
             val status = withContext(Dispatchers.IO) {
-                val connection = (java.net.URL("$baseUrl/v1/setup/status").openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "GET"
+                val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+                require(baseUrl.startsWith("https://") && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()) {
+                    "إعدادات Supabase غير مكتملة."
+                }
+                val connection = (java.net.URL("$baseUrl/functions/v1/staff-access").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
                     connectTimeout = 12_000
                     readTimeout = 20_000
                     setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer " + BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 }
                 try {
+                    connection.outputStream.use { it.write("""{"action":"status"}""".toByteArray(Charsets.UTF_8)) }
                     val code = connection.responseCode
                     val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
                         ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    check(code in 200..299) { "تعذر فحص حالة المنصة (HTTP $code)." }
+                    check(code in 200..299) { "تعذر فحص حالة المنصة في Supabase (HTTP $code)." }
                     org.json.JSONObject(body)
-                } finally {
-                    connection.disconnect()
-                }
+                } finally { connection.disconnect() }
             }
             ownerInitialized = status.optBoolean("owner_initialized", false)
             ownerSetupAvailable = status.optBoolean("owner_setup_available", false)
+            val storageConnected = status.optBoolean("storage_channel_connected", false)
+            if (ownerInitialized == true && !storageConnected) ownerSetupAvailable = true
             if (ownerInitialized == true) {
                 context.getSharedPreferences("conan_platform_state", android.content.Context.MODE_PRIVATE)
                     .edit().putBoolean("owner_initialized", true).apply()
@@ -326,7 +333,7 @@ private fun ConanApp(resumeCounter: Int) {
             )
         } else {
             FirstLaunchErrorScreen(
-                "المنصة لسه مش جاهزة للتأسيس. لازم ربط Cloudflare وقاعدة البيانات وتوكن البوت ورمز التأسيس الأول.",
+                "المنصة تحتاج إكمال إعداد المالك وقناة التخزين عبر Supabase.",
                 onRetry = { setupRetry++ }
             )
         }
