@@ -1,4 +1,3 @@
-import { createContentRequest, bindRequestMessage, receiveContent, approveContent } from "./content_workflow.js";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store"
@@ -225,32 +224,6 @@ async function webhook(request, env) {
     return json({ error: "invalid_json" }, 400);
   }
   if (!Number.isInteger(update?.update_id)) return json({ ok: true, ignored: true });
-  // New Supabase workflow: only replies to a registered request in the storage channel.
-  if (update.callback_query?.data?.startsWith("tc_content:")) {
-    const q = update.callback_query;
-    const id = String(q.data).slice("tc_content:".length);
-    let approved = false;
-    try {
-      if (/^[a-f0-9-]{36}$/i.test(id) &&
-          (await approvedTelegramUsers(env)).has(String(q.from?.id))) {
-        approved = await approveContent(env, id, String(q.message?.chat?.id || ""), q.message.message_id);
-      }
-      await telegramApi(env, "answerCallbackQuery", { callback_query_id: q.id,
-        text: approved ? "تم الاعتماد، بانتظار التحقق والنشر." : "تعذر الاعتماد أو الطلب غير مكتمل.",
-        show_alert: !approved });
-      return json({ ok: true, approved });
-    } catch { return json({ error: "content_approval_failed" }, 500); }
-  }
-  if (update.channel_post &&
-      [storageId, String(env.TELEGRAM_NEWS_CHAT_ID || "")].filter(Boolean).includes(String(update.channel_post.chat?.id)) &&
-      update.channel_post.reply_to_message?.message_id && env.SUPABASE_URL) {
-    try {
-      const m = update.channel_post;
-      if (await receiveContent(env, m, qualityFrom((m.caption || "") + " " + (m.video?.file_name || m.document?.file_name || "")))) {
-        return json({ ok: true, received: true });
-      }
-    } catch { return json({ error: "content_intake_failed" }, 500); }
-  }
   // Private /start is independent of channel setup; no privileged data is returned.
   if (update.message) {
     const message = update.message;
@@ -267,7 +240,7 @@ async function webhook(request, env) {
     }
     return json({ ok: true, ignored: true });
   }
-  if (!storageId) return json({ error: "storage_not_configured" }, 503);
+  if (!storageId && !env.TELEGRAM_NEWS_CHAT_ID) return json({ error: "storage_not_configured" }, 503);
 
   const insert = await env.DB.prepare(
     "INSERT OR IGNORE INTO telegram_updates (update_id, update_type, processing_status, received_at) VALUES (?, ?, 'received', ?)"
@@ -286,6 +259,38 @@ async function webhook(request, env) {
     if (update.chat_join_request) return await processStorageJoinRequest(update, env, storageId);
     if (update.callback_query) return await processApprovalCallback(update, env);
     const message = update.channel_post || update.edited_channel_post;
+    const newsChatId = String(env.TELEGRAM_NEWS_CHAT_ID || "");
+    if (message && newsChatId && String(message.chat?.id) === newsChatId && message.reply_to_message?.message_id) {
+      const textValue = String(message.text || message.caption || "").trim();
+      if (!textValue) {
+        await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
+          .bind(new Date().toISOString(), update.update_id).run();
+        return json({ ok: true, ignored: true, reason: "empty_news_submission" });
+      }
+      const requestRow = await env.DB.prepare(
+        "SELECT r.id, r.catalog_item_id, i.content_type FROM upload_requests r JOIN catalog_items i ON i.id = r.catalog_item_id " +
+        "WHERE r.telegram_chat_id = ? AND r.telegram_request_message_id = ? AND r.status IN ('pending','collecting') LIMIT 1"
+      ).bind(newsChatId, String(message.reply_to_message.message_id)).first();
+      if (!requestRow || requestRow.content_type !== "news") {
+        await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
+          .bind(new Date().toISOString(), update.update_id).run();
+        return json({ ok: true, ignored: true, reason: "news_request_not_found" });
+      }
+      const lines = textValue.split(/\\r?\\n/);
+      const title = (lines[0] || "خبر جديد").trim().slice(0, 180);
+      const content = textValue.slice(0, 12000);
+      const now = new Date().toISOString();
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO news_submissions (id, upload_request_id, telegram_chat_id, telegram_message_id, submitted_by_telegram_id, submitted_by_username, title, content, status, created_at, updated_at) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
+      ).bind(crypto.randomUUID(), requestRow.id, newsChatId, String(message.message_id),
+        String(message.from?.id || ""), message.from?.username || null, title, content, now, now).run();
+      await env.DB.prepare("UPDATE upload_requests SET status = 'collecting', updated_at = ? WHERE id = ? AND status = 'pending'")
+        .bind(now, requestRow.id).run();
+      await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'processed', processed_at = ? WHERE update_id = ?")
+        .bind(now, update.update_id).run();
+      return json({ ok: true, news_received: true, request_id: requestRow.id });
+    }
     if (!message || String(message.chat?.id) !== storageId) {
       await env.DB.prepare("UPDATE telegram_updates SET processing_status = 'ignored', processed_at = ? WHERE update_id = ?")
         .bind(new Date().toISOString(), update.update_id).run();
@@ -345,10 +350,7 @@ async function webhook(request, env) {
 }
 
 export async function sendUploadRequestToTelegram(env, requestId) {
-  const storageId = await getStorageChatId(env);
-  if (!env.TELEGRAM_BOT_TOKEN || !storageId) {
-    return { ok: false, reason: "not_configured" };
-  }
+  if (!env.TELEGRAM_BOT_TOKEN) return { ok: false, reason: "not_configured" };
   const row = await env.DB.prepare(
     "SELECT r.id, r.expected_qualities_json, r.notes, i.title AS item_title, i.content_type, " +
     "e.title AS entry_title, e.entry_type, e.season_number, e.entry_number " +
@@ -356,6 +358,8 @@ export async function sendUploadRequestToTelegram(env, requestId) {
     "LEFT JOIN catalog_entries e ON e.id = r.catalog_entry_id WHERE r.id = ? LIMIT 1"
   ).bind(requestId).first();
   if (!row) return { ok: false, reason: "request_not_found" };
+  const storageId = row.content_type === "news" ? String(env.TELEGRAM_NEWS_CHAT_ID || "") : await getStorageChatId(env);
+  if (!storageId) return { ok: false, reason: row.content_type === "news" ? "news_channel_not_configured" : "storage_not_configured" };
 
   const expected = JSON.parse(row.expected_qualities_json || "[]");
   const lines = [
@@ -376,7 +380,7 @@ export async function sendUploadRequestToTelegram(env, requestId) {
       chat_id: storageId,
       text: lines.join("\n"),
       disable_web_page_preview: true,
-      reply_markup: { inline_keyboard: [[{ text: "✅ تم — اعتماد الملفات والسماح بالسحب", callback_data: `tc_done:${requestId}` }]] }
+      reply_markup: { inline_keyboard: [[{ text: row.content_type === "news" ? "✅ استلام الخبر واعتماده للمراجعة" : "✅ تم — اعتماد الملفات والسماح بالسحب", callback_data: `${row.content_type === "news" ? "tc_news_done" : "tc_done"}:${requestId}` }]] }
     });
     const now = new Date().toISOString();
     await env.DB.prepare(
@@ -395,26 +399,6 @@ export async function handleTelegramRoute(request, env, user = null) {
 
   if (method === "POST" && path === "/v1/telegram/webhook") return webhook(request, env);
 
-  if (method === "POST" && path === "/v1/admin/telegram/content-requests") {
-    if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
-    let body;
-    try { body = await request.json(); } catch { return corsJson(request, env, { error: "invalid_json" }, 400); }
-    if (!body || typeof body.catalog_item_id !== "string" || !["episode","chapter","news","video"].includes(body.kind) ||
-        (body.expected_qualities != null && (!Array.isArray(body.expected_qualities) || body.expected_qualities.some(q => typeof q !== "string" || q.length > 32)))) {
-      return corsJson(request, env, { error: "invalid_request" }, 400);
-    }
-    const storageId = body.kind === "news" ? String(env.TELEGRAM_NEWS_CHAT_ID || "") : await getStorageChatId(env);
-    if (!storageId || !env.TELEGRAM_BOT_TOKEN) return corsJson(request, env, { error: "content_channel_not_configured" }, 503);
-    try {
-      const row = await createContentRequest(env, body);
-      const sent = await telegramApi(env, "sendMessage", { chat_id: storageId,
-        text: "طلب محتوى: " + body.kind + "\nمعرّف الطلب: " + row.id + "\nرد على الرسالة بالمحتوى المطلوب ثم اضغط اعتماد.",
-        reply_markup: { inline_keyboard: [[{ text: "اعتماد المحتوى", callback_data: "tc_content:" + row.id }]] } });
-      const bound = await bindRequestMessage(env, row.id, storageId, sent.message_id);
-      if (!bound?.length) return corsJson(request, env, { error: "request_binding_failed", request_id: row.id }, 502);
-      return corsJson(request, env, { request: bound[0] }, 201);
-    } catch { return corsJson(request, env, { error: "content_request_failed" }, 502); }
-  }
 
   if (method === "GET" && path === "/v1/admin/telegram/approved-requests") {
     if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
