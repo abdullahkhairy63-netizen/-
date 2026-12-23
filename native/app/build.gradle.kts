@@ -3,11 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val teleconnectApiBaseUrl = providers.gradleProperty("TELECONNECT_API_BASE_URL")
-    .orElse(providers.environmentVariable("TELECONNECT_API_BASE_URL"))
-    .orElse("https://teleconnect-api.bndf1562.workers.dev")
-    .get()
-
 val telegramApiId = providers.gradleProperty("TELEGRAM_API_ID")
     .orElse(providers.environmentVariable("TELEGRAM_API_ID")).getOrElse("")
 val telegramApiHash = providers.gradleProperty("TELEGRAM_API_HASH")
@@ -34,7 +29,6 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
-        buildConfigField("String", "TELECONNECT_API_BASE_URL", "\"$teleconnectApiBaseUrl\"")
         buildConfigField("String", "TELEGRAM_API_ID", "\"$telegramApiId\"")
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
