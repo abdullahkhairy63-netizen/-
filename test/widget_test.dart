@@ -9,8 +9,6 @@ void main() {
   });
 
   Future<void> settlePage(WidgetTester tester) async {
-    // Let route transitions and the reference JSON FutureBuilder complete.
-    // Avoid pumpAndSettle because image placeholders may animate forever.
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump(const Duration(milliseconds: 900));
   }
@@ -55,63 +53,44 @@ void main() {
     expect(find.text('آخر الأخبار'), findsOneWidget);
   });
 
-  testWidgets('episodes section displays imported reference records',
+  testWidgets('episodes section stays empty until real content is published',
       (tester) async {
     await openSection(tester, 'الحلقات');
 
-    expect(find.text('جريمة في قطار الموت'), findsOneWidget);
-    expect(find.textContaining('بيانات مرجعية محدودة'), findsOneWidget);
+    expect(find.text('لا توجد عناصر منشورة في هذا القسم حاليًا.'), findsOneWidget);
+    expect(find.text('جريمة في قطار الموت'), findsNothing);
   });
 
-  testWidgets('known legacy episode exposes only its confirmed Telegram qualities',
+  testWidgets('empty episode catalog never exposes invented playback qualities',
       (tester) async {
     await openSection(tester, 'الحلقات');
 
-    expect(find.text('بيانات مرجعية محدودة'), findsOneWidget);
-    // The first catalog ListTile is the first published episode. Using the
-    // row avoids coupling this route test to a localized title string.
-    final episodeRow = find.byType(ListTile);
-    await scrollTo(tester, episodeRow);
-    await tester.tap(episodeRow.first);
-    await settlePage(tester);
-
-    expect(find.text('360p'), findsOneWidget);
-    expect(find.text('1080p'), findsOneWidget);
-    expect(find.text('فتح عبر Telegram'), findsNWidgets(2));
+    expect(find.text('360p'), findsNothing);
+    expect(find.text('1080p'), findsNothing);
+    expect(find.text('فتح عبر Telegram'), findsNothing);
   });
 
-  testWidgets('search finds imported characters by English name',
+  testWidgets('search remains available with an empty catalog',
       (tester) async {
-    await tester.pumpWidget(const LittleDetectiveApp());
-    await settlePage(tester);
-
-    final searchTile = find.text('البحث');
-    await scrollTo(tester, searchTile);
-    await tester.tap(searchTile.first);
-    await settlePage(tester);
+    await openSection(tester, 'البحث');
 
     final field = find.byType(TextField);
     expect(field, findsOneWidget);
     await tester.enterText(field, 'Ai Haibara');
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('آي هايبارا (شيهو ميانو)'), findsOneWidget);
+    expect(find.text('لا توجد نتائج مطابقة في المحتوى المتاح.'), findsOneWidget);
+    expect(find.text('آي هايبارا (شيهو ميانو)'), findsNothing);
   });
 
-  testWidgets('favorites are stored locally and shown in favorites tab',
+  testWidgets('favorites tab displays the empty state before any real content is saved',
       (tester) async {
-    await openSection(tester, 'الحلقات');
-
-    final favorite = find.byTooltip('إضافة للمفضلة');
-    await scrollTo(tester, favorite);
-    await tester.tap(favorite.first);
-    await tester.pump(const Duration(milliseconds: 250));
-
-    await tester.tap(find.byTooltip('رجوع'));
+    await tester.pumpWidget(const LittleDetectiveApp());
     await settlePage(tester);
+
     await tester.tap(find.text('المفضلة').last);
     await settlePage(tester);
 
-    expect(find.text('جريمة في قطار الموت'), findsOneWidget);
+    expect(find.text('قائمتك فارغة'), findsOneWidget);
   });
 }
