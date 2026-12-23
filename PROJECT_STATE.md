@@ -383,3 +383,12 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [ ] Verify Android compilation for the Supabase client and exercise real PostgREST queries against published test records.
 - [ ] Remaining backend migration: owner/staff authentication and permissions, bot webhook/upload approval, numbered episode/chapter slots, characters, quiz data, manga page assets, comments/ratings and notifications. The legacy Worker is still used by bootstrap/staff flows until those are migrated; do not claim Cloudflare removal yet.
 - [ ] Supabase currently has no catalog records, so empty viewer sections are expected until real content is added through the migrated admin workflow.
+
+
+## 2026-12-23 — Supabase character and quiz catalog milestone
+
+- Added `public.character_profiles` and `public.quiz_questions` in Supabase and committed the matching SQL migration under `supabase/migrations/`.
+- Both tables have RLS enabled, public SELECT is limited to rows with `status = 'published'`, and anonymous/authenticated direct writes are revoked. Quiz rows require exactly four options and a correct-option index from 0 to 3.
+- Android `PublicCatalogClient` now reads published characters and quiz questions from Supabase using 20-item offset pagination. The viewer loads both sections from Supabase; quiz detail shows four answer choices, checks the selected answer, and reveals the explanation.
+- Supabase tables are currently empty. No imported character or quiz seed was inserted, so these sections remain empty until the approved content-management workflow populates them.
+- Latest Android CI run after these changes: queued/pending at the time of this update; compilation is not yet verified. Release job remains gated off on the feature branch.
