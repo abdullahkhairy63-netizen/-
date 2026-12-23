@@ -1,5 +1,6 @@
 package com.dictatoreg.teleconnect.catalog
 
+import com.dictatoreg.teleconnect.BuildConfig
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
