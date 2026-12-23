@@ -99,7 +99,7 @@ private fun ConanApp(resumeCounter: Int) {
     var ownerSetupAvailable by remember { mutableStateOf(false) }
     var setupError by remember { mutableStateOf<String?>(null) }
     var setupRetry by remember { mutableIntStateOf(0) }
-    var entryChoiceDismissed by remember { mutableStateOf(false) }
+    var entryChoiceDismissed by remember { mutableStateOf(true) }
 
     // Platform setup is checked once per app launch, not on every return from
     // login, playback or settings. A failed initial check can be retried explicitly.
@@ -296,7 +296,7 @@ private fun ConanApp(resumeCounter: Int) {
         val item = selected
         selectedQualities = emptyList()
         qualityMessage = null
-        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video")) {
+        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "event", "video")) {
             val baseUrl = BuildConfig.SUPABASE_URL
             if (baseUrl.isBlank()) {
                 qualityMessage = "فهرس المكتبة المركزية غير مربوط في إعدادات نسخة التطوير."
@@ -308,7 +308,7 @@ private fun ConanApp(resumeCounter: Int) {
                             baseUrl = baseUrl,
                             parentSlug = item.remoteSlug,
                             entryNumber = item.entryNumber,
-                            standalone = item.kind.lowercase() in setOf("movie", "special", "ova", "ona")
+                            standalone = item.kind.lowercase() in setOf("movie", "special", "ova", "ona", "event")
                         )
                     }
                 }
