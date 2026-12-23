@@ -785,6 +785,67 @@ async function publicNews(request, env, url) {
   });
 }
 
+async function adminNewsWorkflow(request, env, user, path, method) {
+  if (method === "GET" && path === "/v1/admin/news/submissions") {
+    if (!allowed(user, "news.write")) return reply(request, env, { error: "forbidden" }, 403);
+    const rows = await env.DB.prepare(
+      "SELECT n.id, n.upload_request_id, n.title, n.content, n.status, n.submitted_by_username, n.created_at, " +
+      "i.id AS catalog_item_id, i.title AS draft_title, i.slug " +
+      "FROM news_submissions n JOIN upload_requests r ON r.id = n.upload_request_id " +
+      "JOIN catalog_items i ON i.id = r.catalog_item_id " +
+      "ORDER BY n.created_at DESC LIMIT 20"
+    ).all();
+    return reply(request, env, { items: rows.results || [], page_size: 20 });
+  }
+
+  const verifyMatch = path.match(/^\\/v1\\/admin\\/news\\/submissions\\/([a-f0-9-]{36})\\/verify$/i);
+  if (method === "POST" && verifyMatch) {
+    if (!allowed(user, "news.write")) return reply(request, env, { error: "forbidden" }, 403);
+    let body;
+    try { body = await bodyJson(request); } catch { return reply(request, env, { error: "invalid_request_body" }, 400); }
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const content = typeof body.content === "string" ? body.content.trim() : "";
+    if (!validText(title, 180) || !validText(content, 12000, 1)) return reply(request, env, { error: "invalid_news_content" }, 400);
+    const id = verifyMatch[1];
+    const row = await env.DB.prepare("SELECT id, status FROM news_submissions WHERE id = ? LIMIT 1").bind(id).first();
+    if (!row || !["approved", "verified"].includes(row.status)) return reply(request, env, { error: "approved_news_submission_required" }, 409);
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE news_submissions SET title = ?, content = ?, status = 'verified', verified_by = ?, verified_at = ?, updated_at = ? WHERE id = ?"
+    ).bind(title, content, user.id, now, now, id).run();
+    await audit(env, user.id, "news.submission.verified", "news_submission", id);
+    return reply(request, env, { id, status: "verified" });
+  }
+
+  const publishMatch = path.match(/^\\/v1\\/admin\\/news\\/submissions\\/([a-f0-9-]{36})\\/publish$/i);
+  if (method === "POST" && publishMatch) {
+    if (!allowed(user, "news.write")) return reply(request, env, { error: "forbidden" }, 403);
+    const id = publishMatch[1];
+    const row = await env.DB.prepare(
+      "SELECT n.id, n.upload_request_id, n.title, n.content, n.status, r.catalog_item_id " +
+      "FROM news_submissions n JOIN upload_requests r ON r.id = n.upload_request_id WHERE n.id = ? LIMIT 1"
+    ).bind(id).first();
+    if (!row || row.status !== "verified") return reply(request, env, { error: "verified_news_required" }, 409);
+    const now = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE catalog_items SET title = ?, synopsis = ?, status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? " +
+        "WHERE id = ? AND content_type = 'news' AND status = 'draft'"
+      ).bind(row.title, row.content, now, now, row.catalog_item_id),
+      env.DB.prepare(
+        "UPDATE news_submissions SET status = 'published', published_by = ?, published_at = ?, updated_at = ? WHERE id = ? AND status = 'verified'"
+      ).bind(user.id, now, now, id),
+      env.DB.prepare("UPDATE upload_requests SET status = 'completed', updated_at = ? WHERE id = ?")
+        .bind(now, row.upload_request_id)
+    ]);
+    const published = await env.DB.prepare("SELECT status FROM catalog_items WHERE id = ? LIMIT 1").bind(row.catalog_item_id).first();
+    if (published?.status !== "published") return reply(request, env, { error: "news_publish_conflict" }, 409);
+    await audit(env, user.id, "news.submission.published", "news_submission", id, { catalog_item_id: row.catalog_item_id });
+    return reply(request, env, { id, catalog_item_id: row.catalog_item_id, status: "published" });
+  }
+  return null;
+}
+
 export async function handleCatalogRoute(request, env, user = null) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -800,6 +861,8 @@ export async function handleCatalogRoute(request, env, user = null) {
   if (!user) return reply(request, env, { error: "unauthorized" }, 401);
   const catalogResponse = await adminCatalog(request, env, user, path, method);
   if (catalogResponse) return catalogResponse;
+  const newsResponse = await adminNewsWorkflow(request, env, user, path, method);
+  if (newsResponse) return newsResponse;
   const uploadResponse = await adminUploads(request, env, user, path, method);
   if (uploadResponse) return uploadResponse;
   return reply(request, env, { error: "not_found" }, 404);
