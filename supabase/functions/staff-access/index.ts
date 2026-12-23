@@ -1,0 +1,146 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+});
+const encoder = new TextEncoder();
+function safeEqual(a: string, b: string): boolean {
+  const aa = encoder.encode(a), bb = encoder.encode(b);
+  let diff = aa.length ^ bb.length;
+  for (let i = 0; i < Math.max(aa.length, bb.length); i++) diff |= (aa[i] ?? 0) ^ (bb[i] ?? 0);
+  return diff === 0;
+}
+const validUsername = (v: unknown): v is string =>
+  typeof v === "string" && /^[a-zA-Z0-9_.-]{3,24}$/.test(v);
+const validPassword = (v: unknown): v is string => typeof v === "string" && v.length >= 12 && v.length <= 128;
+const emailFor = (username: string) => `${username.toLowerCase()}@staff.detectiveconan.app`;
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!url || !serviceKey) return json({ error: "service_not_configured" }, 503);
+  const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  let body: Record<string, unknown>;
+  try {
+    const raw = await req.text();
+    if (encoder.encode(raw).length > 16 * 1024) return json({ error: "payload_too_large" }, 413);
+    body = JSON.parse(raw);
+  } catch { return json({ error: "invalid_json" }, 400); }
+  const action = String(body.action ?? "");
+
+  if (action === "bootstrap") {
+    const expected = Deno.env.get("OWNER_BOOTSTRAP_SECRET") ?? "";
+    if (!expected || !safeEqual(String(body.bootstrap_secret ?? ""), expected)) return json({ error: "unauthorized" }, 401);
+    if (!validUsername(body.username) || !validPassword(body.password)) return json({ error: "invalid_credentials" }, 400);
+    const { count, error: countError } = await db.from("staff_accounts").select("id", { count: "exact", head: true }).eq("role", "owner");
+    if (countError) return json({ error: "database_error" }, 500);
+    if ((count ?? 0) > 0) return json({ error: "owner_already_initialized" }, 409);
+    const username = body.username.trim();
+    const { data: created, error: createError } = await db.auth.admin.createUser({
+      email: emailFor(username), password: body.password, email_confirm: true,
+    });
+    if (createError || !created.user) return json({ error: "owner_creation_failed" }, 400);
+    const { error } = await db.from("staff_accounts").insert({
+      id: created.user.id, username, username_normalized: username.toLowerCase(),
+      role: "owner", active: true,
+    });
+    if (error) {
+      await db.auth.admin.deleteUser(created.user.id);
+      return json({ error: "owner_creation_failed" }, 500);
+    }
+    return json({ ok: true });
+  }
+
+  if (action === "request") {
+    const expected = Deno.env.get("STAFF_SHARED_PASSWORD") ?? "";
+    if (!expected || !safeEqual(String(body.shared_password ?? ""), expected)) return json({ error: "invalid_shared_password" }, 401);
+    if (!validUsername(body.username) || !validPassword(body.password)) return json({ error: "invalid_request" }, 400);
+    const username = body.username.trim();
+    const normalized = username.toLowerCase();
+    const { data: existing } = await db.from("staff_access_requests").select("id").eq("username_normalized", normalized).maybeSingle();
+    const { data: existingStaff } = await db.from("staff_accounts").select("id").eq("username_normalized", normalized).maybeSingle();
+    if (existing || existingStaff) return json({ error: "username_unavailable" }, 409);
+    const { data: created, error: createError } = await db.auth.admin.createUser({
+      email: emailFor(username), password: body.password, email_confirm: true,
+    });
+    if (createError || !created.user) return json({ error: "username_unavailable" }, 409);
+    const { error: accountError } = await db.from("staff_accounts").insert({
+      id: created.user.id, username, username_normalized: normalized, role: "viewer", active: false,
+    });
+    const { error: requestError } = accountError ? { error: accountError } : await db.from("staff_access_requests").insert({
+      auth_user_id: created.user.id, username, username_normalized: normalized, status: "pending",
+    });
+    if (accountError || requestError) {
+      await db.auth.admin.deleteUser(created.user.id);
+      return json({ error: "request_creation_failed" }, 500);
+    }
+    return json({ ok: true, status: "pending" });
+  }
+
+  const authHeader = req.headers.get("authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  if (!token) return json({ error: "unauthorized" }, 401);
+  const { data: authData, error: authError } = await db.auth.getUser(token);
+  if (authError || !authData.user) return json({ error: "unauthorized" }, 401);
+  const actorId = authData.user.id;
+  const { data: actor, error: actorError } = await db.from("staff_accounts")
+    .select("id,username,role,active").eq("id", actorId).maybeSingle();
+  if (actorError || !actor || !actor.active) return json({ error: "staff_inactive" }, 403);
+
+  if (action === "me") return json({ user: { id: actor.id, username: actor.username, role: actor.role, active: actor.active } });
+
+  if (action === "pending_requests") {
+    if (!["owner", "administrator"].includes(actor.role)) return json({ error: "forbidden" }, 403);
+    const { data, error } = await db.from("staff_access_requests")
+      .select("id,auth_user_id,username,status,requested_at").eq("status", "pending")
+      .order("requested_at", { ascending: true }).limit(20);
+    if (error) return json({ error: "database_error" }, 500);
+    return json({ items: data ?? [] });
+  }
+
+  if (action === "staff") {
+    if (actor.role !== "owner") return json({ error: "forbidden" }, 403);
+    const { data, error } = await db.from("staff_accounts")
+      .select("id,username,role,active,created_at").order("created_at", { ascending: true }).limit(100);
+    if (error) return json({ error: "database_error" }, 500);
+    return json({ items: data ?? [] });
+  }
+
+  if (action === "decide_request") {
+    if (!["owner", "administrator"].includes(actor.role)) return json({ error: "forbidden" }, 403);
+    const id = String(body.id ?? "");
+    const approve = body.approve === true;
+    const role = String(body.role ?? "viewer");
+    if (approve && !["administrator", "editor", "moderator", "viewer"].includes(role)) return json({ error: "invalid_role" }, 400);
+    if (approve && role === "administrator" && actor.role !== "owner") return json({ error: "forbidden" }, 403);
+    const { data: requestRow, error: requestError } = await db.from("staff_access_requests")
+      .select("id,auth_user_id,username,status").eq("id", id).eq("status", "pending").maybeSingle();
+    if (requestError || !requestRow) return json({ error: "request_not_pending" }, 404);
+    if (approve) {
+      const { error: updateAccountError } = await db.from("staff_accounts")
+        .update({ role, active: true, created_by: actorId, updated_at: new Date().toISOString() })
+        .eq("id", requestRow.auth_user_id);
+      if (updateAccountError) return json({ error: updateAccountError.code === "23505" ? "administrator_exists" : "database_error" }, 409);
+    }
+    const { error: updateRequestError } = await db.from("staff_access_requests").update({
+      status: approve ? "approved" : "rejected", assigned_role: approve ? role : null,
+      decided_at: new Date().toISOString(), decided_by: actorId,
+    }).eq("id", id).eq("status", "pending");
+    if (updateRequestError) return json({ error: "database_error" }, 500);
+    return json({ ok: true });
+  }
+
+  if (action === "update_staff") {
+    if (actor.role !== "owner") return json({ error: "forbidden" }, 403);
+    const id = String(body.id ?? "");
+    const active = body.active;
+    if (typeof active !== "boolean") return json({ error: "invalid_request" }, 400);
+    const { data: target } = await db.from("staff_accounts").select("role").eq("id", id).maybeSingle();
+    if (!target || target.role === "owner") return json({ error: "forbidden" }, 403);
+    const { error } = await db.from("staff_accounts").update({ active, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) return json({ error: "database_error" }, 500);
+    return json({ ok: true });
+  }
+  return json({ error: "unknown_action" }, 400);
+});
