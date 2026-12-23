@@ -382,6 +382,11 @@ private fun ConanApp(resumeCounter: Int) {
                 )
             }
         }
+        Text(
+            "فكّر بغيرك… لا تنسَ شعب الخيام، فهناك من لم يجد مأوى لينام. 💔🇵🇸",
+            modifier = Modifier.fillMaxWidth().background(Panel).padding(horizontal = 10.dp, vertical = 6.dp),
+            color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center
+        )
         BottomNavigation(tab) { tab = it; section = null }
     }
 
