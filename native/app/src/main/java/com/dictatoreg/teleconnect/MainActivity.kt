@@ -132,8 +132,8 @@ private fun ConanApp(resumeCounter: Int) {
             }
             ownerInitialized = status.optBoolean("owner_initialized", false)
             ownerSetupAvailable = status.optBoolean("owner_setup_available", false)
-            val storageConnected = status.optBoolean("storage_channel_connected", false)
-            if (ownerInitialized == true && !storageConnected) ownerSetupAvailable = true
+            val storageVerified = status.optBoolean("storage_channel_verified", false)
+            if (ownerInitialized == true && !storageVerified) ownerSetupAvailable = true
             if (ownerInitialized == true) {
                 context.getSharedPreferences("conan_platform_state", android.content.Context.MODE_PRIVATE)
                     .edit().putBoolean("owner_initialized", true).apply()
