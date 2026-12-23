@@ -19,7 +19,7 @@ class SupabaseStaffApiClient {
   final http.Client _client;
   final FlutterSecureStorage _storage;
   static const _projectUrl = 'https://bowimjcgqkdaxnsbnuca.supabase.co';
-  static const _publishableKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+  static const _publishableKey = 'sb_publishable_JOsDvoTixDLOiUqsMklZ2Q_naNtShjE';
   static const _accessKey = 'supabase_staff_access_token';
   static const _refreshKey = 'supabase_staff_refresh_token';
   static const _emailDomain = '@staff.detectiveconan.app';
@@ -57,7 +57,7 @@ class SupabaseStaffApiClient {
       'invalid_role' => 'الدور المحدد غير صالح.',
       _ => status == 401
           ? 'بيانات الدخول غير صحيحة.'
-          : 'تعذر إتمام الطلب. (\${code ?? status.toString()})',
+          : 'تعذر إتمام الطلب. (${code ?? status.toString()})',
     };
   }
 
