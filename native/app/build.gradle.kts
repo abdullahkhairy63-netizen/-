@@ -17,11 +17,25 @@ val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY"
     .orElse("sb_publishable_JOsDvoTixDLOiUqsMklZ2Q_naNtShjE")
     .get()
 
+val approvedLauncherIcon = layout.projectDirectory.file("icon/app_icon.png.b64")
+val generatedLauncherRes = layout.buildDirectory.dir("generated/res/approvedLauncherIcon")
+val generateApprovedLauncherIcon = tasks.register("generateApprovedLauncherIcon") {
+    inputs.file(approvedLauncherIcon)
+    outputs.file(generatedLauncherRes.map { it.file("mipmap-nodpi/ic_launcher.png") })
+    doLast {
+        val output = generatedLauncherRes.get().file("mipmap-nodpi/ic_launcher.png").asFile
+        output.parentFile.mkdirs()
+        output.writeBytes(java.util.Base64.getDecoder().decode(approvedLauncherIcon.asFile.readText().trim()))
+    }
+}
+
 android {
     namespace = "com.dictatoreg.teleconnect"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
+
+    sourceSets.getByName("main").res.srcDir(generatedLauncherRes)
 
     defaultConfig {
         applicationId = "com.dictatoreg.teleconnect"
@@ -101,3 +115,5 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+tasks.named("preBuild").configure { dependsOn(generateApprovedLauncherIcon) }
