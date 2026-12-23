@@ -24,4 +24,4 @@ The webhook stores Telegram message references and metadata only. Media bytes re
 
 ## Deployment boundary
 
-The source changes are not a production deployment. Keep the existing Telegram webhook unchanged until the Supabase migrations and Edge Functions have been reviewed, deployed and tested. Never put the bot token, service-role key, owner session or bootstrap secret in Flutter/Android source or Git.
+The source changes are not a production deployment. The live project still runs `telegram-webhook` v5 and `staff-access` v7, and the new migrations are not applied. Keep the production webhook unchanged until the migrations and Edge Functions have been reviewed, deployed and tested. Never put the bot token, service-role key, owner session or bootstrap secret in Flutter/Android source or Git.
