@@ -100,6 +100,43 @@ private fun ConanApp(resumeCounter: Int) {
     var setupError by remember { mutableStateOf<String?>(null) }
     var setupRetry by remember { mutableIntStateOf(0) }
     var entryChoiceDismissed by remember { mutableStateOf(true) }
+    var availableUpdate by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var updateCheckDone by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val latest = withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = (java.net.URL("https://api.github.com/repos/abdullahkhairy63-netizen/-/releases/latest")
+                    .openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "Detective-Conan-Android")
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                }
+                try {
+                    if (connection.responseCode !in 200..299) return@runCatching null
+                    val release = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    if (release.optBoolean("draft", true) || release.optBoolean("prerelease", true)) return@runCatching null
+                    val tag = release.optString("tag_name").removePrefix("v").trim()
+                    val current = BuildConfig.VERSION_NAME.removePrefix("v").trim()
+                    fun versionParts(value: String) = value.split(".", "-", "+").take(3).map { it.toIntOrNull() ?: 0 }
+                    val remoteParts = versionParts(tag)
+                    val localParts = versionParts(current)
+                    val newer = (0..2).firstNotNullOfOrNull { index ->
+                        (remoteParts.getOrElse(index) { 0 }).compareTo(localParts.getOrElse(index) { 0 }).takeIf { it != 0 }
+                    } == 1
+                    val assets = release.optJSONArray("assets") ?: org.json.JSONArray()
+                    val apk = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+                        .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                    if (!newer || apk == null) null else Triple(tag, apk.optString("browser_download_url"), release.optString("body"))
+                } finally { connection.disconnect() }
+            }.getOrNull()
+        }
+        availableUpdate = latest
+        updateCheckDone = true
+    }
 
     // Platform setup is checked once per app launch, not on every return from
     // login, playback or settings. A failed initial check can be retried explicitly.
@@ -321,6 +358,30 @@ private fun ConanApp(resumeCounter: Int) {
                 loadingQualities = false
             }
         }
+    }
+
+    availableUpdate?.let { update ->
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            title = { Text("تحديث جديد متاح") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("الإصدار الحالي: ${BuildConfig.VERSION_NAME}")
+                    Text("الإصدار الجديد: ${update.first}")
+                    if (update.third.isNotBlank()) Text(update.third.take(700))
+                    Text("سيتم فتح صفحة تنزيل APK. بعد اكتمال التنزيل، افتح الملف وأكد التثبيت.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(update.second)))
+                    }
+                    availableUpdate = null
+                }) { Text("تنزيل التحديث") }
+            },
+            dismissButton = { TextButton(onClick = { availableUpdate = null }) { Text("لاحقًا") } }
+        )
     }
 
     if (setupLoading) {
