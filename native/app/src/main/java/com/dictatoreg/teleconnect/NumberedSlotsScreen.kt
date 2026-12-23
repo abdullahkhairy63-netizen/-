@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import android.content.Context
 import androidx.compose.ui.unit.dp
 import com.dictatoreg.teleconnect.catalog.ConanCatalogItem
+import com.dictatoreg.teleconnect.catalog.PublicCatalogClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -37,35 +38,29 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
             val cacheKey = "$type:$start"
             val cached = cache.getString(cacheKey, null)
             val result = withContext(Dispatchers.IO) {
-                val base = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
+                val base = BuildConfig.SUPABASE_URL.trimEnd('/')
                 require(base.startsWith("https://"))
-                val c = if (cached == null) URL("$base/v1/catalog/slots?type=$type&start=$start").openConnection() as HttpURLConnection else null
-                c?.connectTimeout = 12000
-                c?.readTimeout = 20000
-                try {
-                    val payload = cached ?: run {
-                        check(c != null && c.responseCode in 200..299) { "تعذر تحميل الفهرس" }
-                        c.inputStream.bufferedReader().use { it.readText() }.also { cache.edit().putString(cacheKey, it).apply() }
-                    }
-                    val root = JSONObject(payload)
-                    val rows = root.getJSONArray("items")
-                    val published = (0 until rows.length()).map { i ->
-                        val row = rows.getJSONObject(i)
-                        val n = row.getInt("number")
-                        val entry = row.optJSONObject("entry")
-                        val item = if (row.optString("state") == "published" && entry != null) ConanCatalogItem(
-                            id = entry.getString("id"), title = entry.optString("title"),
-                            description = entry.optString("synopsis").takeUnless { it == "null" }.orEmpty(),
-                            kind = if (type == "episodes") "episode" else "chapter",
-                            remoteSlug = entry.optString("parent_slug"), entryNumber = n
-                        ) else null
-                        NumberSlot(n, item)
-                    }
-                    val byNumber = published.associateBy { it.number }
-                    val total = maxOf(if (type == "episodes") 1225 else 1000, root.optInt("total"))
-                    val page = (start..minOf(start + 19, total)).map { n -> byNumber[n] ?: NumberSlot(n, null) }
-                    page to if (start + 20 <= total) start + 20 else null
-                } finally { c?.disconnect() }
+                val payload = cached ?: PublicCatalogClient()
+                    .fetchNumberedSlotsPage(base, type, start).toString()
+                    .also { cache.edit().putString(cacheKey, it).apply() }
+                val root = JSONObject(payload)
+                val rows = root.getJSONArray("items")
+                val published = (0 until rows.length()).map { i ->
+                    val row = rows.getJSONObject(i)
+                    val n = row.getInt("number")
+                    val entry = row.optJSONObject("entry")
+                    val item = if (row.optString("state") == "published" && entry != null) ConanCatalogItem(
+                        id = entry.getString("id"), title = entry.optString("title"),
+                        description = entry.optString("synopsis").takeUnless { it == "null" }.orEmpty(),
+                        kind = if (type == "episodes") "episode" else "chapter",
+                        remoteSlug = entry.optString("parent_slug"), entryNumber = n
+                    ) else null
+                    NumberSlot(n, item)
+                }
+                val byNumber = published.associateBy { it.number }
+                val total = maxOf(if (type == "episodes") 1225 else 1000, root.optInt("total"))
+                val page = (start..minOf(start + 19, total)).map { n -> byNumber[n] ?: NumberSlot(n, null) }
+                page to if (start + 20 <= total) start + 20 else null
             }
             slots = slots + result.first
             next = result.second
