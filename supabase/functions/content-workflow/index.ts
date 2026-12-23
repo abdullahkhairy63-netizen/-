@@ -114,6 +114,17 @@ Deno.serve(async (req: Request) => {
     }
     return json(data ?? { ok: true });
   }
+  if (action === "cancel_request") {
+    if (!canReview) return json({ error: "forbidden" }, 403);
+    const { data, error } = await db.rpc("cancel_content_request", {
+      p_request_id: requestId, p_actor_id: actor.id,
+    });
+    if (error) {
+      if ((error.message ?? "").includes("invalid_request_state")) return json({ error: "invalid_request_state" }, 409);
+      return json({ error: "request_cancel_failed" }, 500);
+    }
+    return json(data ?? { ok: true });
+  }
   if (action === "verify_request") {
     if (!canPublish) return json({ error: "forbidden" }, 403);
     const { data, error } = await db.rpc("verify_content_request", { p_request_id: requestId, p_actor_id: actor.id });
