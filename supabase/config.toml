@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.storage-channel]
 verify_jwt = false
+
+[functions.storage-channel]
+verify_jwt = false
