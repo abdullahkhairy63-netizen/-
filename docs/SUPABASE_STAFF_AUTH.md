@@ -9,7 +9,7 @@ This is the active staff identity and access path for the Flutter app. It replac
 - `staff_accounts` and `staff_access_requests` have RLS enabled and no direct grants to `anon` or `authenticated`. Only the Edge Function's service role can read or mutate them.
 - The app contains only the Supabase publishable key. The service-role key is never shipped to the app.
 - The Edge Function validates the caller's Supabase Auth JWT and enforces roles on the server.
-- Exactly one owner and at most one administrator are enforced by unique partial indexes. An administrator cannot appoint another administrator or change owner access.
+- Exactly one owner and at most one administrator are enforced by unique partial indexes. An administrator can list and activate/deactivate ordinary staff, but cannot view or change the owner/administrator account or appoint another administrator.
 - New accounts are inactive until an authorized owner/administrator approves them. The account's own password is distinct from the shared team invitation password.
 
 ## Required Edge Function secrets
