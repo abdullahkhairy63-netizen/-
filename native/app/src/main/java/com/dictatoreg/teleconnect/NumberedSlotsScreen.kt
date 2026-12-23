@@ -36,13 +36,18 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
         error = null
         try {
             val cacheKey = "$type:$start"
-            val cached = cache.getString(cacheKey, null)
+            val cachedAt = cache.getLong("$cacheKey:time", 0L)
+            val cacheFresh = System.currentTimeMillis() - cachedAt < 5 * 60 * 1000L
+            val cached = cache.getString(cacheKey, null).takeIf { cacheFresh }
             val result = withContext(Dispatchers.IO) {
                 val base = BuildConfig.SUPABASE_URL.trimEnd('/')
                 require(base.startsWith("https://"))
                 val payload = cached ?: PublicCatalogClient()
                     .fetchNumberedSlotsPage(base, type, start).toString()
-                    .also { cache.edit().putString(cacheKey, it).apply() }
+                    .also {
+                        cache.edit().putString(cacheKey, it)
+                            .putLong("$cacheKey:time", System.currentTimeMillis()).apply()
+                    }
                 val root = JSONObject(payload)
                 val rows = root.getJSONArray("items")
                 val published = (0 until rows.length()).map { i ->
@@ -62,7 +67,8 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
                 val page = (start..minOf(start + 19, total)).map { n -> byNumber[n] ?: NumberSlot(n, null) }
                 page to if (start + 20 <= total) start + 20 else null
             }
-            slots = slots + result.first
+            val refreshedNumbers = result.first.map { it.number }.toSet()
+            slots = slots.filterNot { it.number in refreshedNumbers } + result.first
             next = result.second
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -84,7 +90,10 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(slots, key = { it.number }) { slot ->
                 OutlinedButton(onClick = { slot.item?.let(onOpen) ?: run { emptyNumber = slot.number } }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (type == "episodes") "الحلقة ${slot.number}" else "الفصل ${slot.number}")
+                    Text(
+                        (if (type == "episodes") "الحلقة ${slot.number}" else "الفصل ${slot.number}") +
+                            if (slot.item == null) " • لا شيء هنا" else ""
+                    )
                 }
             }
             item {
