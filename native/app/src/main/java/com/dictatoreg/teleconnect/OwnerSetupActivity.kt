@@ -133,11 +133,6 @@ private fun OwnerSetupScreen(
         }.onFailure { message = it.message ?: "تعذر الاتصال بـSupabase." }
     }
 
-    fun authenticateOwner(): String {
-        // Placeholder for the coroutine action below; never run network work on the UI thread.
-        return ownerAccessToken
-    }
-
     fun setupStorage() {
         if (busy) return
         val cleanUsername = username.trim()
