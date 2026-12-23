@@ -21,7 +21,6 @@ Supabase is the only approved backend for the active rebuild. Cloudflare Worker/
 - [VLC-class player decision and test matrix](docs/PLAYER_ENGINE_DECISION.md)
 - [TDLib storage port plan](docs/TDLIB_STORAGE_PORT_PLAN.md)
 - [Public playback delivery decision](docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md)
-- [Telegram bot setup (not needed yet)](docs/TELEGRAM_BOT_SETUP.md)
 - [Dictator engineering standards](docs/DICTATOR_ENGINEERING.md)
 
 ## Development workflow
