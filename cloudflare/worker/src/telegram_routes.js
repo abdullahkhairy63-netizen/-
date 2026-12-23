@@ -1,3 +1,4 @@
+import { createContentRequest, bindRequestMessage, receiveContent, approveContent } from "./content_workflow.js";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store"
@@ -224,6 +225,32 @@ async function webhook(request, env) {
     return json({ error: "invalid_json" }, 400);
   }
   if (!Number.isInteger(update?.update_id)) return json({ ok: true, ignored: true });
+  // New Supabase workflow: only replies to a registered request in the storage channel.
+  if (update.callback_query?.data?.startsWith("tc_content:")) {
+    const q = update.callback_query;
+    const id = String(q.data).slice("tc_content:".length);
+    let approved = false;
+    try {
+      if (/^[a-f0-9-]{36}$/i.test(id) &&
+          String(q.message?.chat?.id) === storageId &&
+          (await approvedTelegramUsers(env)).has(String(q.from?.id))) {
+        approved = await approveContent(env, id, storageId, q.message.message_id);
+      }
+      await telegramApi(env, "answerCallbackQuery", { callback_query_id: q.id,
+        text: approved ? "تم الاعتماد، بانتظار التحقق والنشر." : "تعذر الاعتماد أو الطلب غير مكتمل.",
+        show_alert: !approved });
+      return json({ ok: true, approved });
+    } catch { return json({ error: "content_approval_failed" }, 500); }
+  }
+  if (update.channel_post && String(update.channel_post.chat?.id) === storageId &&
+      update.channel_post.reply_to_message?.message_id && env.SUPABASE_URL) {
+    try {
+      const m = update.channel_post;
+      if (await receiveContent(env, m, qualityFrom((m.caption || "") + " " + (m.video?.file_name || m.document?.file_name || "")))) {
+        return json({ ok: true, received: true });
+      }
+    } catch { return json({ error: "content_intake_failed" }, 500); }
+  }
   // Private /start is independent of channel setup; no privileged data is returned.
   if (update.message) {
     const message = update.message;
@@ -367,6 +394,27 @@ export async function handleTelegramRoute(request, env, user = null) {
   const method = request.method.toUpperCase();
 
   if (method === "POST" && path === "/v1/telegram/webhook") return webhook(request, env);
+
+  if (method === "POST" && path === "/v1/admin/telegram/content-requests") {
+    if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
+    const storageId = await getStorageChatId(env);
+    if (!storageId || !env.TELEGRAM_BOT_TOKEN) return corsJson(request, env, { error: "storage_not_configured" }, 503);
+    let body;
+    try { body = await request.json(); } catch { return corsJson(request, env, { error: "invalid_json" }, 400); }
+    if (!body || typeof body.catalog_item_id !== "string" || !["episode","chapter","news","video"].includes(body.kind) ||
+        (body.expected_qualities != null && (!Array.isArray(body.expected_qualities) || body.expected_qualities.some(q => typeof q !== "string" || q.length > 32)))) {
+      return corsJson(request, env, { error: "invalid_request" }, 400);
+    }
+    try {
+      const row = await createContentRequest(env, body);
+      const sent = await telegramApi(env, "sendMessage", { chat_id: storageId,
+        text: "طلب محتوى: " + body.kind + "\\nمعرّف الطلب: " + row.id + "\\nرد على الرسالة بالمحتوى المطلوب ثم اضغط اعتماد.",
+        reply_markup: { inline_keyboard: [[{ text: "اعتماد المحتوى", callback_data: "tc_content:" + row.id }]] } });
+      const bound = await bindRequestMessage(env, row.id, storageId, sent.message_id);
+      if (!bound?.length) return corsJson(request, env, { error: "request_binding_failed", request_id: row.id }, 502);
+      return corsJson(request, env, { request: bound[0] }, 201);
+    } catch { return corsJson(request, env, { error: "content_request_failed" }, 502); }
+  }
 
   if (method === "GET" && path === "/v1/admin/telegram/approved-requests") {
     if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
