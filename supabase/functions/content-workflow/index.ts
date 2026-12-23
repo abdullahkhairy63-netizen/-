@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
       "رمز الطلب: " + requestId,
       "ارفع الملفات مباشرة في القناة بدون الرد على رسالة الطلب. ارفع الجودات المتاحة فقط.",
       "بعد الانتهاء اضغط زر تم الرفع، أو اكتب /done " + requestId + "، وسيعرض البوت الملفات والجودات التي وصلت فعلًا.",
-    ].join("\\n");
+    ].join("\n");
     let sent: Record<string, any>;
     try {
       sent = await telegram(botToken, "sendMessage", {
