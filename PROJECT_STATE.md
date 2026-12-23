@@ -394,3 +394,7 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - Latest Android CI run after these changes: queued/pending at the time of this update; compilation is not yet verified. Release job remains gated off on the feature branch.
 
 - Follow-up: numbered episode (1–1225+) and manga chapter (1–1000+) slot reads now use Supabase PostgREST rather than the Cloudflare `/v1/catalog/slots` endpoint. The Android screen still generates empty numbered placeholders locally and opens only published entries with approved media. Offset pages remain bounded to 20.
+
+
+## Content workflow migration plan — 2026-12-23
+- Documented scope, state transitions and acceptance criteria in docs/SUPABASE_CONTENT_WORKFLOW.md. This is a planning milestone only; no new bot or staff runtime integration has been deployed. Existing feature-branch work and production boundaries remain unchanged.
