@@ -112,7 +112,8 @@ Deno.serve(async (request: Request) => {
         await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
           method: "POST", headers: { "content-type": "application/json" },
           body: JSON.stringify({ chat_id: callbackChatId,
-            message_id: callback.message.message_id, text: summary }),
+            message_id: callback.message.message_id, text: summary,
+            reply_markup: { inline_keyboard: [] } }),
         });
         await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
           method: "POST", headers: { "content-type": "application/json" },
