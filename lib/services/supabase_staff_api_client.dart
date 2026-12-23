@@ -43,12 +43,13 @@ class SupabaseStaffApiClient {
   }
 
   String _message(Map<String, dynamic> data, int status) {
-    final code = (data['error'] ?? data['msg'] ?? data['message'])?.toString();
+    final code = (data['error'] ?? data['msg'] ?? data['message'] ?? data['status'])?.toString();
     return switch (code) {
       'invalid_shared_password' => 'كلمة مرور الفريق المشتركة غير صحيحة.',
       'username_unavailable' => 'اسم المستخدم مستخدم بالفعل.',
       'invalid_credentials' || 'invalid_grant' => 'اسم المستخدم أو كلمة المرور غير صحيحة.',
-      'staff_inactive' => 'الحساب غير مفعّل بعد. انتظر موافقة الإدارة.',
+      'staff_inactive' || 'pending' => 'طلبك قيد المراجعة. انتظر موافقة الإدارة قبل تسجيل الدخول.',
+      'rejected' => 'تم رفض طلب الانضمام. تواصل مع إدارة التطبيق.',
       'request_not_pending' => 'الطلب لم يعد معلّقًا.',
       'administrator_exists' => 'يوجد مدير بالفعل؛ لا يمكن تعيين مدير ثانٍ.',
       'forbidden' => 'ليس لديك صلاحية لتنفيذ هذا الإجراء.',
