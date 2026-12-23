@@ -60,8 +60,8 @@ Deno.serve(async (req: Request) => {
       "طلب إضافة محتوى — المتحري الصغير",
       "النوع: " + kind,
       "الخانة: " + slot,
-      "ارفع الملفات كرد مباشر على هذه الرسالة. ارفع الجودات المتاحة فقط؛ لن نفترض وجود جودة غير مرفوعة.",
-      "بعد اكتمال الرفع، ستراجع الإدارة المحتوى من داخل التطبيق.",
+      "ارفع الملفات مباشرة في القناة بدون الرد على رسالة الطلب. ارفع الجودات المتاحة فقط.",
+      "بعد الانتهاء اكتب /done، وسيعرض البوت الملفات والجودات التي وصلت فعلًا ثم تُراجع من داخل التطبيق.",
     ].join("\n");
     let sent: Record<string, any>;
     try {
@@ -77,6 +77,7 @@ Deno.serve(async (req: Request) => {
     });
     if (error) {
       await telegram(botToken, "deleteMessage", { chat_id: storage.chat_id, message_id: sent.message_id }).catch(() => null);
+      if ((error.message ?? "").includes("active_request_exists")) return json({ error: "active_request_exists" }, 409);
       return json({ error: "content_request_save_failed" }, 500);
     }
     return json({ ok: true, ...data });
