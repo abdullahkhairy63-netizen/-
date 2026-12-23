@@ -404,3 +404,19 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - The new endpoint is POST /v1/admin/telegram/content-requests; requests use the configured storage channel and approval does not publish catalog records.
 - Integration is not deployed or end-to-end tested. The Worker needs Supabase connection configuration and the content_workflow schema must be available through PostgREST before this path can run. Dedicated news-channel routing, verification, publication and admin UI integration remain outstanding. Legacy paths remain in place.
 - No production deployment or main changes.
+
+
+## Supabase-only backend migration — 2026-12-23 (authoritative; supersedes Cloudflare/D1 runtime notes above)
+
+- [x] Owner approved moving the project backend away from Cloudflare. No further Worker/D1 implementation or deployment is authorized for this project.
+- [x] Enabled Row Level Security on `content_workflow.requests`, `submissions`, and `approvals`; verified all three report `rls_enabled=true`.
+- [x] Added private-schema Telegram update tracking and audit tables, with RLS enabled.
+- [x] Added service-role-only SQL RPCs for idempotent Telegram update tracking, news intake, and Telegram approval. Private `content_workflow` tables are accessed through narrowly scoped RPCs; they are not opened to the public client.
+- [x] Added Supabase Edge Function source at `supabase/functions/telegram-webhook/index.ts` and setup guide at `docs/SUPABASE_TELEGRAM_WEBHOOK.md`.
+- [x] Added matching migration files under `supabase/migrations/`; migrations applied to the connected Supabase project.
+- [ ] Add the Telegram bot secrets to Supabase Edge Function secrets, deploy the webhook, and register Telegram webhook only after owner review. No bot token or webhook secret was provided or deployed in this step.
+- [ ] Migrate the Flutter admin login, staff permissions, content verification/publication screens and request creation from the legacy Worker client to Supabase-backed Edge Functions/RPCs.
+- [ ] Complete Supabase catalog CRUD, admin-managed episode routing/cutoff and manga page asset management; preserve all existing viewer features.
+- [ ] Run SQL/RPC tests, Edge Function tests, Android debug CI and full Telegram test-channel workflow. No production bot or app release has been changed.
+
+**Current truth:** the three original workflow tables and two added private workflow tables have RLS enabled. The Telegram webhook code is committed to the feature branch but is not deployed. The Android admin screens still reference `CloudflareApiClient`; the backend migration is therefore in progress, not complete. `main` remains untouched.
