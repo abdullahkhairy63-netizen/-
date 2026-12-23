@@ -47,12 +47,22 @@ Updated: 2026-12-23
 - Conan events section added to the Supabase-backed viewer catalog.
 - Humanitarian footer restored in the app.
 
+## Live Supabase snapshot (read-only inspection, 2026-12-23)
+
+- Applied migrations currently end at `20261223062000_staff_and_workflow_fk_indexes`.
+- Live Edge Functions: `staff-access` version 7 and `telegram-webhook` version 5.
+- The live `telegram-webhook` is still the previous implementation: it expects the old news-channel/approver configuration and reply-based uploads.
+- `storage-channel` and `content-workflow` are not deployed yet.
+- `public.telegram_storage_config` and the new content workflow RPCs do not exist in the live database yet.
+- The current catalog tables have zero catalog items, entries or media; there are no active content requests. The new migration will add only the two structural Conan roots, not fake episodes.
+- The user already confirmed the bot token and webhook secret are in Supabase Secrets. Do not ask to add them again. The new source does not require `TELEGRAM_NEWS_CHAT_ID` or `TELEGRAM_APPROVER_IDS`.
+
 ## Not yet live or verified
 
-- New migrations and Edge Functions are committed as source only; they have **not** been applied/deployed to the Supabase project.
+- The two new migrations and the updated/new Edge Functions are committed as source only; they have **not** been applied/deployed to the Supabase project.
 - Telegram's production webhook has not been changed.
-- The full request → upload → Done → review → verify → publish workflow has not yet been tested against the live bot/channel.
-- Native CI for the latest commit is pending/running; earlier native build run #360 passed before the most recent changes.
+- The full request → direct upload → request-specific Done → review → verify → publish workflow has not yet been tested against the live bot/channel.
+- Native Android CI run #373 passed and uploaded the debug APK artifact. Real-device login, channel membership and playback tests remain outstanding.
 - Real-device Telegram login, channel membership, LibVLC playback, seek and interruption tests remain outstanding.
 - Profile/avatar, comments, ratings, notification parity, offline manga/downloads and full event/profile features still need implementation and tests.
 
