@@ -32,7 +32,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
       }),
       const SizedBox(height: 20), const Text('فريق العمل', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)), const SizedBox(height: 8),
       FutureBuilder<List<Map<String, dynamic>>>(future: _staff, builder: (context, snapshot) {
-        if (snapshot.hasError) return const Text('قائمة الفريق متاحة للمالك فقط.'); if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return const Text('قائمة الفريق متاحة للمالك والمدير ضمن صلاحياته.'); if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
         return Column(children: snapshot.data!.map((member) { final isOwner = member['role'] == 'owner'; final active = member['active'] == 1 || member['active'] == true;
           return Card(child: SwitchListTile(value: isOwner || active, onChanged: isOwner ? null : (value) => _setActive(member, value), title: Text(member['username'] as String? ?? ''), subtitle: Text(isOwner ? 'المالك' : (member['role'].toString() + ' • ' + (active ? 'نشط' : 'معطّل')))));
         }).toList());
