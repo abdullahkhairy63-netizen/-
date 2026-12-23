@@ -31,3 +31,252 @@ CREATE POLICY catalog_media_public_read ON public.catalog_media
 
 REVOKE INSERT, UPDATE, DELETE ON public.catalog_items, public.catalog_entries, public.catalog_media
   FROM anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.create_content_request(
+  p_kind text,
+  p_entry_number integer,
+  p_title text,
+  p_chat_id text,
+  p_request_message_id bigint,
+  p_actor_id uuid
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, content_workflow
+AS $$
+DECLARE
+  v_item_id text;
+  v_entry_id text;
+  v_entry_type text;
+  v_slug text;
+  v_content_type text;
+  v_title text;
+  v_request_id text := gen_random_uuid()::text;
+BEGIN
+  IF p_kind NOT IN ('episode','chapter','news','movie','special','ova','event') THEN
+    RAISE EXCEPTION 'invalid_content_kind';
+  END IF;
+  IF p_kind IN ('episode','chapter') THEN
+    IF p_entry_number IS NULL OR p_entry_number < 1 OR
+       (p_kind = 'episode' AND p_entry_number > 1225) OR
+       (p_kind = 'chapter' AND p_entry_number > 1000) THEN
+      RAISE EXCEPTION 'invalid_entry_number';
+    END IF;
+    v_slug := CASE WHEN p_kind = 'episode' THEN 'conan-episodes' ELSE 'conan-manga' END;
+    SELECT id INTO v_item_id FROM public.catalog_items WHERE slug = v_slug AND status = 'published';
+    IF v_item_id IS NULL THEN RAISE EXCEPTION 'catalog_root_missing'; END IF;
+    v_entry_type := CASE WHEN p_kind = 'episode' THEN 'episode' ELSE 'chapter' END;
+    SELECT id INTO v_entry_id FROM public.catalog_entries
+      WHERE catalog_item_id = v_item_id AND entry_type = v_entry_type
+        AND entry_number = p_entry_number
+        AND (p_kind <> 'episode' OR season_number = 1)
+      LIMIT 1;
+    IF v_entry_id IS NULL THEN
+      v_entry_id := gen_random_uuid()::text;
+      INSERT INTO public.catalog_entries(
+        id,catalog_item_id,entry_type,season_number,entry_number,title,sort_order,status,created_at,updated_at
+      ) VALUES (
+        v_entry_id,v_item_id,v_entry_type,CASE WHEN p_kind='episode' THEN 1 ELSE NULL END,
+        p_entry_number,CASE WHEN p_kind='episode' THEN 'الحلقة ' ELSE 'الفصل ' END || p_entry_number,
+        p_entry_number,'draft',now()::text,now()::text
+      );
+    END IF;
+    v_title := CASE WHEN p_kind='episode' THEN 'الحلقة ' ELSE 'الفصل ' END || p_entry_number;
+  ELSE
+    v_content_type := p_kind;
+    v_title := coalesce(nullif(trim(p_title),''), CASE p_kind
+      WHEN 'news' THEN 'خبر جديد' WHEN 'movie' THEN 'فيلم جديد'
+      WHEN 'special' THEN 'حلقة خاصة جديدة' WHEN 'ova' THEN 'OVA جديدة'
+      ELSE 'حدث جديد' END);
+    v_item_id := gen_random_uuid()::text;
+    v_slug := p_kind || '-' || replace(gen_random_uuid()::text,'-','');
+    INSERT INTO public.catalog_items(
+      id,content_type,slug,title,synopsis,status,created_by,created_at,updated_at
+    ) VALUES (v_item_id,v_content_type,v_slug,left(v_title,180),'','draft',p_actor_id::text,now()::text,now()::text);
+  END IF;
+
+  INSERT INTO content_workflow.requests(
+    id,catalog_item_id,catalog_entry_id,kind,expected_qualities,telegram_chat_id,
+    telegram_request_message_id,status
+  ) VALUES (
+    v_request_id,v_item_id,v_entry_id,p_kind,'{}',p_chat_id,p_request_message_id,'pending'
+  );
+  RETURN jsonb_build_object('id',v_request_id,'catalog_item_id',v_item_id,
+    'catalog_entry_id',v_entry_id,'slot',v_title);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.list_content_requests(p_limit integer DEFAULT 50)
+RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public, content_workflow
+AS $$
+  SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.created_at DESC),'[]'::jsonb)
+  FROM (
+    SELECT r.id,r.kind,r.status,r.created_at,i.title AS item_title,
+      CASE WHEN e.id IS NULL THEN NULL ELSE jsonb_build_object(
+        'id',e.id,'title',e.title,'entry_number',e.entry_number
+      ) END AS entry,
+      coalesce((
+        SELECT jsonb_agg(jsonb_build_object(
+          'id',s.id,'title',s.title,'content',s.content,'quality_label',s.quality_label,
+          'file_size_bytes',s.file_size_bytes,'media_kind',s.media_kind,
+          'media_metadata',s.media_metadata,'status',s.status,'telegram_message_id',s.telegram_message_id
+        ) ORDER BY s.created_at)
+        FROM content_workflow.submissions s WHERE s.request_id = r.id
+      ),'[]'::jsonb) AS submissions
+    FROM content_workflow.requests r
+    JOIN public.catalog_items i ON i.id = r.catalog_item_id
+    LEFT JOIN public.catalog_entries e ON e.id = r.catalog_entry_id
+    ORDER BY r.created_at DESC
+    LIMIT greatest(1,least(coalesce(p_limit,50),100))
+  ) q;
+$$;
+
+CREATE OR REPLACE FUNCTION public.decide_content_request(
+  p_request_id text, p_approve boolean, p_actor_id uuid
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, content_workflow
+AS $$
+DECLARE v_request content_workflow.requests%ROWTYPE; v_count integer;
+BEGIN
+  SELECT * INTO v_request FROM content_workflow.requests WHERE id=p_request_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'request_not_found'; END IF;
+  IF v_request.status NOT IN ('pending','collecting') THEN RAISE EXCEPTION 'invalid_request_state'; END IF;
+  SELECT count(*) INTO v_count FROM content_workflow.submissions
+    WHERE request_id=p_request_id AND status='pending';
+  IF p_approve AND v_count=0 THEN RAISE EXCEPTION 'no_submissions'; END IF;
+  UPDATE content_workflow.submissions SET status=CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END,
+    updated_at=now() WHERE request_id=p_request_id AND status='pending';
+  UPDATE content_workflow.requests SET status=CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END,
+    updated_at=now() WHERE id=p_request_id;
+  INSERT INTO content_workflow.audit_events(id,action,entity_type,entity_id,metadata)
+    VALUES(gen_random_uuid()::text,CASE WHEN p_approve THEN 'content.approved' ELSE 'content.rejected' END,
+      'content_request',p_request_id,jsonb_build_object('actor_id',p_actor_id));
+  RETURN jsonb_build_object('ok',true,'status',CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.verify_content_request(p_request_id text,p_actor_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, content_workflow
+AS $$
+DECLARE v_request content_workflow.requests%ROWTYPE; v_count integer; v_usable integer;
+BEGIN
+  SELECT * INTO v_request FROM content_workflow.requests WHERE id=p_request_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'request_not_found'; END IF;
+  IF v_request.status <> 'approved' THEN RAISE EXCEPTION 'invalid_request_state'; END IF;
+  SELECT count(*),count(*) FILTER (WHERE
+    (v_request.kind IN ('episode','movie','special','ova','event','video') AND
+      (media_kind='video' OR (media_kind='document' AND (
+        lower(coalesce(media_metadata->>'mime_type','')) LIKE 'video/%' OR
+        lower(coalesce(media_metadata->>'file_name','')) ~ '\.(mp4|mkv|mov|webm|m4v)$'
+      ))))
+    OR (v_request.kind='chapter' AND (media_kind='photo' OR lower(coalesce(media_metadata->>'mime_type','')) LIKE 'image/%'))
+  ) INTO v_count,v_usable
+  FROM content_workflow.submissions WHERE request_id=p_request_id AND status='approved';
+  IF v_count=0 THEN RAISE EXCEPTION 'no_approved_submissions'; END IF;
+  IF v_request.kind='news' THEN
+    IF NOT EXISTS(SELECT 1 FROM content_workflow.submissions WHERE request_id=p_request_id
+      AND status='approved' AND length(trim(coalesce(content,'')))>0) THEN
+      RAISE EXCEPTION 'news_text_required';
+    END IF;
+  ELSIF v_usable=0 THEN RAISE EXCEPTION 'no_usable_media';
+  END IF;
+  UPDATE content_workflow.submissions SET status='verified',updated_at=now()
+    WHERE request_id=p_request_id AND status='approved';
+  UPDATE content_workflow.requests SET status='verified',updated_at=now() WHERE id=p_request_id;
+  INSERT INTO content_workflow.audit_events(id,action,entity_type,entity_id,metadata)
+    VALUES(gen_random_uuid()::text,'content.verified','content_request',p_request_id,
+      jsonb_build_object('actor_id',p_actor_id));
+  RETURN jsonb_build_object('ok',true,'status','verified');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.publish_content_request(p_request_id text,p_actor_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, content_workflow
+AS $$
+DECLARE
+  v_request content_workflow.requests%ROWTYPE;
+  v_submission content_workflow.submissions%ROWTYPE;
+  v_media_kind text;
+  v_page integer := 0;
+  v_published integer := 0;
+  v_now text := now()::text;
+  v_mime text;
+  v_name text;
+BEGIN
+  SELECT * INTO v_request FROM content_workflow.requests WHERE id=p_request_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'request_not_found'; END IF;
+  IF v_request.status <> 'verified' THEN RAISE EXCEPTION 'invalid_request_state'; END IF;
+
+  IF v_request.kind='news' THEN
+    SELECT * INTO v_submission FROM content_workflow.submissions
+      WHERE request_id=p_request_id AND status='verified' AND length(trim(coalesce(content,'')))>0
+      ORDER BY created_at LIMIT 1;
+    IF NOT FOUND THEN RAISE EXCEPTION 'news_text_required'; END IF;
+    UPDATE public.catalog_items SET title=left(coalesce(nullif(v_submission.title,''),'خبر جديد'),180),
+      synopsis=left(coalesce(v_submission.content,''),12000),status='published',
+      published_at=v_now,updated_at=v_now WHERE id=v_request.catalog_item_id;
+  ELSE
+    FOR v_submission IN SELECT * FROM content_workflow.submissions
+      WHERE request_id=p_request_id AND status='verified' ORDER BY created_at
+    LOOP
+      v_mime := lower(coalesce(v_submission.media_metadata->>'mime_type',''));
+      v_name := lower(coalesce(v_submission.media_metadata->>'file_name',''));
+      v_media_kind := NULL;
+      IF v_request.kind IN ('episode','movie','special','ova','event','video') THEN
+        IF v_submission.media_kind='video' OR
+          (v_submission.media_kind='document' AND (v_mime LIKE 'video/%' OR v_name ~ '\.(mp4|mkv|mov|webm|m4v)$')) THEN
+          v_media_kind := 'video';
+        END IF;
+      ELSIF v_request.kind='chapter' AND
+        (v_submission.media_kind='photo' OR v_mime LIKE 'image/%') THEN
+        v_media_kind := 'manga_page';
+        v_page := v_page + 1;
+      END IF;
+      IF v_media_kind IS NOT NULL THEN
+        INSERT INTO public.catalog_media(
+          id,catalog_item_id,catalog_entry_id,media_kind,quality_label,telegram_chat_id,
+          telegram_message_id,page_number,status,created_at
+        ) VALUES (
+          gen_random_uuid()::text,
+          CASE WHEN v_request.catalog_entry_id IS NULL THEN v_request.catalog_item_id ELSE NULL END,
+          v_request.catalog_entry_id,v_media_kind,v_submission.quality_label,
+          v_submission.telegram_chat_id,v_submission.telegram_message_id,
+          CASE WHEN v_media_kind='manga_page' THEN v_page ELSE NULL END,'approved',now()
+        );
+        v_published := v_published + 1;
+      END IF;
+    END LOOP;
+    IF v_published=0 THEN RAISE EXCEPTION 'no_publishable_media'; END IF;
+    IF v_request.catalog_entry_id IS NOT NULL THEN
+      UPDATE public.catalog_entries SET status='published',published_at=v_now,updated_at=v_now
+        WHERE id=v_request.catalog_entry_id;
+    ELSE
+      UPDATE public.catalog_items SET status='published',published_at=v_now,updated_at=v_now
+        WHERE id=v_request.catalog_item_id;
+    END IF;
+  END IF;
+
+  UPDATE content_workflow.requests SET status='published',updated_at=now() WHERE id=p_request_id;
+  INSERT INTO content_workflow.audit_events(id,action,entity_type,entity_id,metadata)
+    VALUES(gen_random_uuid()::text,'content.published','content_request',p_request_id,
+      jsonb_build_object('actor_id',p_actor_id,'media_count',v_published));
+  RETURN jsonb_build_object('ok',true,'status','published','media_count',v_published);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_content_request(text,integer,text,text,bigint,uuid) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.list_content_requests(integer) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.decide_content_request(text,boolean,uuid) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.verify_content_request(text,uuid) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.publish_content_request(text,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.create_content_request(text,integer,text,text,bigint,uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.list_content_requests(integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.decide_content_request(text,boolean,uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.verify_content_request(text,uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.publish_content_request(text,uuid) TO service_role;
