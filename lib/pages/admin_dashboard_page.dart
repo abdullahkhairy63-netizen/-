@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
-import '../services/cloudflare_api_client.dart';
+import '../services/supabase_staff_api_client.dart';
 class AdminDashboardPage extends StatefulWidget { const AdminDashboardPage({super.key, required this.username}); final String username; @override State<AdminDashboardPage> createState() => _AdminDashboardPageState(); }
 class _AdminDashboardPageState extends State<AdminDashboardPage> {
-  final _api = CloudflareApiClient(); late Future<List<Map<String, dynamic>>> _requests; late Future<List<Map<String, dynamic>>> _staff; String _role = 'editor'; bool _busy = false;
+  final _api = SupabaseStaffApiClient(); late Future<List<Map<String, dynamic>>> _requests; late Future<List<Map<String, dynamic>>> _staff; String _role = 'editor'; bool _busy = false;
   @override void initState() { super.initState(); _reload(); }
   void _reload() { _requests = _api.pendingRequests(); _staff = _api.staff(); }
   Future<void> _refresh() async { setState(_reload); await Future.wait([_requests, _staff]); }
   Future<void> _decide(String id, bool approve) async {
     setState(() => _busy = true); try { await _api.decideRequest(id: id, approve: approve, role: _role); if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(approve ? 'تم اعتماد طلب المشرف.' : 'تم رفض الطلب.'))); await _refresh();
-    } on CloudflareApiException catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message))); }
+    } on SupabaseStaffApiException catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message))); }
     finally { if (mounted) setState(() => _busy = false); }
   }
-  Future<void> _setActive(Map<String, dynamic> member, bool active) async { try { await _api.updateStaff(id: member['id'] as String, active: active); await _refresh(); } on CloudflareApiException catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message))); } }
+  Future<void> _setActive(Map<String, dynamic> member, bool active) async { try { await _api.updateStaff(id: member['id'] as String, active: active); await _refresh(); } on SupabaseStaffApiException catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message))); } }
   Future<void> _logout() async { await _api.logout(); if (mounted) Navigator.of(context).pop(); }
   @override Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: Scaffold(
     appBar: AppBar(title: const Text('لوحة الإدارة'), actions: [IconButton(tooltip: 'تسجيل الخروج', onPressed: _logout, icon: const Icon(Icons.logout_rounded))]),
