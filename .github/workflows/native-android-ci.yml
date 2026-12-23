@@ -5,6 +5,7 @@ on:
     branches: ["feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild"]
     paths:
       - "native/**"
+      - "supabase/**"
       - ".github/workflows/native-android-ci.yml"
   pull_request:
     branches: [main]
@@ -43,11 +44,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.7.0"
-      - name: Build TeleConnect debug APK
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Functions
+        run: |
+          deno check supabase/functions/staff-access/index.ts
+          deno check supabase/functions/storage-channel/index.ts
+          deno check supabase/functions/content-workflow/index.ts
+          deno check supabase/functions/telegram-webhook/index.ts
+      - name: Build Detective Conan debug APK
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          TELECONNECT_API_BASE_URL: https://teleconnect-api.bndf1562.workers.dev
         run: gradle -p native :app:assembleDebug --stacktrace
       - name: Upload universal debug APK
         uses: actions/upload-artifact@v4
@@ -104,7 +113,6 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          TELECONNECT_API_BASE_URL: https://teleconnect-api.bndf1562.workers.dev
         run: gradle -p native :app:assembleRelease --stacktrace
       - name: Verify APK signature
         run: |
