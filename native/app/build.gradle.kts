@@ -37,7 +37,7 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
 
-    sourceSets.getByName("main").res.srcDir(generatedLauncherRes)
+    sourceSets.getByName("main").res.srcDir(generatedLauncherRes.get().asFile)
 
     defaultConfig {
         applicationId = "com.dictatoreg.teleconnect"
