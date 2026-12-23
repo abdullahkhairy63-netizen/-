@@ -287,6 +287,20 @@ BEGIN
         DO UPDATE SET telegram_chat_id=EXCLUDED.telegram_chat_id,
           telegram_message_id=EXCLUDED.telegram_message_id,created_at=now();
         v_published := v_published + 1;
+      ELSIF v_media_kind='video' AND v_request.catalog_entry_id IS NOT NULL THEN
+        INSERT INTO public.catalog_media(
+          id,catalog_item_id,catalog_entry_id,media_kind,quality_label,telegram_chat_id,
+          telegram_message_id,status,created_at
+        ) VALUES (gen_random_uuid()::text,NULL,v_request.catalog_entry_id,'video',NULL,
+          v_submission.telegram_chat_id,v_submission.telegram_message_id,'approved',now());
+        v_published := v_published + 1;
+      ELSIF v_media_kind='video' AND v_request.catalog_entry_id IS NULL THEN
+        INSERT INTO public.catalog_media(
+          id,catalog_item_id,catalog_entry_id,media_kind,quality_label,telegram_chat_id,
+          telegram_message_id,status,created_at
+        ) VALUES (gen_random_uuid()::text,v_request.catalog_item_id,NULL,'video',NULL,
+          v_submission.telegram_chat_id,v_submission.telegram_message_id,'approved',now());
+        v_published := v_published + 1;
       ELSIF v_media_kind='manga_page' THEN
         INSERT INTO public.catalog_media(
           id,catalog_item_id,catalog_entry_id,media_kind,quality_label,telegram_chat_id,
