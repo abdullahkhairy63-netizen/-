@@ -373,3 +373,13 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [x] Kept the feature-branch debug APK build enabled for verification.
 - [ ] Verify debug APK build run 51213925899 before proceeding to the next native implementation milestone.
 - [ ] Ads/rewarded-ad work is deferred; it is not part of the current build scope.
+
+
+## Supabase catalog migration — 2026-12-23
+- [x] Confirmed the connected Supabase project is healthy and contains the initial `catalog_items`, `catalog_entries`, and `catalog_media` tables; all three are currently empty.
+- [x] Added least-privilege public SELECT grants and RLS policies: viewers can read published catalog items/entries and approved media only. No public write policies were added.
+- [x] Revoked direct execution of the public `rls_auto_enable()` SECURITY DEFINER trigger function; Supabase security advisor now reports no warning findings.
+- [x] Replaced Android public catalog and quality lookups with Supabase PostgREST requests using the publishable key; pagination remains bounded to 20 records.
+- [ ] Verify Android compilation for the Supabase client and exercise real PostgREST queries against published test records.
+- [ ] Remaining backend migration: owner/staff authentication and permissions, bot webhook/upload approval, numbered episode/chapter slots, characters, quiz data, manga page assets, comments/ratings and notifications. The legacy Worker is still used by bootstrap/staff flows until those are migrated; do not claim Cloudflare removal yet.
+- [ ] Supabase currently has no catalog records, so empty viewer sections are expected until real content is added through the migrated admin workflow.
