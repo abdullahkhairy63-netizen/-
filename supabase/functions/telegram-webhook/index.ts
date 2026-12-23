@@ -73,24 +73,63 @@ Deno.serve(async (request: Request) => {
   if (!Number.isSafeInteger(update.update_id)) return json({ ok: true, ignored: true });
 
   const message = update.channel_post;
+  const callback = update.callback_query;
   const { data: firstDelivery, error: insertError } = await db.rpc("begin_telegram_update", {
     p_update_id: update.update_id,
-    p_update_type: message ? "channel_post" : "other",
+    p_update_type: message ? "channel_post" : callback ? "callback_query" : "other",
   });
   if (insertError) return json({ error: "update_store_failed" }, 503);
   if (firstDelivery !== true) return json({ ok: true, duplicate: true });
 
   try {
+    const { data: storage, error: storageError } = await db.from("telegram_storage_config")
+      .select("chat_id,bot_verified_at").eq("singleton", true).maybeSingle();
+    if (storageError) throw new Error("storage_config_read_failed");
+
+    const callbackChatId = String(callback?.message?.chat?.id ?? "");
+    const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
+    if (callback) {
+      if (!storage?.chat_id || !storage.bot_verified_at || callbackChatId !== storage.chat_id ||
+          callback.data !== "tc_upload_done" || !botToken) {
+        await db.rpc("finish_telegram_update", {
+          p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
+        });
+        return json({ ok: true, ignored: true });
+      }
+      const { data: completed, error: completeError } = await db.rpc("complete_telegram_upload_request", {
+        p_chat_id: callbackChatId,
+      });
+      if (completeError) throw new Error("upload_completion_failed");
+      if (!completed?.accepted) {
+        await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ callback_query_id: callback.id, text: "ارفع ملفًا واحدًا على الأقل أولًا.", show_alert: true }),
+        });
+      } else {
+        const qualities = Array.isArray(completed.qualities) && completed.qualities.length
+          ? completed.qualities.join("، ") : "لم تُحدد جودة في وصف الملفات";
+        const summary = `تم استلام ${completed.submission_count} ملف. الجودات المتاحة: ${qualities}. أُرسل الطلب للمراجعة داخل التطبيق.`;
+        await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ chat_id: callbackChatId,
+            message_id: callback.message.message_id, text: summary }),
+        });
+        await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ callback_query_id: callback.id, text: "تم إرسال المحتوى للمراجعة." }),
+        });
+      }
+      await db.rpc("finish_telegram_update", {
+        p_update_id: update.update_id, p_status: completed?.accepted ? "processed" : "ignored", p_error_code: null,
+      });
+      return json({ ok: true, upload_completed: Boolean(completed?.accepted), reason: completed?.reason ?? null });
+    }
     if (!message) {
       await db.rpc("finish_telegram_update", {
         p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
       });
       return json({ ok: true, ignored: true });
     }
-
-    const { data: storage, error: storageError } = await db.from("telegram_storage_config")
-      .select("chat_id,bot_verified_at").eq("singleton", true).maybeSingle();
-    if (storageError) throw new Error("storage_config_read_failed");
 
     const chatId = String(message.chat?.id ?? "");
     if (!storage?.chat_id || !storage.bot_verified_at || chatId !== storage.chat_id || message.from?.is_bot === true) {
@@ -101,7 +140,6 @@ Deno.serve(async (request: Request) => {
     }
 
     const text = String(message.text ?? message.caption ?? "").trim();
-    const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
     if (/^\/done(?:@\w+)?(?:\s|$)/i.test(text)) {
       if (!botToken) throw new Error("telegram_bot_not_configured");
       const { data: completed, error: completeError } = await db.rpc("complete_telegram_upload_request", {
@@ -111,10 +149,10 @@ Deno.serve(async (request: Request) => {
       if (completed?.accepted) {
         const qualities = Array.isArray(completed.qualities) && completed.qualities.length
           ? completed.qualities.join("، ") : "لم تُحدد جودة في وصف الملفات";
-        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ chat_id: chatId,
-            text: `تم استلام ${completed.submission_count} ملف. الجودات المسجلة: ${qualities}. أُرسل الطلب للمراجعة داخل التطبيق.` }),
+          body: JSON.stringify({ chat_id: chatId, message_id: completed.request_message_id,
+            text: `تم استلام ${completed.submission_count} ملف. الجودات المتاحة: ${qualities}. أُرسل الطلب للمراجعة داخل التطبيق.` }),
         });
       }
       await db.rpc("finish_telegram_update", {
