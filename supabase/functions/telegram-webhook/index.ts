@@ -124,7 +124,9 @@ Deno.serve(async (request: Request) => {
       if (!completed?.accepted) {
         await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ callback_query_id: callback.id, text: "ارفع ملفًا واحدًا على الأقل أولًا.", show_alert: true }),
+          body: JSON.stringify({ callback_query_id: callback.id,
+            text: completed?.reason === "no_submissions" ? "ارفع ملفًا واحدًا على الأقل أولًا." : "هذا الطلب لم يعد مفتوحًا.",
+            show_alert: true }),
         });
       } else {
         const qualities = Array.isArray(completed.qualities) && completed.qualities.length
@@ -162,7 +164,20 @@ Deno.serve(async (request: Request) => {
     }
 
     const text = String(message.text ?? message.caption ?? "").trim();
+    const doneCommand = /^\/done(?:@\w+)?(?:\s|$)/i.test(text);
     const doneMatch = text.match(/^\/done(?:@\w+)?\s+([0-9a-f-]{36})$/i);
+    if (doneCommand && !doneMatch) {
+      if (botToken) {
+        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, text: "اضغط زر تم الرفع في رسالة الطلب، أو استخدم /done متبوعًا برمز الطلب كاملًا." }),
+        });
+      }
+      await db.rpc("finish_telegram_update", {
+        p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
+      });
+      return json({ ok: true, ignored: true });
+    }
     if (doneMatch) {
       if (!botToken) throw new Error("telegram_bot_not_configured");
       const { data: completed, error: completeError } = await db.rpc("complete_telegram_upload_request", {
