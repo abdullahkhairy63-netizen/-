@@ -106,6 +106,51 @@ class PublicCatalogClient(
         return CatalogPage(items, if (items.size == pageSize) (offset + items.size).toString() else null)
     }
 
+    fun fetchPublishedCharactersPage(baseUrl: String, cursor: String? = null): CatalogPage {
+        val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val rows = getArray(baseUrl, "character_profiles", listOf(
+            "select" to "id,slug,name,aliases,biography,image_url,status",
+            "status" to "eq.published", "order" to "name.asc",
+            "limit" to pageSize.toString(), "offset" to offset.toString()
+        ))
+        val items = buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val name = row.optString("name").takeIf { it.isNotBlank() } ?: continue
+                val aliases = row.optJSONArray("aliases")
+                val aliasText = aliases?.let { array -> (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.takeIf { it.isNotEmpty() }?.joinToString("، ", prefix = " • ") }.orEmpty()
+                add(ConanCatalogItem(id = id, title = name, description = row.optString("biography").takeUnless { it.isBlank() || it == "null" }.orEmpty(), imageUrl = row.optString("image_url").takeIf { it.startsWith("https://") }.orEmpty(), subtitle = "شخصية" + aliasText, status = "published", kind = "character", remoteSlug = row.optString("slug")))
+            }
+        }
+        return CatalogPage(items, if (items.size == pageSize) (offset + items.size).toString() else null)
+    }
+
+    fun fetchPublishedTriviaPage(baseUrl: String, cursor: String? = null): CatalogPage {
+        val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val rows = getArray(baseUrl, "quiz_questions", listOf(
+            "select" to "id,question,options,correct_option,explanation,category,difficulty,status",
+            "status" to "eq.published", "order" to "created_at.asc",
+            "limit" to pageSize.toString(), "offset" to offset.toString()
+        ))
+        val items = buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val question = row.optString("question").takeIf { it.isNotBlank() } ?: continue
+                val jsonOptions = row.optJSONArray("options") ?: continue
+                if (jsonOptions.length() != 4) continue
+                val options = (0 until jsonOptions.length()).map { jsonOptions.optString(it) }
+                if (options.any(String::isBlank)) continue
+                val correct = row.optInt("correct_option", -1).takeIf { it in 0..3 } ?: continue
+                val category = row.optString("category").takeUnless { it.isBlank() || it == "null" }.orEmpty()
+                val difficulty = row.optString("difficulty").takeUnless { it.isBlank() || it == "null" }.orEmpty()
+                add(ConanCatalogItem(id = id, title = question, description = row.optString("explanation").takeUnless { it.isBlank() || it == "null" }.orEmpty(), subtitle = listOf(category, difficulty).filter(String::isNotBlank).joinToString(" • "), status = "published", kind = "trivia", quizOptions = options, correctOption = correct))
+            }
+        }
+        return CatalogPage(items, if (items.size == pageSize) (offset + items.size).toString() else null)
+    }
+
     fun fetchNews(baseUrl: String): List<ConanCatalogItem> = fetchPublishedItems(baseUrl, "news")
 
     fun fetchQualities(
@@ -174,7 +219,7 @@ class PublicCatalogClient(
     private fun getArray(baseUrl: String, table: String, parameters: List<Pair<String, String>>): JSONArray {
         require(baseUrl.startsWith("https://")) { "Supabase URL must use HTTPS" }
         require(publishableKey.isNotBlank()) { "Supabase publishable key is not configured" }
-        require(table in setOf("catalog_items", "catalog_entries", "catalog_media")) { "Unsupported catalog table" }
+        require(table in setOf("catalog_items", "catalog_entries", "catalog_media", "character_profiles", "quiz_questions")) { "Unsupported catalog table" }
         val query = parameters.joinToString("&") { (key, value) ->
             "${encode(key)}=${encode(value)}"
         }
