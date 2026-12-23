@@ -416,3 +416,20 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.cancel_content_request(text,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_content_request(text,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.set_content_request_prompt(
+  p_request_id text,p_chat_id text,p_message_id bigint
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, content_workflow
+AS $$
+BEGIN
+  UPDATE content_workflow.requests SET telegram_request_message_id=p_message_id,updated_at=now()
+    WHERE id=p_request_id AND telegram_chat_id=p_chat_id
+      AND status IN ('pending','collecting');
+  IF NOT FOUND THEN RAISE EXCEPTION 'request_not_found'; END IF;
+  RETURN jsonb_build_object('ok',true);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.set_content_request_prompt(text,text,bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.set_content_request_prompt(text,text,bigint) TO service_role;
