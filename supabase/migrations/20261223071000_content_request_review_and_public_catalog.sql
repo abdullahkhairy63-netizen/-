@@ -393,3 +393,25 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION public.next_conan_episode_number() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.next_conan_episode_number() TO service_role;
+
+CREATE OR REPLACE FUNCTION public.cancel_content_request(p_request_id text,p_actor_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, content_workflow
+AS $$
+DECLARE v_request content_workflow.requests%ROWTYPE;
+BEGIN
+  SELECT * INTO v_request FROM content_workflow.requests WHERE id=p_request_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'request_not_found'; END IF;
+  IF v_request.status NOT IN ('pending','collecting') THEN RAISE EXCEPTION 'invalid_request_state'; END IF;
+  UPDATE content_workflow.submissions SET status='retired',updated_at=now()
+    WHERE request_id=p_request_id AND status='pending';
+  UPDATE content_workflow.requests SET status='rejected',updated_at=now() WHERE id=p_request_id;
+  INSERT INTO content_workflow.audit_events(id,action,entity_type,entity_id,metadata)
+    VALUES(gen_random_uuid()::text,'content.cancelled','content_request',p_request_id,
+      jsonb_build_object('actor_id',p_actor_id));
+  RETURN jsonb_build_object('ok',true,'status','rejected');
+END;
+$$;
+REVOKE ALL ON FUNCTION public.cancel_content_request(text,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_content_request(text,uuid) TO service_role;
