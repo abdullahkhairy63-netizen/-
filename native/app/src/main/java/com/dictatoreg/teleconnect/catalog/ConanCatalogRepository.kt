@@ -11,7 +11,9 @@ data class ConanCatalogItem(
     val status: String = "published",
     val kind: String = "",
     val remoteSlug: String = "",
-    val entryNumber: Int? = null
+    val entryNumber: Int? = null,
+    val quizOptions: List<String> = emptyList(),
+    val correctOption: Int? = null
 )
 
 data class ConanCatalogData(
