@@ -1,8 +1,8 @@
 # المتحري الصغير | Detective Conan
 
-An Android-first Conan media app with a private, shared TeleDrive-derived library.
+The active release target is the native Android app in `native/` (Kotlin + Jetpack Compose), with a private, shared TeleDrive-derived library. The Flutter client in `lib/` is retained as legacy reference code, not the Android release target.
 
-**User experience:** viewers see the Conan app only: episodes, movies, specials, OVA/ONA, manga, characters, news, posts and competitions. Browsing the public catalog does not require an account; playback uses each viewer’s own Telegram account and requires membership in the private storage channel. The storage engine is an implementation detail, never a generic cloud-drive screen.
+**User experience:** viewers see the Conan app only: episodes, movies, specials, OVA/ONA, manga, characters, news, posts, events and competitions. Browsing the public catalog does not require an account; playback uses each viewer’s own Telegram account and requires membership in the private storage channel. The storage engine is an implementation detail, never a generic cloud-drive screen.
 
 **Central ownership:** only the owner can sign in to initialize the shared Telegram/TeleDrive account and connect the private storage channel. The owner appoints one administrator (manager). The administrator can approve/invite staff within delegated permissions; staff can submit episodes, manga and news through the app's bot-mediated publishing workflow. The owner remains the highest authority and sole controller of the central account.
 
