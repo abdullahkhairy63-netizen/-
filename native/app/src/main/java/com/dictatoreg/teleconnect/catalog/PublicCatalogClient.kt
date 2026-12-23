@@ -19,6 +19,54 @@ class PublicCatalogClient(
 
     private val pageSize = 20
 
+    fun fetchNumberedSlotsPage(baseUrl: String, type: String, start: Int): org.json.JSONObject {
+        require(type == "episodes" || type == "manga") { "Unsupported numbered catalog type" }
+        require(start > 0) { "Invalid slot start" }
+        val entryType = if (type == "episodes") "episode" else "chapter"
+        val parentType = if (type == "episodes") "series" else "manga"
+        val slug = if (type == "episodes") "conan-episodes" else "conan-manga"
+        val baseFilters = listOf(
+            "catalog_item_id" to "not.is.null",
+            "entry_type" to "eq.$entryType",
+            "status" to "eq.published",
+            "catalog_items.slug" to "eq.$slug",
+            "catalog_items.content_type" to "eq.$parentType",
+            "catalog_items.status" to "eq.published",
+            "catalog_media.status" to "eq.approved"
+        )
+        val latest = getArray(baseUrl, "catalog_entries", listOf(
+            "select" to "entry_number,catalog_items!inner(id),catalog_media!inner(id)",
+            "entry_type" to "eq.$entryType", "status" to "eq.published",
+            "catalog_items.slug" to "eq.$slug", "catalog_items.content_type" to "eq.$parentType",
+            "catalog_items.status" to "eq.published", "catalog_media.status" to "eq.approved",
+            "order" to "entry_number.desc", "limit" to "1"
+        ))
+        val highest = latest.optJSONObject(0)?.optInt("entry_number", 0) ?: 0
+        val minimum = if (type == "episodes") 1225 else 1000
+        val total = maxOf(minimum, highest)
+        val rows = getArray(baseUrl, "catalog_entries", listOf(
+            "select" to "id,entry_number,title,synopsis,catalog_items!inner(slug,content_type,status),catalog_media!inner(id)",
+            "entry_type" to "eq.$entryType", "status" to "eq.published",
+            "entry_number" to "gte.$start",
+            "catalog_items.slug" to "eq.$slug", "catalog_items.content_type" to "eq.$parentType",
+            "catalog_items.status" to "eq.published", "catalog_media.status" to "eq.approved",
+            "order" to "entry_number.asc", "limit" to "20"
+        ))
+        val items = org.json.JSONArray()
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val parent = row.optJSONObject("catalog_items") ?: continue
+            val entry = org.json.JSONObject()
+                .put("id", row.optString("id"))
+                .put("title", row.optString("title"))
+                .put("synopsis", row.optString("synopsis"))
+                .put("parent_slug", parent.optString("slug"))
+            items.put(org.json.JSONObject().put("number", row.optInt("entry_number")).put("state", "published").put("entry", entry))
+        }
+        val next = if (start + 20 <= total) start + 20 else org.json.JSONObject.NULL
+        return org.json.JSONObject().put("items", items).put("total", total).put("next_start", next)
+    }
+
     fun fetchApprovedEpisodes(baseUrl: String): List<ConanCatalogItem> =
         fetchApprovedEpisodesPage(baseUrl).items
 
