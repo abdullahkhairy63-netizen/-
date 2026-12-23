@@ -18,6 +18,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,6 +55,7 @@ fun ConanItemDetailDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    var chosenAnswer by remember(item.id) { mutableStateOf<Int?>(null) }
     val video = item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "ona", "video")
     Dialog(
         onDismissRequest = onDismiss,
@@ -77,6 +82,24 @@ fun ConanItemDetailDialog(
                 Text(item.title, color = Color(0xFFF4F7FC), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                 if (item.subtitle.isNotBlank()) Text(item.subtitle, color = DetailBlue, fontWeight = FontWeight.SemiBold)
                 Text(item.description.ifBlank { "لا توجد تفاصيل إضافية لهذا العنصر حاليًا." }, color = DetailMuted, style = MaterialTheme.typography.bodyMedium, lineHeight = MaterialTheme.typography.bodyMedium.lineHeight)
+                if (item.kind == "trivia" && item.quizOptions.size == 4 && item.correctOption in 0..3) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("اختر الإجابة الصحيحة", color = Color(0xFFF4F7FC), fontWeight = FontWeight.Bold)
+                        item.quizOptions.forEachIndexed { index, option ->
+                            val answered = chosenAnswer != null
+                            val isCorrect = index == item.correctOption
+                            val optionColor = when { answered && isCorrect -> Color(0xFF176B4A); answered && chosenAnswer == index -> DetailGold; else -> DetailPanel }
+                            Surface(modifier = Modifier.fillMaxWidth(), color = optionColor, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), onClick = { if (!answered) chosenAnswer = index }) {
+                                Text((index + 1).toString() + ". " + option, modifier = Modifier.padding(14.dp), color = Color(0xFFF4F7FC), fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        chosenAnswer?.let { answer ->
+                            val correct = item.correctOption ?: 0
+                            Text(if (answer == correct) "إجابة صحيحة! أحسنت." else "إجابة غير صحيحة. الإجابة الصحيحة: " + item.quizOptions[correct], color = if (answer == correct) Color(0xFF66D6A2) else Color(0xFFFF9B9B), fontWeight = FontWeight.Bold)
+                            if (item.description.isNotBlank()) Text(item.description, color = DetailMuted)
+                        }
+                    }
+                }
                 if (video) {
                     Surface(Modifier.fillMaxWidth(), color = DetailPanel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
