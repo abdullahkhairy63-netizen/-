@@ -444,6 +444,10 @@ private fun StaffNumberedSlots(
                 TextButton(onClick = { start = maxOf(1, start - 20) }, enabled = start > 1) { Text("السابق") }
                 TextButton(onClick = { start += 20 }, enabled = start + 20 <= limit) { Text("التالي") }
             }
+            Text("إضافة الحلقة التالية: تبدأ من 1226 وتزيد تلقائيًا")
+            OutlinedButton(onClick = { onCreateRequest("episode", -1) }, modifier = Modifier.fillMaxWidth()) {
+                Text("إضافة الحلقة التالية")
+            }
             Text("طلبات مستقلة")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(onClick = { onCreateStandalone("news") }) { Text("خبر") }
