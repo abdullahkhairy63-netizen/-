@@ -1,43 +1,58 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+});
 
 function constantTimeEqual(a: string, b: string): boolean {
   const encoder = new TextEncoder();
-  const aa = encoder.encode(a);
-  const bb = encoder.encode(b);
+  const aa = encoder.encode(a), bb = encoder.encode(b);
   let diff = aa.length ^ bb.length;
-  const length = Math.max(aa.length, bb.length);
-  for (let i = 0; i < length; i++) diff |= (aa[i] ?? 0) ^ (bb[i] ?? 0);
+  for (let i = 0; i < Math.max(aa.length, bb.length); i++) diff |= (aa[i] ?? 0) ^ (bb[i] ?? 0);
   return diff === 0;
 }
 
-async function telegram(token: string, method: string, payload: Record<string, unknown>) {
-  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || result?.ok !== true) throw new Error("telegram_api_error");
-  return result.result;
+function mediaFromMessage(message: Record<string, any>) {
+  const video = message.video;
+  const animation = message.animation;
+  const audio = message.audio;
+  const voice = message.voice;
+  const document = message.document;
+  const photos = Array.isArray(message.photo) ? message.photo : [];
+  const photo = photos.length ? photos[photos.length - 1] : null;
+  const media = video ?? animation ?? audio ?? voice ?? document ?? photo;
+  let kind = "text";
+  if (video) kind = "video";
+  else if (animation) kind = "animation";
+  else if (audio) kind = "audio";
+  else if (voice) kind = "voice";
+  else if (photo) kind = "photo";
+  else if (document) kind = String(document.mime_type ?? "").startsWith("video/") ? "video" : "document";
+  const caption = String(message.caption ?? message.text ?? "").trim();
+  const quality = caption.match(/(?:^|\b)(360|480|720|1080|1440|2160)\s*p(?:\b|$)/i)?.[1];
+  return {
+    kind,
+    title: caption.split(/\r?\n/)[0]?.trim() || String(media?.file_name ?? "محتوى جديد"),
+    content: caption.slice(0, 12000),
+    metadata: {
+      ...(quality ? { quality_label: quality + "p" } : {}),
+      ...(media?.file_size != null ? { file_size_bytes: media.file_size } : {}),
+      ...(media?.mime_type ? { mime_type: String(media.mime_type).slice(0, 120) } : {}),
+      ...(media?.file_name ? { file_name: String(media.file_name).slice(0, 240) } : {}),
+      ...(media?.duration != null ? { duration_seconds: media.duration } : {}),
+      ...(media?.width != null ? { width: media.width } : {}),
+      ...(media?.height != null ? { height: media.height } : {}),
+      ...(media?.file_unique_id ? { file_unique_id: String(media.file_unique_id).slice(0, 160) } : {}),
+    },
+  };
 }
 
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-
   const webhookSecret = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
-  const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
-  const newsChatId = Deno.env.get("TELEGRAM_NEWS_CHAT_ID") ?? "";
-  const approvers = new Set(
-    (Deno.env.get("TELEGRAM_APPROVER_IDS") ?? "").split(",").map((v) => v.trim()).filter(Boolean),
-  );
   const suppliedSecret = request.headers.get("x-telegram-bot-api-secret-token") ?? "";
-  if (!webhookSecret || !botToken || !newsChatId) return json({ error: "telegram_not_configured" }, 503);
+  if (!webhookSecret) return json({ error: "telegram_not_configured" }, 503);
   if (!constantTimeEqual(suppliedSecret, webhookSecret)) return json({ error: "unauthorized" }, 401);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -57,99 +72,68 @@ Deno.serve(async (request: Request) => {
   }
   if (!Number.isSafeInteger(update.update_id)) return json({ ok: true, ignored: true });
 
-  const message = update.channel_post ?? update.edited_channel_post;
-  const callback = update.callback_query;
-  const updateType = callback ? "callback_query" : message ? "channel_post" : "other";
+  const message = update.channel_post;
   const { data: firstDelivery, error: insertError } = await db.rpc("begin_telegram_update", {
     p_update_id: update.update_id,
-    p_update_type: updateType,
+    p_update_type: message ? "channel_post" : "other",
   });
   if (insertError) return json({ error: "update_store_failed" }, 503);
   if (firstDelivery !== true) return json({ ok: true, duplicate: true });
 
   try {
-    if (message) {
-      const chatId = String(message.chat?.id ?? "");
-      const replyId = Number(message.reply_to_message?.message_id);
-      const textValue = String(message.text ?? message.caption ?? "").trim();
-      if (chatId !== newsChatId || !Number.isSafeInteger(replyId) || !textValue) {
-        await db.rpc("finish_telegram_update", {
-          p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
-        });
-        return json({ ok: true, ignored: true });
-      }
-
-      const lines = textValue.split(/\r?\n/);
-      const title = (lines[0] || "خبر جديد").trim().slice(0, 180);
-      const { data, error } = await db.rpc("ingest_telegram_news_submission", {
-        p_request_chat_id: chatId,
-        p_request_message_id: replyId,
-        p_submission_chat_id: chatId,
-        p_submission_message_id: Number(message.message_id),
-        p_title: title,
-        p_content: textValue.slice(0, 12000),
-        p_submitter_id: String(message.from?.id ?? ""),
-        p_submitter_username: message.from?.username ?? null,
-      });
-      if (error) throw new Error("news_ingest_failed");
+    if (!message) {
       await db.rpc("finish_telegram_update", {
-        p_update_id: update.update_id,
-        p_status: data?.accepted ? "processed" : "ignored",
-        p_error_code: null,
+        p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
       });
-      return json({ ok: true, news_received: Boolean(data?.accepted), duplicate: Boolean(data?.duplicate) });
+      return json({ ok: true, ignored: true });
     }
 
-    if (callback?.data && String(callback.data).startsWith("tc_news_done:")) {
-      const query = callback;
-      const senderId = String(query.from?.id ?? "");
-      const message = query.message;
-      const chatId = String(message?.chat?.id ?? "");
-      const requestMessageId = Number(message?.message_id);
-      const match = String(query.data).match(/^tc_news_done:([a-f0-9-]{36})$/i);
-      let approved = false;
-      let answer = "الطلب غير صالح أو انتهت صلاحيته.";
-      if (!approvers.has(senderId)) {
-        answer = "غير مصرح لك باعتماد الطلب.";
-      } else if (chatId === newsChatId && match && Number.isSafeInteger(requestMessageId)) {
-        const { data, error } = await db.rpc("approve_telegram_news_request", {
-          p_request_id: match[1],
-          p_request_chat_id: chatId,
-          p_request_message_id: requestMessageId,
-          p_approver_id: senderId,
-          p_approver_username: query.from?.username ?? null,
-          p_update_id: update.update_id,
-        });
-        if (error) throw new Error("news_approval_failed");
-        approved = Boolean(data?.approved);
-        answer = approved
-          ? "تم اعتماد الخبر للمراجعة. لم يتم التحقق منه أو نشره."
-          : "لا يوجد محتوى مستلم لهذا الطلب بعد.";
-      }
-      await telegram(botToken, "answerCallbackQuery", {
-        callback_query_id: query.id,
-        text: answer,
-        show_alert: !approved,
-      }).catch(() => null);
-      if (approved) {
-        await telegram(botToken, "editMessageReplyMarkup", {
-          chat_id: chatId,
-          message_id: requestMessageId,
-          reply_markup: { inline_keyboard: [] },
-        }).catch(() => null);
-      }
+    const { data: storage, error: storageError } = await db.from("telegram_storage_config")
+      .select("chat_id").eq("singleton", true).maybeSingle();
+    if (storageError) throw new Error("storage_config_read_failed");
+
+    const chatId = String(message.chat?.id ?? "");
+    const replyId = Number(message.reply_to_message?.message_id);
+    if (!storage?.chat_id || chatId !== storage.chat_id || !Number.isSafeInteger(replyId)) {
       await db.rpc("finish_telegram_update", {
-        p_update_id: update.update_id,
-        p_status: approved ? "processed" : "ignored",
-        p_error_code: null,
+        p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
       });
-      return json({ ok: true, approved });
+      return json({ ok: true, ignored: true });
     }
+
+    const parsed = mediaFromMessage(message);
+    if (!parsed.content && parsed.kind === "text") {
+      await db.rpc("finish_telegram_update", {
+        p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
+      });
+      return json({ ok: true, ignored: true });
+    }
+
+    const { data, error } = await db.rpc("ingest_telegram_content_submission", {
+      p_request_chat_id: chatId,
+      p_request_message_id: replyId,
+      p_submission_chat_id: chatId,
+      p_submission_message_id: Number(message.message_id),
+      p_title: parsed.title,
+      p_content: parsed.content,
+      p_submitter_id: String(message.from?.id ?? message.sender_chat?.id ?? ""),
+      p_submitter_username: message.from?.username ?? null,
+      p_media_kind: parsed.kind,
+      p_media_metadata: parsed.metadata,
+    });
+    if (error) throw new Error("content_ingest_failed");
 
     await db.rpc("finish_telegram_update", {
-      p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
+      p_update_id: update.update_id,
+      p_status: data?.accepted ? "processed" : "ignored",
+      p_error_code: null,
     });
-    return json({ ok: true, ignored: true });
+    return json({
+      ok: true,
+      accepted: Boolean(data?.accepted),
+      duplicate: Boolean(data?.duplicate),
+      reason: data?.reason ?? null,
+    });
   } catch {
     await db.rpc("finish_telegram_update", {
       p_update_id: update.update_id, p_status: "failed", p_error_code: "processing_failed",
