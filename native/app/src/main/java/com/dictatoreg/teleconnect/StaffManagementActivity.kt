@@ -170,6 +170,11 @@ private class StaffApi(context: Context) {
     suspend fun setStaffActive(token: String, id: String, active: Boolean) {
         invoke("update_staff", token, JSONObject().put("id", id).put("active", active))
     }
+    suspend fun storage(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {
+        val body = JSONObject(extra.toString()).put("action", action)
+        return post("/functions/v1/storage-channel", body, token)
+    }
+
     suspend fun content(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {
         val body = JSONObject(extra.toString()).put("action", action)
         return try {
@@ -203,6 +208,11 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
     var members by remember { mutableStateOf(emptyList<StaffMemberRow>()) }
     var contentRequests by remember { mutableStateOf(emptyList<ContentRequestRow>()) }
     var chosenRoles by remember { mutableStateOf(mapOf<String, String>()) }
+    var storageChatId by remember { mutableStateOf("-1005871162289") }
+    var storageTitle by remember { mutableStateOf("المتحري الصغير — التخزين") }
+    var storageInvite by remember { mutableStateOf("") }
+    var storageRegistered by remember { mutableStateOf(false) }
+
 
     suspend fun refresh(current: StaffSession) {
         if (current.role in listOf("owner", "administrator")) {
@@ -340,6 +350,59 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 }
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (current.role == "owner") {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("ربط قناة التخزين", style = MaterialTheme.typography.titleMedium)
+                                Text("أدخل بيانات القناة الخاصة، ثم سجّلها في Supabase وتحقق من صلاحيات البوت.")
+                                OutlinedTextField(
+                                    value = storageChatId, onValueChange = { storageChatId = it },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("رقم القناة (chat_id)") },
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = storageTitle, onValueChange = { storageTitle = it },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("اسم القناة") },
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = storageInvite, onValueChange = { storageInvite = it },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("رابط الدعوة الخاص") },
+                                    singleLine = true
+                                )
+                                Button(
+                                    onClick = {
+                                        runAction {
+                                            require(storageChatId.trim().matches(Regex("-?[0-9]{5,20}"))) { "رقم القناة غير صحيح." }
+                                            require(storageTitle.isNotBlank()) { "اكتب اسم القناة." }
+                                            require(storageInvite.trim().startsWith("https://t.me/+")) { "أدخل رابط الدعوة الخاص الذي يبدأ بـ https://t.me/+" }
+                                            api.storage("register", current.token, JSONObject()
+                                                .put("chat_id", storageChatId.trim())
+                                                .put("channel_title", storageTitle.trim())
+                                                .put("invite_link", storageInvite.trim()))
+                                            storageRegistered = true
+                                            message = "تم تسجيل القناة. اضغط «التحقق من البوت» للتأكد من صلاحياته."
+                                        }
+                                    },
+                                    enabled = !busy && current.role == "owner" && storageInvite.isNotBlank(),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (busy) "جارٍ التسجيل…" else "تسجيل وربط القناة") }
+                                OutlinedButton(
+                                    onClick = {
+                                        runAction {
+                                            api.storage("verify_bot", current.token)
+                                            storageRegistered = true
+                                            message = "تم التحقق من البوت وصلاحية النشر بنجاح."
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (busy) "جارٍ التحقق…" else "التحقق من البوت") }
+                            }
+                        }
+                    }
+                }
                 if (current.role in listOf("owner", "administrator", "editor")) {
                     item {
                         StaffNumberedSlots(
