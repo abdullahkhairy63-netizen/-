@@ -50,8 +50,13 @@ Deno.serve(async (req: Request) => {
     if (storageError || !storage?.chat_id || !storage.bot_verified_at) return json({ error: "storage_channel_not_ready" }, 409);
     const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
     if (!botToken) return json({ error: "telegram_bot_not_configured" }, 503);
-    const number = Number(body.entry_number);
-    if ((kind === "episode" || kind === "chapter") && (!Number.isSafeInteger(number) || number < 1)) {
+    let number: number | null = body.entry_number == null ? null : Number(body.entry_number);
+    if (kind === "episode" && number == null) {
+      const { data: nextNumber, error: nextError } = await db.rpc("next_conan_episode_number");
+      if (nextError) return json({ error: "next_episode_number_failed" }, 500);
+      number = Number(nextNumber);
+    }
+    if ((kind === "episode" || kind === "chapter") && (!Number.isSafeInteger(number) || Number(number) < 1)) {
       return json({ error: "invalid_entry_number" }, 400);
     }
     const slot = kind === "episode" ? "الحلقة " + number : kind === "chapter" ? "الفصل " + number :
