@@ -62,7 +62,7 @@ Updated: 2026-12-23
 - The two new migrations and the updated/new Edge Functions are committed as source only; they have **not** been applied/deployed to the Supabase project.
 - Telegram's production webhook has not been changed.
 - The full request → direct upload → request-specific Done → review → verify → publish workflow has not yet been tested against the live bot/channel.
-- Native Android CI run #373 passed and uploaded the debug APK artifact. Real-device login, channel membership and playback tests remain outstanding.
+- Native Android CI run #376 passed: all four Supabase Edge Functions passed `deno check`, the Android debug APK built, and the `teleconnect-native-debug` artifact uploaded. Real-device login, channel membership and playback tests remain outstanding.
 - Real-device Telegram login, channel membership, LibVLC playback, seek and interruption tests remain outstanding.
 - Profile/avatar, comments, ratings, notification parity, offline manga/downloads and full event/profile features still need implementation and tests.
 
