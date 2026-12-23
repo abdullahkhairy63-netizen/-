@@ -165,6 +165,8 @@ class SupabaseStaffApiClient {
     }
   }
 
+  Future<Map<String, dynamic>> me() => _invoke('me');
+
   Future<void> logout() async {
     final token = await _token();
     if (token != null && isConfigured) {
