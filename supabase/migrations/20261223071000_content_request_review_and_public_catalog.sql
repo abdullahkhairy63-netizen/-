@@ -211,6 +211,16 @@ BEGIN
 END;
 $$;
 
+CREATE UNIQUE INDEX IF NOT EXISTS catalog_media_entry_quality_unique
+  ON public.catalog_media(catalog_entry_id,quality_label)
+  WHERE catalog_entry_id IS NOT NULL AND media_kind='video' AND status='approved' AND quality_label IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS catalog_media_item_quality_unique
+  ON public.catalog_media(catalog_item_id,quality_label)
+  WHERE catalog_item_id IS NOT NULL AND media_kind='video' AND status='approved' AND quality_label IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS catalog_media_manga_page_unique
+  ON public.catalog_media(catalog_entry_id,page_number)
+  WHERE catalog_entry_id IS NOT NULL AND media_kind='manga_page' AND status='approved';
+
 CREATE OR REPLACE FUNCTION public.publish_content_request(p_request_id text,p_actor_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -255,16 +265,46 @@ BEGIN
         v_media_kind := 'manga_page';
         v_page := v_page + 1;
       END IF;
-      IF v_media_kind IS NOT NULL THEN
+      IF v_media_kind='video' AND v_submission.quality_label IS NOT NULL AND v_request.catalog_entry_id IS NOT NULL THEN
+        INSERT INTO public.catalog_media(
+          id,catalog_item_id,catalog_entry_id,media_kind,quality_label,telegram_chat_id,
+          telegram_message_id,status,created_at
+        ) VALUES (gen_random_uuid()::text,NULL,v_request.catalog_entry_id,'video',
+          v_submission.quality_label,v_submission.telegram_chat_id,v_submission.telegram_message_id,'approved',now())
+        ON CONFLICT (catalog_entry_id,quality_label)
+          WHERE catalog_entry_id IS NOT NULL AND media_kind='video' AND status='approved' AND quality_label IS NOT NULL
+        DO UPDATE SET telegram_chat_id=EXCLUDED.telegram_chat_id,
+          telegram_message_id=EXCLUDED.telegram_message_id,created_at=now();
+        v_published := v_published + 1;
+      ELSIF v_media_kind='video' AND v_submission.quality_label IS NOT NULL AND v_request.catalog_entry_id IS NULL THEN
+        INSERT INTO public.catalog_media(
+          id,catalog_item_id,catalog_entry_id,media_kind,quality_label,telegram_chat_id,
+          telegram_message_id,status,created_at
+        ) VALUES (gen_random_uuid()::text,v_request.catalog_item_id,NULL,'video',
+          v_submission.quality_label,v_submission.telegram_chat_id,v_submission.telegram_message_id,'approved',now())
+        ON CONFLICT (catalog_item_id,quality_label)
+          WHERE catalog_item_id IS NOT NULL AND media_kind='video' AND status='approved' AND quality_label IS NOT NULL
+        DO UPDATE SET telegram_chat_id=EXCLUDED.telegram_chat_id,
+          telegram_message_id=EXCLUDED.telegram_message_id,created_at=now();
+        v_published := v_published + 1;
+      ELSIF v_media_kind='manga_page' THEN
+        INSERT INTO public.catalog_media(
+          id,catalog_item_id,catalog_entry_id,media_kind,quality_label,telegram_chat_id,
+          telegram_message_id,page_number,status,created_at
+        ) VALUES (gen_random_uuid()::text,NULL,v_request.catalog_entry_id,'manga_page',NULL,
+          v_submission.telegram_chat_id,v_submission.telegram_message_id,v_page,'approved',now())
+        ON CONFLICT (catalog_entry_id,page_number)
+          WHERE catalog_entry_id IS NOT NULL AND media_kind='manga_page' AND status='approved'
+        DO UPDATE SET telegram_chat_id=EXCLUDED.telegram_chat_id,
+          telegram_message_id=EXCLUDED.telegram_message_id,created_at=now();
+        v_published := v_published + 1;
+      ELSIF v_media_kind IS NOT NULL THEN
         INSERT INTO public.catalog_media(
           id,catalog_item_id,catalog_entry_id,media_kind,quality_label,telegram_chat_id,
           telegram_message_id,page_number,status,created_at
         ) VALUES (
-          gen_random_uuid()::text,
-          CASE WHEN v_request.catalog_entry_id IS NULL THEN v_request.catalog_item_id ELSE NULL END,
-          v_request.catalog_entry_id,v_media_kind,v_submission.quality_label,
-          v_submission.telegram_chat_id,v_submission.telegram_message_id,
-          CASE WHEN v_media_kind='manga_page' THEN v_page ELSE NULL END,'approved',now()
+          gen_random_uuid()::text,v_request.catalog_item_id,NULL,v_media_kind,v_submission.quality_label,
+          v_submission.telegram_chat_id,v_submission.telegram_message_id,NULL,'approved',now()
         );
         v_published := v_published + 1;
       END IF;
