@@ -431,7 +431,7 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [x] Replaced active Flutter admin login, staff request and dashboard API calls with the Supabase Auth/Edge Function client. The app uses only the public publishable key; refresh tokens are stored in secure storage.
 - [x] Added a separate personal password field to staff requests; the shared team invitation password is not reused as the account password.
 - [x] Added setup guide at `docs/SUPABASE_STAFF_AUTH.md` and Edge Function JWT mode in `supabase/config.toml`.
-- [x] Deployed the `staff-access` Edge Function to Supabase; `STAFF_SHARED_PASSWORD` and one-time `OWNER_BOOTSTRAP_SECRET` still need to be configured, and no owner account has been created.
+- [x] Deployed the `staff-access` Edge Function to Supabase (version 3); managers can manage ordinary staff but cannot view/change the owner or administrator account or appoint another administrator. `STAFF_SHARED_PASSWORD` and one-time `OWNER_BOOTSTRAP_SECRET` still need to be configured, and no owner account has been created.
 - [ ] Bootstrap the owner once, then verify login, pending request, approval, role restrictions and staff deactivation with test accounts.
 - [ ] Latest Flutter CI run #178 is queued after updating the empty-catalog fallback and widget tests; inspect analyzer, test and debug APK results before treating Flutter integration as validated.
 - [ ] Remaining backend migration: move catalog administration, episode/chapter slot creation and routing, media verification/publication, comments/ratings, notifications and remaining Firebase-backed features to Supabase. The migration is not complete.
