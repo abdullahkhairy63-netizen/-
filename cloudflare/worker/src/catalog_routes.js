@@ -798,7 +798,7 @@ async function adminNewsWorkflow(request, env, user, path, method) {
     return reply(request, env, { items: rows.results || [], page_size: 20 });
   }
 
-  const verifyMatch = path.match(/^\\/v1\\/admin\\/news\\/submissions\\/([a-f0-9-]{36})\\/verify$/i);
+  const verifyMatch = path.match(/^\/v1\/admin\/news\/submissions\/([a-f0-9-]{36})\/verify$/i);
   if (method === "POST" && verifyMatch) {
     if (!allowed(user, "news.write")) return reply(request, env, { error: "forbidden" }, 403);
     let body;
@@ -817,7 +817,7 @@ async function adminNewsWorkflow(request, env, user, path, method) {
     return reply(request, env, { id, status: "verified" });
   }
 
-  const publishMatch = path.match(/^\\/v1\\/admin\\/news\\/submissions\\/([a-f0-9-]{36})\\/publish$/i);
+  const publishMatch = path.match(/^\/v1\/admin\/news\/submissions\/([a-f0-9-]{36})\/publish$/i);
   if (method === "POST" && publishMatch) {
     if (!allowed(user, "news.write")) return reply(request, env, { error: "forbidden" }, 403);
     const id = publishMatch[1];
