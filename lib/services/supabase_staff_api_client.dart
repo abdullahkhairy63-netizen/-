@@ -167,6 +167,29 @@ class SupabaseStaffApiClient {
 
   Future<Map<String, dynamic>> me() => _invoke('me');
 
+  Future<void> registerStorageChannel({
+    required String chatId,
+    required String channelTitle,
+  }) async {
+    final token = await _token();
+    if (token == null || token.isEmpty) {
+      throw const SupabaseStaffApiException('سجّل دخول المالك أولًا.');
+    }
+    final response = await _client.post(
+      _uri('/functions/v1/storage-channel'),
+      headers: _headers(token: token),
+      body: jsonEncode({
+        'chat_id': chatId,
+        'channel_title': channelTitle,
+      }),
+    ).timeout(const Duration(seconds: 20));
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw SupabaseStaffApiException(_message(data, response.statusCode),
+          statusCode: response.statusCode);
+    }
+  }
+
   Future<void> logout() async {
     final token = await _token();
     if (token != null && isConfigured) {
