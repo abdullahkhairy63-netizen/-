@@ -99,6 +99,7 @@ private class StaffApi(context: Context) {
                         "request_not_pending" -> "الطلب لم يعد معلّقًا."
                         "administrator_exists" -> "يوجد مدير بالفعل؛ لا يمكن تعيين مدير ثانٍ."
                         "storage_channel_not_ready" -> "قناة التخزين لم تجهز بعد أو لم يتم التحقق من البوت."
+                        "active_request_exists" -> "يوجد طلب رفع مفتوح بالفعل. أكمل رفعه واكتب /done أولًا."
                         "telegram_request_send_failed" -> "تعذر إرسال طلب الرفع إلى قناة التخزين."
                         "no_submissions" -> "لم يصل أي ملف لهذا الطلب بعد."
                         "invalid_request_state" -> "لا يمكن تنفيذ هذه الخطوة في حالة الطلب الحالية."
@@ -343,7 +344,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                                 row.submissions.forEach { Text("• " + it, style = MaterialTheme.typography.bodySmall) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     when (row.status) {
-                                        "pending", "collecting" -> {
+                                        "ready_for_review" -> {
                                             OutlinedButton(onClick = { contentAction("approve", row) }, enabled = !busy) { Text("اعتماد") }
                                             TextButton(onClick = { contentAction("reject", row) }, enabled = !busy) { Text("رفض") }
                                         }
