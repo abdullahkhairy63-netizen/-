@@ -30,7 +30,10 @@ function mediaFromMessage(message: Record<string, any>) {
   else if (photo) kind = "photo";
   else if (document) kind = String(document.mime_type ?? "").startsWith("video/") ? "video" : "document";
   const caption = String(message.caption ?? message.text ?? "").trim();
-  const quality = (caption + " " + String(media?.file_name ?? "")).match(/(?:^|\b)(360|480|720|1080|1440|2160)\s*p(?:\b|$)/i)?.[1];
+  const captionQuality = (caption + " " + String(media?.file_name ?? "")).match(/(?:^|\b)(360|480|720|1080|1440|2160)\s*p(?:\b|$)/i)?.[1];
+  const knownHeights = [360, 480, 720, 1080, 1440, 2160];
+  const heightQuality = knownHeights.includes(Number(media?.height)) ? String(media.height) : undefined;
+  const quality = captionQuality ?? heightQuality;
   return {
     kind,
     title: caption.split(/\r?\n/)[0]?.trim() || String(media?.file_name ?? "محتوى جديد"),
