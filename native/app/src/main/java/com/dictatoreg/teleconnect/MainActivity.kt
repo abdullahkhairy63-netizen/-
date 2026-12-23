@@ -64,7 +64,8 @@ private val sections = listOf(
     ConanSection("الشخصيات", "دليل شخصيات كونان", "characters", "♙"),
     ConanSection("المسابقات", "اختبر معلوماتك", "trivia", "؟"),
     ConanSection("الأخبار", "آخر مستجدات كونان", "news", "◉"),
-    ConanSection("المنشورات", "إعلانات ومشاركات المنصة", "posts", "▤")
+    ConanSection("المنشورات", "إعلانات ومشاركات المنصة", "posts", "▤"),
+    ConanSection("الأحداث", "فعاليات ومناسبات كونان", "events", "◈")
 )
 
 class MainActivity : ComponentActivity() {
@@ -207,6 +208,8 @@ private fun ConanApp(resumeCounter: Int) {
             newsPage.nextCursor?.let { cursors["news"] = it }
             val postPage = if (baseUrl.startsWith("https://")) fetchType("post") else PublicCatalogClient.CatalogPage(emptyList(), null)
             postPage.nextCursor?.let { cursors["posts"] = it }
+            val eventPage = if (baseUrl.startsWith("https://")) fetchType("event") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            eventPage.nextCursor?.let { cursors["events"] = it }
             val characterPage = if (baseUrl.startsWith("https://")) withContext(Dispatchers.IO) {
                 runCatching { api.fetchPublishedCharactersPage(baseUrl) }
                     .onFailure { loadError = true }
@@ -229,7 +232,8 @@ private fun ConanApp(resumeCounter: Int) {
                 characters = characterPage.items,
                 trivia = triviaPage.items,
                 news = newsPage.items,
-                posts = postPage.items
+                posts = postPage.items,
+                events = eventPage.items
             )
         } else {
             catalog = null
@@ -260,6 +264,7 @@ private fun ConanApp(resumeCounter: Int) {
                             "manga" -> "manga"
                             "news" -> "news"
                             "posts" -> "post"
+                            "events" -> "event"
                             else -> error("Unsupported catalog section")
                         }
                         api.fetchPublishedItemsPage(baseUrl, type, cursor)
@@ -277,6 +282,7 @@ private fun ConanApp(resumeCounter: Int) {
                     "trivia" -> currentCatalog.copy(trivia = currentCatalog.trivia + page.items)
                     "news" -> currentCatalog.copy(news = currentCatalog.news + page.items)
                     "posts" -> currentCatalog.copy(posts = currentCatalog.posts + page.items)
+                    "events" -> currentCatalog.copy(events = currentCatalog.events + page.items)
                     else -> currentCatalog
                 }
                 nextCursors = if (page.nextCursor == null) nextCursors - cursorKey
@@ -588,6 +594,7 @@ private fun SectionScreen(
         "trivia" -> catalog?.trivia.orEmpty()
         "posts" -> catalog?.posts.orEmpty()
         "news" -> catalog?.news.orEmpty()
+        "events" -> catalog?.events.orEmpty()
         else -> emptyList()
     }
     Column(Modifier.fillMaxSize()) {
