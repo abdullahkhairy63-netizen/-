@@ -60,10 +60,12 @@ Deno.serve(async (request: Request) => {
   const message = update.channel_post ?? update.edited_channel_post;
   const callback = update.callback_query;
   const updateType = callback ? "callback_query" : message ? "channel_post" : "other";
-  const { error: insertError } = await db.schema("content_workflow").from("telegram_updates")
-    .insert({ update_id: update.update_id, update_type: updateType, processing_status: "received" });
-  if (insertError?.code === "23505") return json({ ok: true, duplicate: true });
+  const { data: firstDelivery, error: insertError } = await db.rpc("begin_telegram_update", {
+    p_update_id: update.update_id,
+    p_update_type: updateType,
+  });
   if (insertError) return json({ error: "update_store_failed" }, 503);
+  if (firstDelivery !== true) return json({ ok: true, duplicate: true });
 
   try {
     if (message) {
@@ -71,9 +73,9 @@ Deno.serve(async (request: Request) => {
       const replyId = Number(message.reply_to_message?.message_id);
       const textValue = String(message.text ?? message.caption ?? "").trim();
       if (chatId !== newsChatId || !Number.isSafeInteger(replyId) || !textValue) {
-        await db.schema("content_workflow").from("telegram_updates")
-          .update({ processing_status: "ignored", processed_at: new Date().toISOString() })
-          .eq("update_id", update.update_id);
+        await db.rpc("finish_telegram_update", {
+          p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
+        });
         return json({ ok: true, ignored: true });
       }
 
@@ -90,9 +92,11 @@ Deno.serve(async (request: Request) => {
         p_submitter_username: message.from?.username ?? null,
       });
       if (error) throw new Error("news_ingest_failed");
-      await db.schema("content_workflow").from("telegram_updates")
-        .update({ processing_status: data?.accepted ? "processed" : "ignored", processed_at: new Date().toISOString() })
-        .eq("update_id", update.update_id);
+      await db.rpc("finish_telegram_update", {
+        p_update_id: update.update_id,
+        p_status: data?.accepted ? "processed" : "ignored",
+        p_error_code: null,
+      });
       return json({ ok: true, news_received: Boolean(data?.accepted), duplicate: Boolean(data?.duplicate) });
     }
 
@@ -134,20 +138,22 @@ Deno.serve(async (request: Request) => {
           reply_markup: { inline_keyboard: [] },
         }).catch(() => null);
       }
-      await db.schema("content_workflow").from("telegram_updates")
-        .update({ processing_status: approved ? "processed" : "ignored", processed_at: new Date().toISOString() })
-        .eq("update_id", update.update_id);
+      await db.rpc("finish_telegram_update", {
+        p_update_id: update.update_id,
+        p_status: approved ? "processed" : "ignored",
+        p_error_code: null,
+      });
       return json({ ok: true, approved });
     }
 
-    await db.schema("content_workflow").from("telegram_updates")
-      .update({ processing_status: "ignored", processed_at: new Date().toISOString() })
-      .eq("update_id", update.update_id);
+    await db.rpc("finish_telegram_update", {
+      p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
+    });
     return json({ ok: true, ignored: true });
   } catch {
-    await db.schema("content_workflow").from("telegram_updates")
-      .update({ processing_status: "failed", error_code: "processing_failed" })
-      .eq("update_id", update.update_id);
+    await db.rpc("finish_telegram_update", {
+      p_update_id: update.update_id, p_status: "failed", p_error_code: "processing_failed",
+    });
     return json({ error: "processing_failed" }, 500);
   }
 });
