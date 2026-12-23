@@ -170,8 +170,22 @@ private class StaffApi(context: Context) {
     suspend fun setStaffActive(token: String, id: String, active: Boolean) {
         invoke("update_staff", token, JSONObject().put("id", id).put("active", active))
     }
-    suspend fun content(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject =
-        post("/functions/v1/content-workflow", JSONObject(extra.toString()).put("action", action), token)
+    suspend fun content(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {
+        val body = JSONObject(extra.toString()).put("action", action)
+        return try {
+            post("/functions/v1/content-workflow", body, token)
+        } catch (e: Exception) {
+            if (!e.message.orEmpty().contains("انتهت الجلسة")) throw e
+            val saved = store.load() ?: throw e
+            val refreshed = post("/auth/v1/token?grant_type=refresh_token",
+                JSONObject().put("refresh_token", saved.refreshToken))
+            val access = refreshed.optString("access_token")
+            val refresh = refreshed.optString("refresh_token")
+            check(access.isNotBlank() && refresh.isNotBlank()) { "انتهت جلسة الإدارة. سجّل الدخول مجددًا." }
+            store.save(saved.copy(token = access, refreshToken = refresh))
+            post("/functions/v1/content-workflow", body, access)
+        }
+    }
 }
 
 @Composable
