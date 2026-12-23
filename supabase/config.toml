@@ -1,0 +1,7 @@
+project_id = "bowimjcgqkdaxnsbnuca"
+
+[functions.staff-access]
+verify_jwt = false
+
+[functions.telegram-webhook]
+verify_jwt = false
