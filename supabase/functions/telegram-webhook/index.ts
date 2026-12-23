@@ -96,6 +96,26 @@ Deno.serve(async (request: Request) => {
         });
         return json({ ok: true, ignored: true });
       }
+      const callbackUserId = Number(callback.from?.id);
+      if (!Number.isSafeInteger(callbackUserId)) {
+        await db.rpc("finish_telegram_update", {
+          p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
+        });
+        return json({ ok: true, ignored: true });
+      }
+      const member = await telegram(botToken, "getChatMember", {
+        chat_id: callbackChatId, user_id: callbackUserId,
+      }) as Record<string, any>;
+      if (!["administrator", "creator"].includes(String(member.status))) {
+        await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ callback_query_id: callback.id, text: "زر إنهاء الرفع متاح لمشرفي القناة فقط.", show_alert: true }),
+        });
+        await db.rpc("finish_telegram_update", {
+          p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
+        });
+        return json({ ok: true, ignored: true });
+      }
       const { data: completed, error: completeError } = await db.rpc("complete_telegram_upload_request", {
         p_chat_id: callbackChatId,
       });
