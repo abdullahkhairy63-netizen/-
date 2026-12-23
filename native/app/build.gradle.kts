@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -25,7 +27,7 @@ val generateApprovedLauncherIcon = tasks.register("generateApprovedLauncherIcon"
     doLast {
         val output = generatedLauncherRes.get().file("mipmap-nodpi/ic_launcher.png").asFile
         output.parentFile.mkdirs()
-        output.writeBytes(java.util.Base64.getDecoder().decode(approvedLauncherIcon.asFile.readText().trim()))
+        output.writeBytes(Base64.getDecoder().decode(approvedLauncherIcon.asFile.readText().trim()))
     }
 }
 
