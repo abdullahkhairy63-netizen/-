@@ -433,6 +433,9 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [x] Added setup guide at `docs/SUPABASE_STAFF_AUTH.md` and Edge Function JWT mode in `supabase/config.toml`.
 - [x] Deployed the `staff-access` Edge Function to Supabase; `STAFF_SHARED_PASSWORD` and one-time `OWNER_BOOTSTRAP_SECRET` still need to be configured, and no owner account has been created.
 - [ ] Bootstrap the owner once, then verify login, pending request, approval, role restrictions and staff deactivation with test accounts.
-- [ ] Run Android debug CI and inspect analyzer/build output before treating Flutter integration as validated.
+- [ ] Latest Flutter CI run #178 is queued after updating the empty-catalog fallback and widget tests; inspect analyzer, test and debug APK results before treating Flutter integration as validated.
 - [ ] Remaining backend migration: move catalog administration, episode/chapter slot creation and routing, media verification/publication, comments/ratings, notifications and remaining Firebase-backed features to Supabase. The migration is not complete.
 - [ ] No production app release, main merge or Cloudflare deployment.
+
+- [x] Corrected the optional local reference-seed fallback: when no seed exists, catalog/search/favorites screens now receive an empty dataset instead of failing navigation. No sample records were reintroduced.
+- [x] Replaced outdated widget assertions for deleted sample episodes/characters with tests for the approved empty catalog, empty search and empty favorites states.
