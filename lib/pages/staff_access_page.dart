@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../services/cloudflare_api_client.dart';
+import '../services/supabase_staff_api_client.dart';
 import 'admin_login_page.dart';
 
 class StaffAccessPage extends StatefulWidget {
@@ -12,44 +12,56 @@ class StaffAccessPage extends StatefulWidget {
 
 class _StaffAccessPageState extends State<StaffAccessPage> {
   final _username = TextEditingController();
-  final _password = TextEditingController();
-  final _api = CloudflareApiClient();
+  final _accountPassword = TextEditingController();
+  final _sharedPassword = TextEditingController();
+  final _api = SupabaseStaffApiClient();
   bool _busy = false;
-  bool _obscure = true;
+  bool _obscureAccount = true;
+  bool _obscureShared = true;
   String? _message;
   bool _success = false;
 
   @override
   void dispose() {
     _username.dispose();
-    _password.dispose();
+    _accountPassword.dispose();
+    _sharedPassword.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_busy) return;
-    if (_username.text.trim().length < 3 ||
-        !RegExp(r'^[a-zA-Z0-9_.-]{3,24}$').hasMatch(_username.text.trim())) {
+    final username = _username.text.trim();
+    if (!RegExp(r'^[a-zA-Z0-9_.-]{3,24}$').hasMatch(username)) {
       setState(() => _message = 'اسم المستخدم من 3 إلى 24 حرفًا إنجليزيًا أو رقمًا.');
       return;
     }
-    if (_password.text.length < 12) {
-      setState(() => _message = 'كلمة المرور يجب ألا تقل عن 12 حرفًا.');
+    if (_accountPassword.text.length < 12 || _accountPassword.text.length > 128) {
+      setState(() => _message = 'كلمة مرور حسابك يجب أن تكون من 12 إلى 128 حرفًا.');
+      return;
+    }
+    if (_sharedPassword.text.isEmpty) {
+      setState(() => _message = 'أدخل كلمة مرور الفريق المشتركة.');
       return;
     }
     setState(() { _busy = true; _message = null; _success = false; });
     try {
-      await _api.submitStaffRequest(username: _username.text, password: _password.text);
+      await _api.submitStaffRequest(
+        username: username,
+        password: _accountPassword.text,
+        sharedPassword: _sharedPassword.text,
+      );
       if (!mounted) return;
-      _password.clear();
+      _accountPassword.clear();
+      _sharedPassword.clear();
       setState(() {
         _success = true;
-        _message = 'تم إرسال طلبك. لن تتمكن من الدخول قبل موافقة المالك وتفعيل حسابك.';
+        _message = 'تم إرسال طلبك. لن تتمكن من الدخول قبل موافقة الإدارة وتفعيل الحساب.';
       });
-    } on CloudflareApiException catch (error) {
+    } on SupabaseStaffApiException catch (error) {
       if (mounted) setState(() => _message = error.message);
     } catch (_) {
-      if (mounted) setState(() => _message = 'تعذر إرسال الطلب. حاول مرة أخرى.');
+      if (mounted) setState(() => _message = 'تعذر إرسال الطلب. تحقق من الاتصال وحاول مجددًا.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -64,8 +76,7 @@ class _StaffAccessPageState extends State<StaffAccessPage> {
         body: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const Icon(Icons.admin_panel_settings_outlined,
-                size: 54, color: Color(0xFF8CB9FF)),
+            const Icon(Icons.admin_panel_settings_outlined, size: 54, color: Color(0xFF8CB9FF)),
             const SizedBox(height: 14),
             const Text('فريق المتحري الصغير',
                 textAlign: TextAlign.center,
@@ -102,18 +113,34 @@ class _StaffAccessPageState extends State<StaffAccessPage> {
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: _password,
-              obscureText: _obscure,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _busy ? null : _submit(),
+              controller: _accountPassword,
+              obscureText: _obscureAccount,
+              textInputAction: TextInputAction.next,
               decoration: InputDecoration(
-                labelText: 'كلمة مرور الفريق المتفق عليها',
-                helperText: 'أدخل كلمة المرور المشتركة التي اتفق عليها فريق الإدارة.',
+                labelText: 'كلمة مرور حسابك',
+                helperText: 'كلمة خاصة بحسابك، لا تشاركها مع بقية الفريق (12 حرفًا على الأقل).',
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.lock_outline_rounded),
                 suffixIcon: IconButton(
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                  onPressed: () => setState(() => _obscureAccount = !_obscureAccount),
+                  icon: Icon(_obscureAccount ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _sharedPassword,
+              obscureText: _obscureShared,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _busy ? null : _submit(),
+              decoration: InputDecoration(
+                labelText: 'كلمة مرور الفريق المشتركة',
+                helperText: 'تُستخدم للتحقق من أن طلب الانضمام صادر من شخص ضمن الفريق.',
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.group_outlined),
+                suffixIcon: IconButton(
+                  onPressed: () => setState(() => _obscureShared = !_obscureShared),
+                  icon: Icon(_obscureShared ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                 ),
               ),
             ),
@@ -121,8 +148,7 @@ class _StaffAccessPageState extends State<StaffAccessPage> {
             FilledButton.icon(
               onPressed: _busy ? null : _submit,
               icon: _busy
-                  ? const SizedBox(width: 18, height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.send_rounded),
               label: Text(_busy ? 'جارٍ الإرسال...' : 'إرسال طلب الموافقة'),
             ),
@@ -138,7 +164,7 @@ class _StaffAccessPageState extends State<StaffAccessPage> {
             ],
             const SizedBox(height: 16),
             const Text(
-              'كلمة مرور الفريق محفوظة كسر داخل Cloudflare وليست داخل التطبيق. الطلب لا يمنح أي صلاحية قبل موافقة المالك.',
+              'تُدار الحسابات والجلسات عبر Supabase. لا تُحفظ كلمات المرور داخل التطبيق، ولا يحصل أي حساب على صلاحية قبل الموافقة.',
               style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
             ),
           ],
