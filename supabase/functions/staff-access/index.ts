@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
     const role = String(body.role ?? "viewer");
     if (approve && !["administrator", "editor", "moderator", "viewer"].includes(role)) return json({ error: "invalid_role" }, 400);
     if (approve && role === "administrator" && actor.role !== "owner") return json({ error: "forbidden" }, 403);
-    const { data: decided, error: decisionError } = await db.rpc("decide_staff_access_request", {
+    const { error: decisionError } = await db.rpc("decide_staff_access_request", {
       p_request_id: id,
       p_approver_id: actorId,
       p_approve: approve,
