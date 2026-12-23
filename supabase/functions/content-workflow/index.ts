@@ -65,7 +65,11 @@ Deno.serve(async (req: Request) => {
     ].join("\n");
     let sent: Record<string, any>;
     try {
-      sent = await telegram(botToken, "sendMessage", { chat_id: storage.chat_id, text: prompt }) as Record<string, any>;
+      sent = await telegram(botToken, "sendMessage", {
+        chat_id: storage.chat_id,
+        text: prompt,
+        reply_markup: { inline_keyboard: [[{ text: "تم الرفع", callback_data: "tc_upload_done" }]] },
+      }) as Record<string, any>;
     } catch { return json({ error: "telegram_request_send_failed" }, 502); }
     const { data, error } = await db.rpc("create_content_request", {
       p_kind: kind,
