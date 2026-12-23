@@ -360,6 +360,7 @@ BEGIN
   IF v_count=0 THEN RETURN jsonb_build_object('accepted',false,'reason','no_submissions'); END IF;
   UPDATE content_workflow.requests SET status='ready_for_review',updated_at=now() WHERE id=v_request.id;
   RETURN jsonb_build_object('accepted',true,'request_id',v_request.id,'kind',v_request.kind,
+    'request_message_id',v_request.telegram_request_message_id,
     'submission_count',v_count,'qualities',v_qualities);
 END;
 $$;
