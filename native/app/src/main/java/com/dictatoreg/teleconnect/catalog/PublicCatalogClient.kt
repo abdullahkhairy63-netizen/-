@@ -175,7 +175,7 @@ class PublicCatalogClient(
         require(publishableKey.isNotBlank()) { "Supabase publishable key is not configured" }
         require(table in setOf("catalog_items", "catalog_entries", "catalog_media")) { "Unsupported catalog table" }
         val query = parameters.joinToString("&") { (key, value) ->
-            "\${encode(key)}=\${encode(value)}"
+            "${encode(key)}=${encode(value)}"
         }
         val connection = (URL(baseUrl.trimEnd('/') + "/rest/v1/$table?$query").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -188,7 +188,7 @@ class PublicCatalogClient(
             val status = connection.responseCode
             val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            check(status in 200..299) { "Supabase catalog returned HTTP $status: \${body.take(240)}" }
+            check(status in 200..299) { "Supabase catalog returned HTTP $status: ${body.take(240)}" }
             return JSONArray(body)
         } finally {
             connection.disconnect()
