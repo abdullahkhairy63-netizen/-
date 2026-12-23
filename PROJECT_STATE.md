@@ -1,12 +1,32 @@
-# MEGA REBUILD — authoritative status (2026-12-20)
+# MEGA REBUILD — authoritative status (2026-12-23)
 
-This branch, `feature/detective-conan-mega-rebuild`, is the active rebuild branch. The product is **المتحري الصغير | Detective Conan**. The reference website is design/reference material only; it is not embedded, framed, or used as the app backend.
+The active product is **المتحري الصغير | Detective Conan** on the native Android app in `native/`. The active branch is `feature/detective-conan-mega-rebuild`. Supabase is the only approved backend. Cloudflare Worker/D1 are legacy and must not be called by the active app or deployed.
 
-Important correction: the old `assets/data/reference_seed.json` file was unrelated imported website sample data, not a live website integration and not approved app catalog content. It has been removed from this branch. The viewer catalog must start empty and load only real published records from the platform API.
+## Current verified source changes (not production deployment)
 
-The previous checklist below is historical implementation notes, not proof of completion. Existing screens/prototypes must be treated as unverified until they pass implementation tests and real-device acceptance tests. No feature may be marked complete based only on a screen, stub, or successful APK compilation.
+- Native first-launch status, owner bootstrap, storage-channel registration and viewer invite lookup now target Supabase Edge Functions.
+- TDLib creates the private storage channel under the owner's Telegram account. It no longer searches for, adds or promotes the bot.
+- The owner adds the bot manually as a channel administrator; Supabase verifies the bot has channel-post permission.
+- One private storage channel is shared by episodes, manga, news, movies, specials and events.
+- Bot requests are linked to one active upload session. Staff upload directly in the channel without replying to the request message, then send `/done`.
+- The webhook records actual Telegram message references, file metadata and detected quality labels. It does not invent missing qualities.
+- The app's content workflow separates review, verification and publication. Only approved/published media metadata is exposed to the viewer catalog.
+- Staff authentication is Supabase Auth. The native staff panel now saves its refreshable session encrypted with Android Keystore.
+- These changes are source-only. Supabase migrations/functions are not deployed, Telegram's production webhook is not changed, and no release APK is published.
 
-## Release acceptance gates
+## Remaining release gates
+
+- [ ] Apply the new Supabase migrations and deploy the updated `staff-access`, `storage-channel`, `content-workflow` and `telegram-webhook` functions after review.
+- [ ] Verify the existing Supabase owner account and storage-channel state; do not bootstrap a second owner.
+- [ ] Test manual bot admin setup, `/done`, multiple actual qualities, review, verification and publication with a test item.
+- [ ] Complete event/profile/comments/ratings/notifications features and validate catalog pagination.
+- [ ] Confirm the latest native Android CI is green and test on the target Android device.
+- [ ] Verify Telegram login, channel membership, LibVLC playback, seeking and network interruption recovery on-device.
+- [ ] Keep `main` protected. Do not publish an APK or change the production Telegram webhook without explicit approval.
+
+---
+
+## Historical release acceptance gates (2026-12-20)
 - [ ] Full Conan product UI and approved identity/assets; no generic TeleConnect UI, no unrelated website content.
 - [ ] Viewer catalog, search, favorites, history, progress, profile, notifications and settings fully implemented and persistent.
 - [ ] Owner bootstrap, Telegram bot/storage-channel setup, one manager, staff requests and server-enforced permissions fully functional.
