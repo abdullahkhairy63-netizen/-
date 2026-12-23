@@ -172,7 +172,7 @@ private fun ConanApp(resumeCounter: Int) {
         val localCatalog = result.getOrNull()
         loadError = result.isFailure
         if (localCatalog != null) {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+            val baseUrl = BuildConfig.SUPABASE_URL
             val api = PublicCatalogClient()
             suspend fun fetchType(type: String) = withContext(Dispatchers.IO) {
                 runCatching { api.fetchPublishedItemsPage(baseUrl, type) }
@@ -224,7 +224,7 @@ private fun ConanApp(resumeCounter: Int) {
         val currentCatalog = catalog ?: return
         loadingMore = true
         catalogScope.launch {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+            val baseUrl = BuildConfig.SUPABASE_URL
             val api = PublicCatalogClient()
             val pageResult = withContext(Dispatchers.IO) {
                 runCatching {
@@ -266,7 +266,7 @@ private fun ConanApp(resumeCounter: Int) {
         selectedQualities = emptyList()
         qualityMessage = null
         if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video")) {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+            val baseUrl = BuildConfig.SUPABASE_URL
             if (baseUrl.isBlank()) {
                 qualityMessage = "فهرس المكتبة المركزية غير مربوط في إعدادات نسخة التطوير."
             } else {
