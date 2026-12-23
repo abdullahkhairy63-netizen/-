@@ -232,9 +232,8 @@ async function webhook(request, env) {
     let approved = false;
     try {
       if (/^[a-f0-9-]{36}$/i.test(id) &&
-          String(q.message?.chat?.id) === storageId &&
           (await approvedTelegramUsers(env)).has(String(q.from?.id))) {
-        approved = await approveContent(env, id, storageId, q.message.message_id);
+        approved = await approveContent(env, id, String(q.message?.chat?.id || ""), q.message.message_id);
       }
       await telegramApi(env, "answerCallbackQuery", { callback_query_id: q.id,
         text: approved ? "تم الاعتماد، بانتظار التحقق والنشر." : "تعذر الاعتماد أو الطلب غير مكتمل.",
@@ -242,7 +241,8 @@ async function webhook(request, env) {
       return json({ ok: true, approved });
     } catch { return json({ error: "content_approval_failed" }, 500); }
   }
-  if (update.channel_post && String(update.channel_post.chat?.id) === storageId &&
+  if (update.channel_post &&
+      [storageId, String(env.TELEGRAM_NEWS_CHAT_ID || "")].filter(Boolean).includes(String(update.channel_post.chat?.id)) &&
       update.channel_post.reply_to_message?.message_id && env.SUPABASE_URL) {
     try {
       const m = update.channel_post;
@@ -397,18 +397,18 @@ export async function handleTelegramRoute(request, env, user = null) {
 
   if (method === "POST" && path === "/v1/admin/telegram/content-requests") {
     if (!roleIsOwner(user)) return corsJson(request, env, { error: "forbidden" }, 403);
-    const storageId = await getStorageChatId(env);
-    if (!storageId || !env.TELEGRAM_BOT_TOKEN) return corsJson(request, env, { error: "storage_not_configured" }, 503);
     let body;
     try { body = await request.json(); } catch { return corsJson(request, env, { error: "invalid_json" }, 400); }
     if (!body || typeof body.catalog_item_id !== "string" || !["episode","chapter","news","video"].includes(body.kind) ||
         (body.expected_qualities != null && (!Array.isArray(body.expected_qualities) || body.expected_qualities.some(q => typeof q !== "string" || q.length > 32)))) {
       return corsJson(request, env, { error: "invalid_request" }, 400);
     }
+    const storageId = body.kind === "news" ? String(env.TELEGRAM_NEWS_CHAT_ID || "") : await getStorageChatId(env);
+    if (!storageId || !env.TELEGRAM_BOT_TOKEN) return corsJson(request, env, { error: "content_channel_not_configured" }, 503);
     try {
       const row = await createContentRequest(env, body);
       const sent = await telegramApi(env, "sendMessage", { chat_id: storageId,
-        text: "طلب محتوى: " + body.kind + "\\nمعرّف الطلب: " + row.id + "\\nرد على الرسالة بالمحتوى المطلوب ثم اضغط اعتماد.",
+        text: "طلب محتوى: " + body.kind + "\nمعرّف الطلب: " + row.id + "\nرد على الرسالة بالمحتوى المطلوب ثم اضغط اعتماد.",
         reply_markup: { inline_keyboard: [[{ text: "اعتماد المحتوى", callback_data: "tc_content:" + row.id }]] } });
       const bound = await bindRequestMessage(env, row.id, storageId, sent.message_id);
       if (!bound?.length) return corsJson(request, env, { error: "request_binding_failed", request_id: row.id }, 502);
