@@ -29,6 +29,18 @@ Deno.serve(async (req: Request) => {
   } catch { return json({ error: "invalid_json" }, 400); }
   const action = String(body.action ?? "");
 
+  if (action === "status") {
+    const { count, error } = await db.from("staff_accounts")
+      .select("id", { count: "exact", head: true }).eq("role", "owner").eq("active", true);
+    if (error) return json({ error: "database_error" }, 500);
+    const { data: storage, error: storageError } = await db.from("telegram_storage_config")
+      .select("bot_verified_at").eq("singleton", true).maybeSingle();
+    if (storageError) return json({ error: "database_error" }, 500);
+    const initialized = (count ?? 0) > 0;
+    return json({ owner_initialized: initialized, owner_setup_available: !initialized,
+      storage_channel_connected: Boolean(storage), storage_channel_verified: Boolean(storage?.bot_verified_at) });
+  }
+
   if (action === "bootstrap") {
     const expected = Deno.env.get("OWNER_BOOTSTRAP_SECRET") ?? "";
     if (!expected || !safeEqual(String(body.bootstrap_secret ?? ""), expected)) return json({ error: "unauthorized" }, 401);
@@ -49,7 +61,13 @@ Deno.serve(async (req: Request) => {
       await db.auth.admin.deleteUser(created.user.id);
       return json({ error: "owner_creation_failed" }, 500);
     }
-    return json({ ok: true });
+    const { data: sessionData, error: sessionError } = await db.auth.signInWithPassword({
+      email: emailFor(username), password: String(body.password),
+    });
+    if (sessionError || !sessionData.session) return json({ error: "owner_session_creation_failed" }, 500);
+    return json({ ok: true, access_token: sessionData.session.access_token,
+      refresh_token: sessionData.session.refresh_token, expires_in: sessionData.session.expires_in,
+      user: { id: created.user.id, username, role: "owner" } });
   }
 
   if (action === "request") {
