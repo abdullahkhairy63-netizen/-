@@ -419,7 +419,7 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [ ] Complete Supabase catalog CRUD, admin-managed episode routing/cutoff and manga page asset management; preserve all existing viewer features.
 - [ ] Run SQL/RPC tests, Edge Function tests, Android debug CI and full Telegram test-channel workflow. No production bot or app release has been changed.
 
-**Current truth:** the three original workflow tables and two added private workflow tables have RLS enabled. The Telegram webhook code is committed to the feature branch but is not deployed. The Android admin screens still reference `CloudflareApiClient`; the backend migration is therefore in progress, not complete. `main` remains untouched.
+**Current truth:** the workflow and staff tables have RLS enabled. Both `staff-access` and `telegram-webhook` Edge Functions are deployed to Supabase. The Flutter admin login, staff requests and staff dashboard now call Supabase Auth/Edge Functions instead of `CloudflareApiClient`. Required staff/Telegram secrets are not yet configured, no owner account has been bootstrapped, and live Telegram approval/publication tests remain pending. Catalog administration and the remaining Firebase-backed features still need migration. `main` remains untouched.
 
 
 ## Supabase staff authentication migration — 2026-12-23
