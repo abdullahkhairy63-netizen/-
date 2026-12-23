@@ -82,7 +82,7 @@ fun ConanItemDetailDialog(
                 Text(item.title, color = Color(0xFFF4F7FC), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                 if (item.subtitle.isNotBlank()) Text(item.subtitle, color = DetailBlue, fontWeight = FontWeight.SemiBold)
                 Text(item.description.ifBlank { "لا توجد تفاصيل إضافية لهذا العنصر حاليًا." }, color = DetailMuted, style = MaterialTheme.typography.bodyMedium, lineHeight = MaterialTheme.typography.bodyMedium.lineHeight)
-                if (item.kind == "trivia" && item.quizOptions.size == 4 && item.correctOption in 0..3) {
+                if (item.kind == "trivia" && item.quizOptions.size == 4 && item.correctOption != null && item.correctOption in 0..3) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("اختر الإجابة الصحيحة", color = Color(0xFFF4F7FC), fontWeight = FontWeight.Bold)
                         item.quizOptions.forEachIndexed { index, option ->
