@@ -210,7 +210,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
     var chosenRoles by remember { mutableStateOf(mapOf<String, String>()) }
     var storageChatId by remember { mutableStateOf("-1005871162289") }
     var storageTitle by remember { mutableStateOf("المتحري الصغير — التخزين") }
-    var storageInvite by remember { mutableStateOf("") }
+    var storageInvite by remember { mutableStateOf("https://t.me/+XlIG8mVriAszYTE0") }
     var storageRegistered by remember { mutableStateOf(false) }
 
 
