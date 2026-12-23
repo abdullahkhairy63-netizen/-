@@ -398,3 +398,9 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 
 ## Content workflow migration plan — 2026-12-23
 - Documented scope, state transitions and acceptance criteria in docs/SUPABASE_CONTENT_WORKFLOW.md. This is a planning milestone only; no new bot or staff runtime integration has been deployed. Existing feature-branch work and production boundaries remain unchanged.
+
+## Content workflow integration — 2026-12-23
+- Added Supabase request, submission and approval helpers and connected a feature-branch Telegram request endpoint and webhook handlers.
+- The new endpoint is POST /v1/admin/telegram/content-requests; requests use the configured storage channel and approval does not publish catalog records.
+- Integration is not deployed or end-to-end tested. The Worker needs Supabase connection configuration and the content_workflow schema must be available through PostgREST before this path can run. Dedicated news-channel routing, verification, publication and admin UI integration remain outstanding. Legacy paths remain in place.
+- No production deployment or main changes.
