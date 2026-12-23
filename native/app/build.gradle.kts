@@ -13,6 +13,15 @@ val telegramApiId = providers.gradleProperty("TELEGRAM_API_ID")
 val telegramApiHash = providers.gradleProperty("TELEGRAM_API_HASH")
     .orElse(providers.environmentVariable("TELEGRAM_API_HASH")).getOrElse("")
 
+val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
+    .orElse(providers.environmentVariable("SUPABASE_URL"))
+    .orElse("https://bowimjcgqkdaxnsbnuca.supabase.co")
+    .get()
+val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")
+    .orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY"))
+    .orElse("sb_publishable_JOsDvoTixDLOiUqsMklZ2Q_naNtShjE")
+    .get()
+
 android {
     namespace = "com.dictatoreg.teleconnect"
     compileSdk {
@@ -28,6 +37,8 @@ android {
         buildConfigField("String", "TELECONNECT_API_BASE_URL", "\"$teleconnectApiBaseUrl\"")
         buildConfigField("String", "TELEGRAM_API_ID", "\"$telegramApiId\"")
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
     }
 
     compileOptions {
