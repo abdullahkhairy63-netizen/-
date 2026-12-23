@@ -89,16 +89,38 @@ Deno.serve(async (request: Request) => {
     }
 
     const { data: storage, error: storageError } = await db.from("telegram_storage_config")
-      .select("chat_id").eq("singleton", true).maybeSingle();
+      .select("chat_id,bot_verified_at").eq("singleton", true).maybeSingle();
     if (storageError) throw new Error("storage_config_read_failed");
 
     const chatId = String(message.chat?.id ?? "");
-    const replyId = Number(message.reply_to_message?.message_id);
-    if (!storage?.chat_id || chatId !== storage.chat_id || !Number.isSafeInteger(replyId)) {
+    if (!storage?.chat_id || !storage.bot_verified_at || chatId !== storage.chat_id || message.from?.is_bot === true) {
       await db.rpc("finish_telegram_update", {
         p_update_id: update.update_id, p_status: "ignored", p_error_code: null,
       });
       return json({ ok: true, ignored: true });
+    }
+
+    const text = String(message.text ?? message.caption ?? "").trim();
+    const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
+    if (/^\/done(?:@\w+)?(?:\s|$)/i.test(text)) {
+      if (!botToken) throw new Error("telegram_bot_not_configured");
+      const { data: completed, error: completeError } = await db.rpc("complete_telegram_upload_request", {
+        p_chat_id: chatId,
+      });
+      if (completeError) throw new Error("upload_completion_failed");
+      if (completed?.accepted) {
+        const qualities = Array.isArray(completed.qualities) && completed.qualities.length
+          ? completed.qualities.join("، ") : "لم تُحدد جودة في وصف الملفات";
+        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId,
+            text: `تم استلام ${completed.submission_count} ملف. الجودات المسجلة: ${qualities}. أُرسل الطلب للمراجعة داخل التطبيق.` }),
+        });
+      }
+      await db.rpc("finish_telegram_update", {
+        p_update_id: update.update_id, p_status: completed?.accepted ? "processed" : "ignored", p_error_code: null,
+      });
+      return json({ ok: true, upload_completed: Boolean(completed?.accepted), reason: completed?.reason ?? null });
     }
 
     const parsed = mediaFromMessage(message);
@@ -109,9 +131,7 @@ Deno.serve(async (request: Request) => {
       return json({ ok: true, ignored: true });
     }
 
-    const { data, error } = await db.rpc("ingest_telegram_content_submission", {
-      p_request_chat_id: chatId,
-      p_request_message_id: replyId,
+    const { data, error } = await db.rpc("ingest_telegram_submission_for_active_request", {
       p_submission_chat_id: chatId,
       p_submission_message_id: Number(message.message_id),
       p_title: parsed.title,
