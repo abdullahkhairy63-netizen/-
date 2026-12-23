@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - "native/**"
+      - "supabase/**"
       - ".github/workflows/native-android-ci.yml"
   workflow_dispatch:
 
