@@ -375,7 +375,24 @@ private fun ConanApp(resumeCounter: Int) {
             confirmButton = {
                 TextButton(onClick = {
                     runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(update.second)))
+                        require(update.second.startsWith("https://github.com/")) { "رابط التحديث غير موثوق." }
+                        val request = android.app.DownloadManager.Request(android.net.Uri.parse(update.second))
+                            .setTitle("تحديث المتحري الصغير")
+                            .setDescription("جارٍ تنزيل الإصدار ${update.first}")
+                            .setMimeType("application/vnd.android.package-archive")
+                            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            .setAllowedOverMetered(true)
+                            .setAllowedOverRoaming(false)
+                            .setDestinationInExternalFilesDir(
+                                context,
+                                android.os.Environment.DIRECTORY_DOWNLOADS,
+                                "Detective-Conan-${update.first}.apk"
+                            )
+                        val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                        manager.enqueue(request)
+                        android.widget.Toast.makeText(context, "بدأ تنزيل التحديث. افتح إشعار اكتمال التنزيل لتثبيته.", android.widget.Toast.LENGTH_LONG).show()
+                    }.onFailure {
+                        android.widget.Toast.makeText(context, "تعذر بدء تنزيل التحديث: ${it.message ?: "خطأ غير معروف"}", android.widget.Toast.LENGTH_LONG).show()
                     }
                     availableUpdate = null
                 }) { Text("تنزيل التحديث") }
