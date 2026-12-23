@@ -93,7 +93,7 @@ BEGIN
       ) VALUES (
         v_entry_id,v_item_id,v_entry_type,CASE WHEN p_kind='episode' THEN 1 ELSE NULL END,
         v_number,CASE WHEN p_kind='episode' THEN 'الحلقة ' ELSE 'الفصل ' END || v_number,
-        p_entry_number,'draft',now()::text,now()::text
+        v_number,'draft',now()::text,now()::text
       );
     END IF;
     v_title := CASE WHEN p_kind='episode' THEN 'الحلقة ' ELSE 'الفصل ' END || v_number;
