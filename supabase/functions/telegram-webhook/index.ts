@@ -5,6 +5,17 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
 });
 
+async function telegram(token: string, method: string, payload: Record<string, unknown>) {
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.ok !== true) throw new Error("telegram_api_error");
+  return result.result;
+}
+
 function constantTimeEqual(a: string, b: string): boolean {
   const encoder = new TextEncoder();
   const aa = encoder.encode(a), bb = encoder.encode(b);
