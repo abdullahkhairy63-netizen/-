@@ -68,7 +68,7 @@ BEGIN
       SELECT greatest(1226, coalesce(max(entry_number) + 1, 1226)) INTO v_number
       FROM public.catalog_entries
       WHERE catalog_item_id = (SELECT id FROM public.catalog_items WHERE slug='conan-episodes')
-        AND entry_type='episode';
+        AND entry_type='episode' AND status='published';
     ELSE
       v_number := p_entry_number;
     END IF;
@@ -389,7 +389,7 @@ AS $$
   SELECT greatest(1226, coalesce(max(e.entry_number) + 1, 1226))
   FROM public.catalog_entries e
   JOIN public.catalog_items i ON i.id=e.catalog_item_id
-  WHERE i.slug='conan-episodes' AND e.entry_type='episode';
+  WHERE i.slug='conan-episodes' AND e.entry_type='episode' AND e.status='published';
 $$;
 REVOKE ALL ON FUNCTION public.next_conan_episode_number() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.next_conan_episode_number() TO service_role;
