@@ -23,7 +23,7 @@ Updated: 2026-12-23
 - One private storage channel holds episodes, movies, manga, news, specials, OVA and events. No separate news channel.
 - A manager/editor selects an existing numbered slot (episodes 1–1225, manga chapters 1–1000) or creates a standalone news/movie/special/event request.
 - The bot posts a request in the storage channel with a **تم الرفع** button. Only one upload request can be active at a time to avoid ambiguous file matching.
-- Staff upload files directly in the channel; they do not reply to the request message. Pressing **تم الرفع** (or sending `/done`) closes the active upload session.
+- Staff upload files directly in the channel; they do not reply to the request message. Pressing the request-specific **تم الرفع** button (or sending `/done <request-id>`) closes only that upload session; an old button cannot complete a newer request.
 - The bot reports only the files and quality labels actually received. Missing qualities are never fabricated.
 - Authorized staff review, approve/reject, verify and publish inside the app. Telegram callback approvals are not used.
 - Supabase stores metadata and Telegram message references. Media bytes stay in Telegram and are read by each viewer's own TDLib session.
