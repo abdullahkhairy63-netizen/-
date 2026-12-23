@@ -392,3 +392,5 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - Android `PublicCatalogClient` now reads published characters and quiz questions from Supabase using 20-item offset pagination. The viewer loads both sections from Supabase; quiz detail shows four answer choices, checks the selected answer, and reveals the explanation.
 - Supabase tables are currently empty. No imported character or quiz seed was inserted, so these sections remain empty until the approved content-management workflow populates them.
 - Latest Android CI run after these changes: queued/pending at the time of this update; compilation is not yet verified. Release job remains gated off on the feature branch.
+
+- Follow-up: numbered episode (1–1225+) and manga chapter (1–1000+) slot reads now use Supabase PostgREST rather than the Cloudflare `/v1/catalog/slots` endpoint. The Android screen still generates empty numbered placeholders locally and opens only published entries with approved media. Offset pages remain bounded to 20.
