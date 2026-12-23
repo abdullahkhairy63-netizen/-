@@ -420,3 +420,19 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [ ] Run SQL/RPC tests, Edge Function tests, Android debug CI and full Telegram test-channel workflow. No production bot or app release has been changed.
 
 **Current truth:** the three original workflow tables and two added private workflow tables have RLS enabled. The Telegram webhook code is committed to the feature branch but is not deployed. The Android admin screens still reference `CloudflareApiClient`; the backend migration is therefore in progress, not complete. `main` remains untouched.
+
+
+## Supabase staff authentication migration — 2026-12-23
+
+- [x] Added `public.staff_accounts` and `public.staff_access_requests`; both have RLS enabled and no direct client grants. Passwords remain in Supabase Auth only.
+- [x] Enforced one owner and at most one administrator with unique partial indexes.
+- [x] Added a server-side `staff-access` Edge Function source for first-owner bootstrap, shared-password staff requests, login-state checks, request approval/rejection, staff listing and activation/deactivation.
+- [x] Staff approval is atomic through a service-role-only RPC; role checks are enforced by the Edge Function, not the Flutter UI.
+- [x] Replaced active Flutter admin login, staff request and dashboard API calls with the Supabase Auth/Edge Function client. The app uses only the public publishable key; refresh tokens are stored in secure storage.
+- [x] Added a separate personal password field to staff requests; the shared team invitation password is not reused as the account password.
+- [x] Added setup guide at `docs/SUPABASE_STAFF_AUTH.md` and Edge Function JWT mode in `supabase/config.toml`.
+- [ ] Deploy `staff-access` Edge Function and configure `STAFF_SHARED_PASSWORD` plus one-time `OWNER_BOOTSTRAP_SECRET`; no owner account has been created.
+- [ ] Bootstrap the owner once, then verify login, pending request, approval, role restrictions and staff deactivation with test accounts.
+- [ ] Run Android debug CI and inspect analyzer/build output before treating Flutter integration as validated.
+- [ ] Remaining backend migration: move catalog administration, episode/chapter slot creation and routing, media verification/publication, comments/ratings, notifications and remaining Firebase-backed features to Supabase. The migration is not complete.
+- [ ] No production app release, main merge or Cloudflare deployment.
