@@ -10,7 +10,7 @@ The Android implementation is internally named TeleConnect while the product ide
 
 ## Backend direction
 
-Supabase is the only approved backend for the active rebuild. Cloudflare Worker/D1 files and documents are historical reference only and must not be deployed or used by the app. The Supabase Telegram webhook is source-only until secrets and owner-approved testing are complete.
+Supabase is the only approved backend for the active rebuild. Cloudflare Worker/D1 files and documents are historical reference only and must not be deployed or used by the app. The branch contains the new Supabase webhook/storage/content workflow source. The live project still has the previous `staff-access` v7 and `telegram-webhook` v5 deployments; the new migrations and Edge Functions have not been deployed.
 
 ## Project documents
 - [Supabase content workflow](docs/SUPABASE_CONTENT_WORKFLOW.md)
