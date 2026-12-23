@@ -62,6 +62,20 @@ Deno.serve(async (req: Request) => {
     const slot = kind === "episode" ? "الحلقة " + number : kind === "chapter" ? "الفصل " + number :
       String(body.title ?? (kind === "news" ? "خبر جديد" : kind === "movie" ? "فيلم جديد" : kind === "event" ? "حدث جديد" : "محتوى جديد"));
     const requestId = crypto.randomUUID();
+    const { data, error } = await db.rpc("create_content_request", {
+      p_request_id: requestId,
+      p_kind: kind,
+      p_entry_number: kind === "episode" || kind === "chapter" ? number : null,
+      p_title: slot,
+      p_chat_id: storage.chat_id,
+      p_request_message_id: null,
+      p_actor_id: actor.id,
+    });
+    if (error) {
+      if ((error.message ?? "").includes("active_request_exists")) return json({ error: "active_request_exists" }, 409);
+      return json({ error: "content_request_save_failed" }, 500);
+    }
+
     const prompt = [
       "طلب إضافة محتوى — المتحري الصغير",
       "النوع: " + kind,
@@ -69,7 +83,7 @@ Deno.serve(async (req: Request) => {
       "رمز الطلب: " + requestId,
       "ارفع الملفات مباشرة في القناة بدون الرد على رسالة الطلب. ارفع الجودات المتاحة فقط.",
       "بعد الانتهاء اضغط زر تم الرفع، أو اكتب /done " + requestId + "، وسيعرض البوت الملفات والجودات التي وصلت فعلًا.",
-    ].join("\n");
+    ].join("\\n");
     let sent: Record<string, any>;
     try {
       sent = await telegram(botToken, "sendMessage", {
@@ -77,20 +91,17 @@ Deno.serve(async (req: Request) => {
         text: prompt,
         reply_markup: { inline_keyboard: [[{ text: "تم الرفع", callback_data: "tc_upload_done:" + requestId }]] },
       }) as Record<string, any>;
-    } catch { return json({ error: "telegram_request_send_failed" }, 502); }
-    const { data, error } = await db.rpc("create_content_request", {
-      p_request_id: requestId,
-      p_kind: kind,
-      p_entry_number: kind === "episode" || kind === "chapter" ? number : null,
-      p_title: slot,
-      p_chat_id: storage.chat_id,
-      p_request_message_id: sent.message_id,
-      p_actor_id: actor.id,
+    } catch {
+      await db.rpc("cancel_content_request", { p_request_id: requestId, p_actor_id: actor.id });
+      return json({ error: "telegram_request_send_failed" }, 502);
+    }
+    const { error: promptError } = await db.rpc("set_content_request_prompt", {
+      p_request_id: requestId, p_chat_id: storage.chat_id, p_message_id: sent.message_id,
     });
-    if (error) {
+    if (promptError) {
       await telegram(botToken, "deleteMessage", { chat_id: storage.chat_id, message_id: sent.message_id }).catch(() => null);
-      if ((error.message ?? "").includes("active_request_exists")) return json({ error: "active_request_exists" }, 409);
-      return json({ error: "content_request_save_failed" }, 500);
+      await db.rpc("cancel_content_request", { p_request_id: requestId, p_actor_id: actor.id });
+      return json({ error: "content_request_prompt_save_failed" }, 500);
     }
     return json({ ok: true, ...data });
   }
