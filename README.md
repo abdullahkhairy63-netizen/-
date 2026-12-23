@@ -8,14 +8,17 @@ An Android-first Conan media app with a private, shared TeleDrive-derived librar
 
 The Android implementation is internally named TeleConnect while the product identity and launcher label are **المتحري الصغير | Detective Conan**.
 
+## Backend direction
+
+Supabase is the only approved backend for the active rebuild. Cloudflare Worker/D1 files and documents are historical reference only and must not be deployed or used by the app. The Supabase Telegram webhook is source-only until secrets and owner-approved testing are complete.
+
 ## Project documents
+- [Supabase content workflow](docs/SUPABASE_CONTENT_WORKFLOW.md)
+- [Supabase Telegram webhook setup](docs/SUPABASE_TELEGRAM_WEBHOOK.md)
 - [Product specification](docs/TELECONNECT_SPEC.md)
 - [Conan content parity, design and artwork sources](docs/CONAN_CONTENT_PARITY_AND_DESIGN.md)
-- [Cloudflare variables/secrets template](docs/CLOUDFLARE_CONFIGURATION_TEMPLATE.md)
 - [Project state](PROJECT_STATE.md)
 - [VLC-class player decision and test matrix](docs/PLAYER_ENGINE_DECISION.md)
-- [Cloudflare Worker and D1 audit](docs/CLOUDFLARE_BACKEND_AUDIT.md)
-- [Cloudflare deployment checklist (not deployed)](docs/CLOUDFLARE_DEPLOYMENT_CHECKLIST.md)
 - [TDLib storage port plan](docs/TDLIB_STORAGE_PORT_PLAN.md)
 - [Public playback delivery decision](docs/PUBLIC_PLAYBACK_ARCHITECTURE_GAP.md)
 - [Telegram bot setup (not needed yet)](docs/TELEGRAM_BOT_SETUP.md)
