@@ -200,6 +200,18 @@ private fun ConanApp(resumeCounter: Int) {
             newsPage.nextCursor?.let { cursors["news"] = it }
             val postPage = if (baseUrl.startsWith("https://")) fetchType("post") else PublicCatalogClient.CatalogPage(emptyList(), null)
             postPage.nextCursor?.let { cursors["posts"] = it }
+            val characterPage = if (baseUrl.startsWith("https://")) withContext(Dispatchers.IO) {
+                runCatching { api.fetchPublishedCharactersPage(baseUrl) }
+                    .onFailure { loadError = true }
+                    .getOrDefault(PublicCatalogClient.CatalogPage(emptyList(), null))
+            } else PublicCatalogClient.CatalogPage(emptyList(), null)
+            characterPage.nextCursor?.let { cursors["characters"] = it }
+            val triviaPage = if (baseUrl.startsWith("https://")) withContext(Dispatchers.IO) {
+                runCatching { api.fetchPublishedTriviaPage(baseUrl) }
+                    .onFailure { loadError = true }
+                    .getOrDefault(PublicCatalogClient.CatalogPage(emptyList(), null))
+            } else PublicCatalogClient.CatalogPage(emptyList(), null)
+            triviaPage.nextCursor?.let { cursors["trivia"] = it }
             nextCursors = cursors
             catalog = localCatalog.copy(
                 episodes = episodePage.items,
@@ -207,6 +219,8 @@ private fun ConanApp(resumeCounter: Int) {
                 specials = specialPage.items,
                 ova = ovaPage.items + onaPage.items,
                 manga = mangaPage.items,
+                characters = characterPage.items,
+                trivia = triviaPage.items,
                 news = newsPage.items,
                 posts = postPage.items
             )
@@ -229,6 +243,8 @@ private fun ConanApp(resumeCounter: Int) {
             val pageResult = withContext(Dispatchers.IO) {
                 runCatching {
                     if (sectionKey == "episodes") api.fetchApprovedEpisodesPage(baseUrl, cursor)
+                    else if (sectionKey == "characters") api.fetchPublishedCharactersPage(baseUrl, cursor)
+                    else if (sectionKey == "trivia") api.fetchPublishedTriviaPage(baseUrl, cursor)
                     else {
                         val type = when (sectionKey) {
                             "movies" -> "movie"
@@ -250,6 +266,8 @@ private fun ConanApp(resumeCounter: Int) {
                     "specials" -> currentCatalog.copy(specials = currentCatalog.specials + page.items)
                     "ova" -> currentCatalog.copy(ova = currentCatalog.ova + page.items)
                     "manga" -> currentCatalog.copy(manga = currentCatalog.manga + page.items)
+                    "characters" -> currentCatalog.copy(characters = currentCatalog.characters + page.items)
+                    "trivia" -> currentCatalog.copy(trivia = currentCatalog.trivia + page.items)
                     "news" -> currentCatalog.copy(news = currentCatalog.news + page.items)
                     "posts" -> currentCatalog.copy(posts = currentCatalog.posts + page.items)
                     else -> currentCatalog
