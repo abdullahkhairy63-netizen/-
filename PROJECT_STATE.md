@@ -366,3 +366,10 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - Added paginated Android viewer screens for episode and manga slots, connected to the public slot endpoint. Empty slots show an empty-state dialog; published slots open the existing detail flow. Manga page assets and reader are still pending.
 - Android CI run 50773628694 was in progress for the new screen commit a1a5fc4; the later integration commit 291c6a5 needs its own build verification.
 - Worker CI run 50772947997 passed for commit 0150205. Staff slot selection, atomic allocation, edit/upload flow, parent slug verification and end-to-end tests remain pending. No production deployment or release.
+
+
+## Build safety correction — 2026-12-23
+- [x] Disabled automatic signed-release build and GitHub Release publication on feature branches. Signed release is now gated to pushes outside PRs on `main` AND the explicit repository variable `ALLOW_SIGNED_RELEASE=true`.
+- [x] Kept the feature-branch debug APK build enabled for verification.
+- [ ] Verify debug APK build run 51213925899 before proceeding to the next native implementation milestone.
+- [ ] Ads/rewarded-ad work is deferred; it is not part of the current build scope.
