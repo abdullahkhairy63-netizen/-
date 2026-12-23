@@ -249,6 +249,29 @@ BEGIN
       synopsis=left(coalesce(v_submission.content,''),12000),status='published',
       published_at=v_now,updated_at=v_now WHERE id=v_request.catalog_item_id;
   ELSE
+    IF v_request.catalog_entry_id IS NOT NULL THEN
+      SELECT * INTO v_submission FROM content_workflow.submissions
+        WHERE request_id=p_request_id AND status='verified' AND length(trim(coalesce(content,'')))>0
+        ORDER BY created_at LIMIT 1;
+      IF FOUND THEN
+        UPDATE public.catalog_entries SET synopsis=left(v_submission.content,12000),updated_at=v_now
+          WHERE id=v_request.catalog_entry_id;
+      END IF;
+    ELSE
+      SELECT * INTO v_submission FROM content_workflow.submissions
+        WHERE request_id=p_request_id AND status='verified'
+          AND (coalesce(title,'') <> 'محتوى جديد' OR length(trim(coalesce(content,'')))>0)
+        ORDER BY created_at LIMIT 1;
+      IF FOUND THEN
+        UPDATE public.catalog_items SET
+          title=CASE WHEN coalesce(v_submission.title,'') <> 'محتوى جديد'
+            THEN left(v_submission.title,180) ELSE title END,
+          synopsis=CASE WHEN length(trim(coalesce(v_submission.content,'')))>0
+            THEN left(v_submission.content,12000) ELSE synopsis END,
+          updated_at=v_now
+        WHERE id=v_request.catalog_item_id;
+      END IF;
+    END IF;
     FOR v_submission IN SELECT * FROM content_workflow.submissions
       WHERE request_id=p_request_id AND status='verified' ORDER BY created_at
     LOOP
