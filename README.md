@@ -26,4 +26,4 @@ Supabase is the only approved backend for the active rebuild. Cloudflare Worker/
 ## Development workflow
 SPEC → PLAN → BUILD → TEST → REVIEW → SHIP.
 
-All rebuild work stays on `feature/detective-conan-mega-rebuild` until reviewed. The reference website is design-only; it is not embedded in the Android app. No credentials are committed. No production backend, bot, or Telegram owner session is configured until explicitly deployed and tested.
+All rebuild work stays on `feature/detective-conan-mega-rebuild` until reviewed. The reference website is design-only; it is not embedded in the Android app. No credentials are committed. The previous Supabase functions remain deployed, but the new migrations/functions and production Telegram webhook changes are not live. No APK release or main-branch merge has been performed.
