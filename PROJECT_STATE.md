@@ -414,7 +414,7 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [x] Added service-role-only SQL RPCs for idempotent Telegram update tracking, news intake, and Telegram approval. Private `content_workflow` tables are accessed through narrowly scoped RPCs; they are not opened to the public client.
 - [x] Added Supabase Edge Function source at `supabase/functions/telegram-webhook/index.ts` and setup guide at `docs/SUPABASE_TELEGRAM_WEBHOOK.md`.
 - [x] Added matching migration files under `supabase/migrations/`; migrations applied to the connected Supabase project.
-- [ ] Add the Telegram bot secrets to Supabase Edge Function secrets, deploy the webhook, and register Telegram webhook only after owner review. No bot token or webhook secret was provided or deployed in this step.
+- [x] Deployed the `telegram-webhook` Edge Function to Supabase with Telegram secret-header validation; no bot token/webhook secret has been configured and Telegram's production webhook has not been registered.
 - [ ] Migrate the Flutter admin login, staff permissions, content verification/publication screens and request creation from the legacy Worker client to Supabase-backed Edge Functions/RPCs.
 - [ ] Complete Supabase catalog CRUD, admin-managed episode routing/cutoff and manga page asset management; preserve all existing viewer features.
 - [ ] Run SQL/RPC tests, Edge Function tests, Android debug CI and full Telegram test-channel workflow. No production bot or app release has been changed.
@@ -431,7 +431,7 @@ The Kotlin compile repair was committed to `feature/teleconnect-rebuild` in comm
 - [x] Replaced active Flutter admin login, staff request and dashboard API calls with the Supabase Auth/Edge Function client. The app uses only the public publishable key; refresh tokens are stored in secure storage.
 - [x] Added a separate personal password field to staff requests; the shared team invitation password is not reused as the account password.
 - [x] Added setup guide at `docs/SUPABASE_STAFF_AUTH.md` and Edge Function JWT mode in `supabase/config.toml`.
-- [ ] Deploy `staff-access` Edge Function and configure `STAFF_SHARED_PASSWORD` plus one-time `OWNER_BOOTSTRAP_SECRET`; no owner account has been created.
+- [x] Deployed the `staff-access` Edge Function to Supabase; `STAFF_SHARED_PASSWORD` and one-time `OWNER_BOOTSTRAP_SECRET` still need to be configured, and no owner account has been created.
 - [ ] Bootstrap the owner once, then verify login, pending request, approval, role restrictions and staff deactivation with test accounts.
 - [ ] Run Android debug CI and inspect analyzer/build output before treating Flutter integration as validated.
 - [ ] Remaining backend migration: move catalog administration, episode/chapter slot creation and routing, media verification/publication, comments/ratings, notifications and remaining Firebase-backed features to Supabase. The migration is not complete.
