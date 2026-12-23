@@ -120,20 +120,18 @@ Deno.serve(async (req: Request) => {
     const role = String(body.role ?? "viewer");
     if (approve && !["administrator", "editor", "moderator", "viewer"].includes(role)) return json({ error: "invalid_role" }, 400);
     if (approve && role === "administrator" && actor.role !== "owner") return json({ error: "forbidden" }, 403);
-    const { data: requestRow, error: requestError } = await db.from("staff_access_requests")
-      .select("id,auth_user_id,username,status").eq("id", id).eq("status", "pending").maybeSingle();
-    if (requestError || !requestRow) return json({ error: "request_not_pending" }, 404);
-    if (approve) {
-      const { error: updateAccountError } = await db.from("staff_accounts")
-        .update({ role, active: true, created_by: actorId, updated_at: new Date().toISOString() })
-        .eq("id", requestRow.auth_user_id);
-      if (updateAccountError) return json({ error: updateAccountError.code === "23505" ? "administrator_exists" : "database_error" }, 409);
+    const { data: decided, error: decisionError } = await db.rpc("decide_staff_access_request", {
+      p_request_id: id,
+      p_approver_id: actorId,
+      p_approve: approve,
+      p_role: role,
+    });
+    if (decisionError) {
+      if (decisionError.code === "23505") return json({ error: "administrator_exists" }, 409);
+      if (decisionError.code === "P0002") return json({ error: "request_not_pending" }, 404);
+      if (decisionError.code === "22023") return json({ error: "invalid_role" }, 400);
+      return json({ error: "database_error" }, 500);
     }
-    const { error: updateRequestError } = await db.from("staff_access_requests").update({
-      status: approve ? "approved" : "rejected", assigned_role: approve ? role : null,
-      decided_at: new Date().toISOString(), decided_by: actorId,
-    }).eq("id", id).eq("status", "pending");
-    if (updateRequestError) return json({ error: "database_error" }, 500);
     return json({ ok: true });
   }
 
