@@ -281,6 +281,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
             when (action) {
                 "approve" -> api.content("decide_request", current.token, JSONObject().put("request_id", row.id).put("approve", true))
                 "reject" -> api.content("decide_request", current.token, JSONObject().put("request_id", row.id).put("approve", false))
+                "cancel" -> api.content("cancel_request", current.token, JSONObject().put("request_id", row.id))
                 "verify" -> api.content("verify_request", current.token, JSONObject().put("request_id", row.id))
                 "publish" -> api.content("publish_request", current.token, JSONObject().put("request_id", row.id))
             }
@@ -289,6 +290,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 "approve" -> "تم اعتماد الطلب."
                 "reject" -> "تم رفض الطلب."
                 "verify" -> "تم التحقق من الملفات."
+                "cancel" -> "تم إلغاء طلب الرفع."
                 else -> "تم نشر المحتوى في الكتالوج."
             }
         }
@@ -317,8 +319,11 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 "owner" -> "المالك"; "administrator" -> "المدير"; "editor" -> "محرر"; "moderator" -> "مشرف"; else -> "مشاهد"
             }
             Text("مرحبًا " + current.username + " • " + roleLabel)
-            TextButton(onClick = { api.logout(); session = null; requests = emptyList(); members = emptyList(); contentRequests = emptyList() }) {
-                Text("تسجيل الخروج")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { runAction { refresh(current) } }, enabled = !busy) { Text("تحديث البيانات") }
+                TextButton(onClick = { api.logout(); session = null; requests = emptyList(); members = emptyList(); contentRequests = emptyList() }) {
+                    Text("تسجيل الخروج")
+                }
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (current.role in listOf("owner", "administrator", "editor")) {
@@ -344,6 +349,9 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                                 row.submissions.forEach { Text("• " + it, style = MaterialTheme.typography.bodySmall) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     when (row.status) {
+                                        "pending", "collecting" -> {
+                                            TextButton(onClick = { contentAction("cancel", row) }, enabled = !busy) { Text("إلغاء الرفع") }
+                                        }
                                         "ready_for_review" -> {
                                             OutlinedButton(onClick = { contentAction("approve", row) }, enabled = !busy) { Text("اعتماد") }
                                             TextButton(onClick = { contentAction("reject", row) }, enabled = !busy) { Text("رفض") }
