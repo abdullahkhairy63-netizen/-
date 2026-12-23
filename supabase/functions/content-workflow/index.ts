@@ -61,10 +61,12 @@ Deno.serve(async (req: Request) => {
     }
     const slot = kind === "episode" ? "الحلقة " + number : kind === "chapter" ? "الفصل " + number :
       String(body.title ?? (kind === "news" ? "خبر جديد" : kind === "movie" ? "فيلم جديد" : kind === "event" ? "حدث جديد" : "محتوى جديد"));
+    const requestId = crypto.randomUUID();
     const prompt = [
       "طلب إضافة محتوى — المتحري الصغير",
       "النوع: " + kind,
       "الخانة: " + slot,
+      "رمز الطلب: " + requestId,
       "ارفع الملفات مباشرة في القناة بدون الرد على رسالة الطلب. ارفع الجودات المتاحة فقط.",
       "بعد الانتهاء اكتب /done، وسيعرض البوت الملفات والجودات التي وصلت فعلًا ثم تُراجع من داخل التطبيق.",
     ].join("\n");
@@ -73,10 +75,11 @@ Deno.serve(async (req: Request) => {
       sent = await telegram(botToken, "sendMessage", {
         chat_id: storage.chat_id,
         text: prompt,
-        reply_markup: { inline_keyboard: [[{ text: "تم الرفع", callback_data: "tc_upload_done" }]] },
+        reply_markup: { inline_keyboard: [[{ text: "تم الرفع", callback_data: "tc_upload_done:" + requestId }]] },
       }) as Record<string, any>;
     } catch { return json({ error: "telegram_request_send_failed" }, 502); }
     const { data, error } = await db.rpc("create_content_request", {
+      p_request_id: requestId,
       p_kind: kind,
       p_entry_number: kind === "episode" || kind === "chapter" ? number : null,
       p_title: slot,
