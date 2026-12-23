@@ -3,6 +3,10 @@ ALTER TABLE public.catalog_items DROP CONSTRAINT IF EXISTS catalog_items_content
 ALTER TABLE public.catalog_items ADD CONSTRAINT catalog_items_content_type_check
   CHECK (content_type IN ('series','movie','special','ova','ona','manga','news','post','event'));
 
+ALTER TABLE content_workflow.requests DROP CONSTRAINT IF EXISTS requests_status_check;
+ALTER TABLE content_workflow.requests ADD CONSTRAINT requests_status_check
+  CHECK (status IN ('pending','collecting','ready_for_review','approved','rejected','verified','published'));
+
 ALTER TABLE content_workflow.requests DROP CONSTRAINT IF EXISTS requests_kind_check;
 ALTER TABLE content_workflow.requests ADD CONSTRAINT requests_kind_check
   CHECK (kind IN ('episode','chapter','news','video','movie','special','ova','event'));
@@ -52,6 +56,9 @@ DECLARE
   v_title text;
   v_request_id text := gen_random_uuid()::text;
 BEGIN
+  IF EXISTS (SELECT 1 FROM content_workflow.requests WHERE status IN ('pending','collecting')) THEN
+    RAISE EXCEPTION 'active_request_exists';
+  END IF;
   IF p_kind NOT IN ('episode','chapter','news','movie','special','ova','event') THEN
     RAISE EXCEPTION 'invalid_content_kind';
   END IF;
@@ -142,7 +149,7 @@ DECLARE v_request content_workflow.requests%ROWTYPE; v_count integer;
 BEGIN
   SELECT * INTO v_request FROM content_workflow.requests WHERE id=p_request_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'request_not_found'; END IF;
-  IF v_request.status NOT IN ('pending','collecting') THEN RAISE EXCEPTION 'invalid_request_state'; END IF;
+  IF v_request.status <> 'ready_for_review' THEN RAISE EXCEPTION 'invalid_request_state'; END IF;
   SELECT count(*) INTO v_count FROM content_workflow.submissions
     WHERE request_id=p_request_id AND status='pending';
   IF p_approve AND v_count=0 THEN RAISE EXCEPTION 'no_submissions'; END IF;
@@ -280,3 +287,86 @@ GRANT EXECUTE ON FUNCTION public.list_content_requests(integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.decide_content_request(text,boolean,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.verify_content_request(text,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.publish_content_request(text,uuid) TO service_role;
+
+-- Staff uploads are correlated to the single active request; no reply-to-request message is required.
+CREATE UNIQUE INDEX IF NOT EXISTS content_workflow_one_active_upload_request
+  ON content_workflow.requests ((true)) WHERE status IN ('pending','collecting');
+
+CREATE OR REPLACE FUNCTION public.ingest_telegram_submission_for_active_request(
+  p_submission_chat_id text,
+  p_submission_message_id bigint,
+  p_title text,
+  p_content text,
+  p_submitter_id text,
+  p_submitter_username text,
+  p_media_kind text,
+  p_media_metadata jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, content_workflow
+AS $$
+DECLARE v_request content_workflow.requests%ROWTYPE; v_submission_id text;
+BEGIN
+  SELECT * INTO v_request FROM content_workflow.requests
+    WHERE telegram_chat_id=p_submission_chat_id AND status IN ('pending','collecting')
+    ORDER BY created_at DESC LIMIT 1 FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('accepted',false,'reason','no_active_request'); END IF;
+  IF p_media_kind NOT IN ('text','video','document','photo','audio','voice','animation','other')
+     OR (coalesce(trim(p_content),'')='' AND p_media_kind='text') THEN
+    RETURN jsonb_build_object('accepted',false,'reason','invalid_submission');
+  END IF;
+  INSERT INTO content_workflow.submissions(
+    id,request_id,telegram_chat_id,telegram_message_id,title,content,
+    submitted_by_telegram_id,submitted_by_username,quality_label,file_size_bytes,
+    media_kind,media_metadata,status
+  ) VALUES (
+    gen_random_uuid()::text,v_request.id,p_submission_chat_id,p_submission_message_id,
+    left(coalesce(nullif(trim(p_title),''),'محتوى جديد'),180),left(coalesce(p_content,''),12000),
+    left(coalesce(p_submitter_id,''),80),left(coalesce(p_submitter_username,''),80),
+    nullif(left(coalesce(p_media_metadata->>'quality_label',''),24),''),
+    CASE WHEN (p_media_metadata->>'file_size_bytes') ~ '^[0-9]+$'
+      THEN (p_media_metadata->>'file_size_bytes')::bigint ELSE NULL END,
+    p_media_kind,coalesce(p_media_metadata,'{}'::jsonb)-'file_id','pending'
+  ) ON CONFLICT (telegram_chat_id,telegram_message_id) DO NOTHING
+  RETURNING id INTO v_submission_id;
+  IF v_submission_id IS NOT NULL THEN
+    UPDATE content_workflow.requests SET status='collecting',updated_at=now()
+      WHERE id=v_request.id AND status='pending';
+  END IF;
+  RETURN jsonb_build_object('accepted',v_submission_id IS NOT NULL OR EXISTS(
+    SELECT 1 FROM content_workflow.submissions WHERE telegram_chat_id=p_submission_chat_id
+      AND telegram_message_id=p_submission_message_id),
+    'duplicate',v_submission_id IS NULL,'request_id',v_request.id,'submission_id',v_submission_id);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.complete_telegram_upload_request(p_chat_id text)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, content_workflow
+AS $$
+DECLARE v_request content_workflow.requests%ROWTYPE; v_count integer; v_qualities jsonb;
+BEGIN
+  SELECT * INTO v_request FROM content_workflow.requests
+    WHERE telegram_chat_id=p_chat_id AND status IN ('pending','collecting')
+    ORDER BY created_at DESC LIMIT 1 FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('accepted',false,'reason','no_active_request'); END IF;
+  SELECT count(*),coalesce(jsonb_agg(q.quality_label ORDER BY q.quality_label),'[]'::jsonb)
+    INTO v_count,v_qualities
+  FROM (SELECT DISTINCT quality_label FROM content_workflow.submissions
+    WHERE request_id=v_request.id AND status='pending' AND quality_label IS NOT NULL) q;
+  SELECT count(*) INTO v_count FROM content_workflow.submissions
+    WHERE request_id=v_request.id AND status='pending';
+  IF v_count=0 THEN RETURN jsonb_build_object('accepted',false,'reason','no_submissions'); END IF;
+  UPDATE content_workflow.requests SET status='ready_for_review',updated_at=now() WHERE id=v_request.id;
+  RETURN jsonb_build_object('accepted',true,'request_id',v_request.id,'kind',v_request.kind,
+    'submission_count',v_count,'qualities',v_qualities);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.ingest_telegram_submission_for_active_request(text,bigint,text,text,text,text,text,jsonb)
+  FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.complete_telegram_upload_request(text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ingest_telegram_submission_for_active_request(text,bigint,text,text,text,text,text,jsonb)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.complete_telegram_upload_request(text) TO service_role;
