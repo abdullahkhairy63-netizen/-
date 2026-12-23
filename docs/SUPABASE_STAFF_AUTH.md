@@ -61,4 +61,4 @@ The function creates an inactive Supabase Auth user and a pending request. An ow
 
 ## Current deployment boundary
 
-The SQL schema and Edge Function source are committed on the feature branch. The SQL migration has been applied to the connected Supabase project. The function is not deployed and no secrets or owner account have been configured in this work. Do not switch on the app's staff flow until the function is deployed and the two secrets are configured.
+The SQL schema and Edge Function source are committed on the feature branch, and the SQL migration has been applied. The `staff-access` function is deployed to Supabase, but `STAFF_SHARED_PASSWORD` and `OWNER_BOOTSTRAP_SECRET` have not been configured and no owner account has been created. The staff flow remains unavailable until those secrets are added and the first owner is bootstrapped.
