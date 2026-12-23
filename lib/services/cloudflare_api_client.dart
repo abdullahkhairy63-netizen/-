@@ -87,6 +87,35 @@ class CloudflareApiClient {
     if (items is! List) return const [];
     return items.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
   }
+  Future<String> createNewsRequest({required String title}) async {
+    final clean = title.trim();
+    if (clean.isEmpty || clean.length > 160) throw const FormatException('عنوان الخبر مطلوب.');
+    final slug = 'news-' + DateTime.now().millisecondsSinceEpoch.toString();
+    final item = await _send('POST', '/v1/admin/catalog/items', authenticated: true, body: {
+      'content_type': 'news', 'slug': slug, 'title': clean,
+    });
+    final itemId = item['id'];
+    if (itemId is! String || itemId.isEmpty) throw const CloudflareApiException('تعذر إنشاء مسودة الخبر.');
+    final request = await _send('POST', '/v1/admin/upload-requests', authenticated: true, body: {
+      'catalog_item_id': itemId, 'expected_qualities': <String>[],
+      'notes': 'خبر وارد من قناة الأخبار؛ يلزم اعتماد تيليجرام ثم التحقق والنشر من لوحة الإدارة.',
+    });
+    final requestId = request['id'];
+    if (requestId is! String || requestId.isEmpty) throw const CloudflareApiException('تم إنشاء مسودة الخبر لكن تعذر إنشاء طلب تيليجرام.');
+    return requestId;
+  }
+  Future<List<Map<String, dynamic>>> newsSubmissions() async {
+    final items = (await _send('GET', '/v1/admin/news/submissions', authenticated: true))['items'];
+    if (items is! List) return const [];
+    return items.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
+  }
+  Future<void> verifyNews({required String id, required String title, required String content}) async {
+    await _send('POST', '/v1/admin/news/submissions/' + id + '/verify', authenticated: true,
+      body: {'title': title.trim(), 'content': content.trim()});
+  }
+  Future<void> publishVerifiedNews(String id) async {
+    await _send('POST', '/v1/admin/news/submissions/' + id + '/publish', authenticated: true);
+  }
   Future<void> updateStaff({required String id, bool? active, String? role}) async {
     await _send('PATCH', '/v1/admin/staff/' + id, authenticated: true, body: {if (active != null) 'active': active, if (role != null) 'role': role});
   }
