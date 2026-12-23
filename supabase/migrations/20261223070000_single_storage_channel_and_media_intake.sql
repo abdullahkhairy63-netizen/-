@@ -103,3 +103,7 @@ REVOKE ALL ON FUNCTION public.ingest_telegram_content_submission(text,bigint,tex
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ingest_telegram_content_submission(text,bigint,text,bigint,text,text,text,text,text,jsonb)
   TO service_role;
+
+ALTER TABLE public.telegram_storage_config
+  ADD COLUMN IF NOT EXISTS invite_link text,
+  ADD COLUMN IF NOT EXISTS bot_verified_at timestamptz;
