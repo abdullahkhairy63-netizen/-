@@ -2,7 +2,7 @@ name: Detective Conan Native Android CI
 
 on:
   push:
-    branches: ["feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild"]
+    branches: [main, "feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild"]
     paths:
       - "native/**"
       - "supabase/**"
