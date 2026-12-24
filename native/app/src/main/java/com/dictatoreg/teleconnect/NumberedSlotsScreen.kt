@@ -6,8 +6,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import androidx.compose.ui.unit.dp
 import com.dictatoreg.teleconnect.catalog.ConanCatalogItem
+import com.dictatoreg.teleconnect.catalog.PublicCatalogClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -18,6 +21,8 @@ private data class NumberSlot(val number: Int, val item: ConanCatalogItem?)
 
 @Composable
 internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (ConanCatalogItem) -> Unit) {
+    val context = LocalContext.current
+    val cache = remember(context) { context.getSharedPreferences("conan_numbered_catalog", Context.MODE_PRIVATE) }
     var slots by remember(type) { mutableStateOf(emptyList<NumberSlot>()) }
     var next by remember(type) { mutableStateOf<Int?>(1) }
     var loading by remember(type) { mutableStateOf(false) }
@@ -30,32 +35,40 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
         loading = true
         error = null
         try {
+            val cacheKey = "$type:$start"
+            val cachedAt = cache.getLong("$cacheKey:time", 0L)
+            val cacheFresh = System.currentTimeMillis() - cachedAt < 5 * 60 * 1000L
+            val cached = cache.getString(cacheKey, null).takeIf { cacheFresh }
             val result = withContext(Dispatchers.IO) {
-                val base = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
+                val base = BuildConfig.SUPABASE_URL.trimEnd('/')
                 require(base.startsWith("https://"))
-                val c = URL("$base/v1/catalog/slots?type=$type&start=$start").openConnection() as HttpURLConnection
-                c.connectTimeout = 12000
-                c.readTimeout = 20000
-                try {
-                    check(c.responseCode in 200..299) { "تعذر تحميل الفهرس" }
-                    val root = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-                    val rows = root.getJSONArray("items")
-                    val page = (0 until rows.length()).map { i ->
-                        val row = rows.getJSONObject(i)
-                        val n = row.getInt("number")
-                        val entry = row.optJSONObject("entry")
-                        val item = if (row.optString("state") == "published" && entry != null) ConanCatalogItem(
-                            id = entry.getString("id"), title = entry.optString("title"),
-                            description = entry.optString("synopsis").takeUnless { it == "null" }.orEmpty(),
-                            kind = if (type == "episodes") "episode" else "chapter",
-                            remoteSlug = entry.optString("parent_slug"), entryNumber = n
-                        ) else null
-                        NumberSlot(n, item)
+                val payload = cached ?: PublicCatalogClient()
+                    .fetchNumberedSlotsPage(base, type, start).toString()
+                    .also {
+                        cache.edit().putString(cacheKey, it)
+                            .putLong("$cacheKey:time", System.currentTimeMillis()).apply()
                     }
-                    page to if (root.isNull("next_start")) null else root.getInt("next_start")
-                } finally { c.disconnect() }
+                val root = JSONObject(payload)
+                val rows = root.getJSONArray("items")
+                val published = (0 until rows.length()).map { i ->
+                    val row = rows.getJSONObject(i)
+                    val n = row.getInt("number")
+                    val entry = row.optJSONObject("entry")
+                    val item = if (row.optString("state") == "published" && entry != null) ConanCatalogItem(
+                        id = entry.getString("id"), title = entry.optString("title"),
+                        description = entry.optString("synopsis").takeUnless { it == "null" }.orEmpty(),
+                        kind = if (type == "episodes") "episode" else "chapter",
+                        remoteSlug = entry.optString("parent_slug"), entryNumber = n
+                    ) else null
+                    NumberSlot(n, item)
+                }
+                val byNumber = published.associateBy { it.number }
+                val total = maxOf(if (type == "episodes") 1225 else 1000, root.optInt("total"))
+                val page = (start..minOf(start + 19, total)).map { n -> byNumber[n] ?: NumberSlot(n, null) }
+                page to if (start + 20 <= total) start + 20 else null
             }
-            slots = slots + result.first
+            val refreshedNumbers = result.first.map { it.number }.toSet()
+            slots = slots.filterNot { it.number in refreshedNumbers } + result.first
             next = result.second
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -64,11 +77,23 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         TextButton(onClick = onBack) { Text("رجوع") }
-        Text(if (type == "episodes") "الحلقات" else "فصول المانجا", style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (type == "episodes") "الحلقات" else "فصول المانجا", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = {
+                cache.edit().clear().apply()
+                slots = emptyList()
+                next = 1
+                requested = 1
+                retry++
+            }) { Text("تحديث") }
+        }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(slots, key = { it.number }) { slot ->
                 OutlinedButton(onClick = { slot.item?.let(onOpen) ?: run { emptyNumber = slot.number } }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (type == "episodes") "الحلقة ${slot.number}" else "الفصل ${slot.number}")
+                    Text(
+                        (if (type == "episodes") "الحلقة ${slot.number}" else "الفصل ${slot.number}") +
+                            if (slot.item == null) " • لا شيء هنا" else ""
+                    )
                 }
             }
             item {

@@ -1,17 +1,35 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val teleconnectApiBaseUrl = providers.gradleProperty("TELECONNECT_API_BASE_URL")
-    .orElse(providers.environmentVariable("TELECONNECT_API_BASE_URL"))
-    .orElse("https://teleconnect-api.bndf1562.workers.dev")
-    .get()
-
 val telegramApiId = providers.gradleProperty("TELEGRAM_API_ID")
     .orElse(providers.environmentVariable("TELEGRAM_API_ID")).getOrElse("")
 val telegramApiHash = providers.gradleProperty("TELEGRAM_API_HASH")
     .orElse(providers.environmentVariable("TELEGRAM_API_HASH")).getOrElse("")
+
+val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
+    .orElse(providers.environmentVariable("SUPABASE_URL"))
+    .orElse("https://bowimjcgqkdaxnsbnuca.supabase.co")
+    .get()
+val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")
+    .orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY"))
+    .orElse("sb_publishable_JOsDvoTixDLOiUqsMklZ2Q_naNtShjE")
+    .get()
+
+val approvedLauncherIcon = layout.projectDirectory.file("icon/app_icon.png.b64")
+val generatedLauncherRes = layout.buildDirectory.dir("generated/res/approvedLauncherIcon")
+val generateApprovedLauncherIcon = tasks.register("generateApprovedLauncherIcon") {
+    inputs.file(approvedLauncherIcon)
+    outputs.file(generatedLauncherRes.map { it.file("mipmap-nodpi/ic_launcher.png") })
+    doLast {
+        val output = generatedLauncherRes.get().file("mipmap-nodpi/ic_launcher.png").asFile
+        output.parentFile.mkdirs()
+        output.writeBytes(Base64.getDecoder().decode(approvedLauncherIcon.asFile.readText().trim()))
+    }
+}
 
 android {
     namespace = "com.dictatoreg.teleconnect"
@@ -19,15 +37,18 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
 
+    sourceSets.getByName("main").res.srcDir(generatedLauncherRes.get().asFile)
+
     defaultConfig {
         applicationId = "com.dictatoreg.teleconnect"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
-        buildConfigField("String", "TELECONNECT_API_BASE_URL", "\"$teleconnectApiBaseUrl\"")
+        versionCode = 3
+        versionName = "0.3.0"
         buildConfigField("String", "TELEGRAM_API_ID", "\"$telegramApiId\"")
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
     }
 
     compileOptions {
@@ -96,3 +117,5 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+tasks.named("preBuild").configure { dependsOn(generateApprovedLauncherIcon) }

@@ -7,6 +7,7 @@ import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,7 +64,8 @@ private val sections = listOf(
     ConanSection("الشخصيات", "دليل شخصيات كونان", "characters", "♙"),
     ConanSection("المسابقات", "اختبر معلوماتك", "trivia", "؟"),
     ConanSection("الأخبار", "آخر مستجدات كونان", "news", "◉"),
-    ConanSection("المنشورات", "إعلانات ومشاركات المنصة", "posts", "▤")
+    ConanSection("المنشورات", "إعلانات ومشاركات المنصة", "posts", "▤"),
+    ConanSection("الأحداث", "فعاليات ومناسبات كونان", "events", "◈")
 )
 
 class MainActivity : ComponentActivity() {
@@ -97,33 +99,79 @@ private fun ConanApp(resumeCounter: Int) {
     var ownerSetupAvailable by remember { mutableStateOf(false) }
     var setupError by remember { mutableStateOf<String?>(null) }
     var setupRetry by remember { mutableIntStateOf(0) }
-    var entryChoiceDismissed by remember { mutableStateOf(false) }
+    var entryChoiceDismissed by remember { mutableStateOf(true) }
+    var availableUpdate by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var updateCheckDone by remember { mutableStateOf(false) }
 
-    LaunchedEffect(resumeCounter, setupRetry) {
+    LaunchedEffect(Unit) {
+        val latest = withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = (java.net.URL("https://api.github.com/repos/abdullahkhairy63-netizen/-/releases/latest")
+                    .openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "Detective-Conan-Android")
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                }
+                try {
+                    if (connection.responseCode !in 200..299) return@runCatching null
+                    val release = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    if (release.optBoolean("draft", true) || release.optBoolean("prerelease", true)) return@runCatching null
+                    val tag = release.optString("tag_name").removePrefix("v").trim()
+                    val current = BuildConfig.VERSION_NAME.removePrefix("v").trim()
+                    fun versionParts(value: String) = value.split(".", "-", "+").take(3).map { it.toIntOrNull() ?: 0 }
+                    val remoteParts = versionParts(tag)
+                    val localParts = versionParts(current)
+                    val newer = (0..2).firstNotNullOfOrNull { index ->
+                        (remoteParts.getOrElse(index) { 0 }).compareTo(localParts.getOrElse(index) { 0 }).takeIf { it != 0 }
+                    } == 1
+                    val assets = release.optJSONArray("assets") ?: org.json.JSONArray()
+                    val apk = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+                        .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                    if (!newer || apk == null) null else Triple(tag, apk.optString("browser_download_url"), release.optString("body"))
+                } finally { connection.disconnect() }
+            }.getOrNull()
+        }
+        availableUpdate = latest
+        updateCheckDone = true
+    }
+
+    // Platform setup is checked once per app launch, not on every return from
+    // login, playback or settings. A failed initial check can be retried explicitly.
+    LaunchedEffect(setupRetry) {
         setupLoading = true
         setupError = null
         try {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
-            require(baseUrl.startsWith("https://")) { "عنوان خادم المنصة غير مضبوط في نسخة التطبيق." }
             val status = withContext(Dispatchers.IO) {
-                val connection = (java.net.URL("$baseUrl/v1/setup/status").openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "GET"
+                val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+                require(baseUrl.startsWith("https://") && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()) {
+                    "إعدادات Supabase غير مكتملة."
+                }
+                val connection = (java.net.URL("$baseUrl/functions/v1/staff-access").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
                     connectTimeout = 12_000
                     readTimeout = 20_000
                     setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer " + BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 }
                 try {
+                    connection.outputStream.use { it.write("""{"action":"status"}""".toByteArray(Charsets.UTF_8)) }
                     val code = connection.responseCode
                     val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
                         ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    check(code in 200..299) { "تعذر فحص حالة المنصة (HTTP $code)." }
+                    check(code in 200..299) { "تعذر فحص حالة المنصة في Supabase (HTTP $code)." }
                     org.json.JSONObject(body)
-                } finally {
-                    connection.disconnect()
-                }
+                } finally { connection.disconnect() }
             }
             ownerInitialized = status.optBoolean("owner_initialized", false)
             ownerSetupAvailable = status.optBoolean("owner_setup_available", false)
+            val storageVerified = status.optBoolean("storage_channel_verified", false)
+            if (ownerInitialized == true && !storageVerified) ownerSetupAvailable = true
             if (ownerInitialized == true) {
                 context.getSharedPreferences("conan_platform_state", android.content.Context.MODE_PRIVATE)
                     .edit().putBoolean("owner_initialized", true).apply()
@@ -169,7 +217,7 @@ private fun ConanApp(resumeCounter: Int) {
         val localCatalog = result.getOrNull()
         loadError = result.isFailure
         if (localCatalog != null) {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+            val baseUrl = BuildConfig.SUPABASE_URL
             val api = PublicCatalogClient()
             suspend fun fetchType(type: String) = withContext(Dispatchers.IO) {
                 runCatching { api.fetchPublishedItemsPage(baseUrl, type) }
@@ -197,6 +245,20 @@ private fun ConanApp(resumeCounter: Int) {
             newsPage.nextCursor?.let { cursors["news"] = it }
             val postPage = if (baseUrl.startsWith("https://")) fetchType("post") else PublicCatalogClient.CatalogPage(emptyList(), null)
             postPage.nextCursor?.let { cursors["posts"] = it }
+            val eventPage = if (baseUrl.startsWith("https://")) fetchType("event") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            eventPage.nextCursor?.let { cursors["events"] = it }
+            val characterPage = if (baseUrl.startsWith("https://")) withContext(Dispatchers.IO) {
+                runCatching { api.fetchPublishedCharactersPage(baseUrl) }
+                    .onFailure { loadError = true }
+                    .getOrDefault(PublicCatalogClient.CatalogPage(emptyList(), null))
+            } else PublicCatalogClient.CatalogPage(emptyList(), null)
+            characterPage.nextCursor?.let { cursors["characters"] = it }
+            val triviaPage = if (baseUrl.startsWith("https://")) withContext(Dispatchers.IO) {
+                runCatching { api.fetchPublishedTriviaPage(baseUrl) }
+                    .onFailure { loadError = true }
+                    .getOrDefault(PublicCatalogClient.CatalogPage(emptyList(), null))
+            } else PublicCatalogClient.CatalogPage(emptyList(), null)
+            triviaPage.nextCursor?.let { cursors["trivia"] = it }
             nextCursors = cursors
             catalog = localCatalog.copy(
                 episodes = episodePage.items,
@@ -204,8 +266,11 @@ private fun ConanApp(resumeCounter: Int) {
                 specials = specialPage.items,
                 ova = ovaPage.items + onaPage.items,
                 manga = mangaPage.items,
+                characters = characterPage.items,
+                trivia = triviaPage.items,
                 news = newsPage.items,
-                posts = postPage.items
+                posts = postPage.items,
+                events = eventPage.items
             )
         } else {
             catalog = null
@@ -221,11 +286,13 @@ private fun ConanApp(resumeCounter: Int) {
         val currentCatalog = catalog ?: return
         loadingMore = true
         catalogScope.launch {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+            val baseUrl = BuildConfig.SUPABASE_URL
             val api = PublicCatalogClient()
             val pageResult = withContext(Dispatchers.IO) {
                 runCatching {
                     if (sectionKey == "episodes") api.fetchApprovedEpisodesPage(baseUrl, cursor)
+                    else if (sectionKey == "characters") api.fetchPublishedCharactersPage(baseUrl, cursor)
+                    else if (sectionKey == "trivia") api.fetchPublishedTriviaPage(baseUrl, cursor)
                     else {
                         val type = when (sectionKey) {
                             "movies" -> "movie"
@@ -234,6 +301,7 @@ private fun ConanApp(resumeCounter: Int) {
                             "manga" -> "manga"
                             "news" -> "news"
                             "posts" -> "post"
+                            "events" -> "event"
                             else -> error("Unsupported catalog section")
                         }
                         api.fetchPublishedItemsPage(baseUrl, type, cursor)
@@ -247,8 +315,11 @@ private fun ConanApp(resumeCounter: Int) {
                     "specials" -> currentCatalog.copy(specials = currentCatalog.specials + page.items)
                     "ova" -> currentCatalog.copy(ova = currentCatalog.ova + page.items)
                     "manga" -> currentCatalog.copy(manga = currentCatalog.manga + page.items)
+                    "characters" -> currentCatalog.copy(characters = currentCatalog.characters + page.items)
+                    "trivia" -> currentCatalog.copy(trivia = currentCatalog.trivia + page.items)
                     "news" -> currentCatalog.copy(news = currentCatalog.news + page.items)
                     "posts" -> currentCatalog.copy(posts = currentCatalog.posts + page.items)
+                    "events" -> currentCatalog.copy(events = currentCatalog.events + page.items)
                     else -> currentCatalog
                 }
                 nextCursors = if (page.nextCursor == null) nextCursors - cursorKey
@@ -262,8 +333,8 @@ private fun ConanApp(resumeCounter: Int) {
         val item = selected
         selectedQualities = emptyList()
         qualityMessage = null
-        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "video")) {
-            val baseUrl = BuildConfig.TELECONNECT_API_BASE_URL
+        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "event", "video")) {
+            val baseUrl = BuildConfig.SUPABASE_URL
             if (baseUrl.isBlank()) {
                 qualityMessage = "فهرس المكتبة المركزية غير مربوط في إعدادات نسخة التطوير."
             } else {
@@ -274,7 +345,7 @@ private fun ConanApp(resumeCounter: Int) {
                             baseUrl = baseUrl,
                             parentSlug = item.remoteSlug,
                             entryNumber = item.entryNumber,
-                            standalone = item.kind.lowercase() in setOf("movie", "special", "ova", "ona")
+                            standalone = item.kind.lowercase() in setOf("movie", "special", "ova", "ona", "event")
                         )
                     }
                 }
@@ -287,6 +358,47 @@ private fun ConanApp(resumeCounter: Int) {
                 loadingQualities = false
             }
         }
+    }
+
+    availableUpdate?.let { update ->
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            title = { Text("تحديث جديد متاح") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("الإصدار الحالي: ${BuildConfig.VERSION_NAME}")
+                    Text("الإصدار الجديد: ${update.first}")
+                    if (update.third.isNotBlank()) Text(update.third.take(700))
+                    Text("سيتم فتح صفحة تنزيل APK. بعد اكتمال التنزيل، افتح الملف وأكد التثبيت.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        require(update.second.startsWith("https://github.com/")) { "رابط التحديث غير موثوق." }
+                        val request = android.app.DownloadManager.Request(android.net.Uri.parse(update.second))
+                            .setTitle("تحديث المتحري الصغير")
+                            .setDescription("جارٍ تنزيل الإصدار ${update.first}")
+                            .setMimeType("application/vnd.android.package-archive")
+                            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            .setAllowedOverMetered(true)
+                            .setAllowedOverRoaming(false)
+                            .setDestinationInExternalFilesDir(
+                                context,
+                                android.os.Environment.DIRECTORY_DOWNLOADS,
+                                "Detective-Conan-${update.first}.apk"
+                            )
+                        val manager = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                        manager.enqueue(request)
+                        android.widget.Toast.makeText(context, "بدأ تنزيل التحديث. افتح إشعار اكتمال التنزيل لتثبيته.", android.widget.Toast.LENGTH_LONG).show()
+                    }.onFailure {
+                        android.widget.Toast.makeText(context, "تعذر بدء تنزيل التحديث: ${it.message ?: "خطأ غير معروف"}", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    availableUpdate = null
+                }) { Text("تنزيل التحديث") }
+            },
+            dismissButton = { TextButton(onClick = { availableUpdate = null }) { Text("لاحقًا") } }
+        )
     }
 
     if (setupLoading) {
@@ -305,7 +417,7 @@ private fun ConanApp(resumeCounter: Int) {
             )
         } else {
             FirstLaunchErrorScreen(
-                "المنصة لسه مش جاهزة للتأسيس. لازم ربط Cloudflare وقاعدة البيانات وتوكن البوت ورمز التأسيس الأول.",
+                "المنصة تحتاج إكمال إعداد المالك وقناة التخزين عبر Supabase.",
                 onRetry = { setupRetry++ }
             )
         }
@@ -348,6 +460,11 @@ private fun ConanApp(resumeCounter: Int) {
                 )
             }
         }
+        Text(
+            "فكّر بغيرك… لا تنسَ شعب الخيام، فهناك من لم يجد مأوى لينام. 💔🇵🇸",
+            modifier = Modifier.fillMaxWidth().background(Panel).padding(horizontal = 10.dp, vertical = 6.dp),
+            color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center
+        )
         BottomNavigation(tab) { tab = it; section = null }
     }
 
@@ -560,6 +677,7 @@ private fun SectionScreen(
         "trivia" -> catalog?.trivia.orEmpty()
         "posts" -> catalog?.posts.orEmpty()
         "news" -> catalog?.news.orEmpty()
+        "events" -> catalog?.events.orEmpty()
         else -> emptyList()
     }
     Column(Modifier.fillMaxSize()) {
@@ -696,7 +814,7 @@ private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onTogg
 
 @Composable
 private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ink).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.fillMaxSize().background(Ink).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("حسابك وإعداداتك", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Text("إدارة الاتصال والوصول للمنصة", color = Muted, fontSize = 11.sp)
         val settingsContext = LocalContext.current
@@ -754,8 +872,18 @@ private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Uni
         TextButton(onClick = {
             settingsContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://t.me/Detective1196?direct")))
         }, modifier = Modifier.fillMaxWidth()) { Text("الدعم الفني") }
-        Spacer(Modifier.weight(1f))
-        Text("المتحري الصغير  •  Detective Conan", color = Muted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Surface(Modifier.fillMaxWidth(), color = Panel, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("المتحري الصغير  •  Detective Conan", color = Muted, fontSize = 11.sp)
+                TextButton(onClick = {
+                    settingsContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/detective1196")))
+                }) { Text("قناة المالك", color = Color(0xFF8BB4FF), fontWeight = FontWeight.Bold) }
+                Text("تطوير", color = Muted, fontSize = 11.sp)
+                TextButton(onClick = {
+                    settingsContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/Dictator_EG")))
+                }) { Text("Dictator_EG", color = Color(0xFF8BB4FF), fontWeight = FontWeight.Bold) }
+            }
+        }
     }
 }
 

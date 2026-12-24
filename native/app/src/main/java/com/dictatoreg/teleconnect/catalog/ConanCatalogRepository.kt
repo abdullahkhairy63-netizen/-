@@ -11,7 +11,9 @@ data class ConanCatalogItem(
     val status: String = "published",
     val kind: String = "",
     val remoteSlug: String = "",
-    val entryNumber: Int? = null
+    val entryNumber: Int? = null,
+    val quizOptions: List<String> = emptyList(),
+    val correctOption: Int? = null
 )
 
 data class ConanCatalogData(
@@ -23,13 +25,14 @@ data class ConanCatalogData(
     val trivia: List<ConanCatalogItem>,
     val news: List<ConanCatalogItem>,
     val posts: List<ConanCatalogItem> = emptyList(),
-    val ova: List<ConanCatalogItem> = emptyList()
+    val ova: List<ConanCatalogItem> = emptyList(),
+    val events: List<ConanCatalogItem> = emptyList()
 )
 
 /**
  * No bundled/demo catalog is shipped in the viewer.
- * Content is populated only from the Cloudflare catalog after the Telegram bot
- * approval workflow has accepted the corresponding media.
+ * Content is populated only from the Supabase catalog after in-app review,
+ * verification and publication of the corresponding Telegram media references.
  */
 object ConanCatalogRepository {
     @Suppress("UNUSED_PARAMETER")

@@ -1,122 +1,193 @@
 package com.dictatoreg.teleconnect.catalog
 
-import org.json.JSONObject
+import com.dictatoreg.teleconnect.BuildConfig
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
- * Anonymous viewer access to published catalog metadata.
- * Playback URLs are supplied only by the Worker for media that is imported and
- * publicly ready. The app never derives Telegram file paths or session credentials.
+ * Public viewer catalog backed by Supabase PostgREST.
+ * The publishable key is public by design; access is restricted by database RLS.
+ * Never place a Supabase secret/service-role key in this app.
  */
-class PublicCatalogClient {
-    data class EpisodeMedia(
-        val qualities: List<EpisodeQuality>,
-        val message: String?
-    )
+class PublicCatalogClient(
+    private val publishableKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+) {
+    data class EpisodeMedia(val qualities: List<EpisodeQuality>, val message: String?)
+    data class CatalogPage(val items: List<ConanCatalogItem>, val nextCursor: String?)
 
-    data class CatalogPage(
-        val items: List<ConanCatalogItem>,
-        val nextCursor: String?
-    )
+    private val pageSize = 20
+
+    fun fetchNumberedSlotsPage(baseUrl: String, type: String, start: Int): org.json.JSONObject {
+        require(type == "episodes" || type == "manga") { "Unsupported numbered catalog type" }
+        require(start > 0) { "Invalid slot start" }
+        val entryType = if (type == "episodes") "episode" else "chapter"
+        val parentType = if (type == "episodes") "series" else "manga"
+        val slug = if (type == "episodes") "conan-episodes" else "conan-manga"
+        val latest = getArray(baseUrl, "catalog_entries", listOf(
+            "select" to "entry_number,catalog_items!inner(id),catalog_media!inner(id)",
+            "entry_type" to "eq.$entryType", "status" to "eq.published",
+            "catalog_items.slug" to "eq.$slug", "catalog_items.content_type" to "eq.$parentType",
+            "catalog_items.status" to "eq.published", "catalog_media.status" to "eq.approved",
+            "order" to "entry_number.desc", "limit" to "1"
+        ))
+        val highest = latest.optJSONObject(0)?.optInt("entry_number", 0) ?: 0
+        val minimum = if (type == "episodes") 1225 else 1000
+        val total = maxOf(minimum, highest)
+        val rows = getArray(baseUrl, "catalog_entries", listOf(
+            "select" to "id,entry_number,title,synopsis,catalog_items!inner(slug,content_type,status),catalog_media!inner(id)",
+            "entry_type" to "eq.$entryType", "status" to "eq.published",
+            "entry_number" to "gte.$start",
+            "catalog_items.slug" to "eq.$slug", "catalog_items.content_type" to "eq.$parentType",
+            "catalog_items.status" to "eq.published", "catalog_media.status" to "eq.approved",
+            "order" to "entry_number.asc", "limit" to "20"
+        ))
+        val items = org.json.JSONArray()
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val parent = row.optJSONObject("catalog_items") ?: continue
+            val entry = org.json.JSONObject()
+                .put("id", row.optString("id"))
+                .put("title", row.optString("title"))
+                .put("synopsis", row.optString("synopsis"))
+                .put("parent_slug", parent.optString("slug"))
+            items.put(org.json.JSONObject().put("number", row.optInt("entry_number")).put("state", "published").put("entry", entry))
+        }
+        val next = if (start + 20 <= total) start + 20 else org.json.JSONObject.NULL
+        return org.json.JSONObject().put("items", items).put("total", total).put("next_start", next)
+    }
 
     fun fetchApprovedEpisodes(baseUrl: String): List<ConanCatalogItem> =
         fetchApprovedEpisodesPage(baseUrl).items
 
     fun fetchApprovedEpisodesPage(baseUrl: String, cursor: String? = null): CatalogPage {
-        require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
-        val cursorQuery = cursor?.let { "?cursor=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
-        val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog/episodes" + cursorQuery).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 12_000
-            readTimeout = 20_000
-            setRequestProperty("Accept", "application/json")
-        }
-        try {
-            val status = connection.responseCode
-            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            check(status in 200..299) { "Catalog API returned HTTP $status" }
-            val root = JSONObject(body)
-            val rows = root.optJSONArray("items") ?: org.json.JSONArray()
-            val items = buildList {
-                for (index in 0 until rows.length()) {
-                    val row = rows.optJSONObject(index) ?: continue
-                    val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
-                    val parentSlug = row.optString("parent_slug").takeIf { it.isNotBlank() } ?: continue
-                    val number = row.optInt("entry_number", 0).takeIf { it > 0 }
-                    val season = row.optInt("season_number", 0).takeIf { it > 0 }
-                    val title = row.optString("title").takeIf { it.isNotBlank() }
-                        ?: number?.let { "الحلقة $it" } ?: "حلقة"
-                    val media = row.optJSONArray("media")
-                    if (media == null || media.length() == 0) continue
-                    add(
-                        ConanCatalogItem(
-                            id = id,
-                            title = title,
-                            description = row.optString("synopsis").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
-                            subtitle = listOfNotNull(number?.let { "الحلقة $it" }, season?.let { "الموسم $it" }).joinToString(" • "),
-                            status = "published",
-                            kind = "episode",
-                            remoteSlug = parentSlug,
-                            entryNumber = number
-                        )
-                    )
-                }
+        val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val rows = getArray(baseUrl, "catalog_entries", listOf(
+            "select" to "id,catalog_item_id,entry_number,season_number,title,synopsis,catalog_items!inner(id,slug,title,synopsis,poster_url,release_year,status,content_type)",
+            "entry_type" to "eq.episode",
+            "status" to "eq.published",
+            "catalog_items.status" to "eq.published",
+            "catalog_items.content_type" to "eq.series",
+            "order" to "entry_number.asc",
+            "limit" to pageSize.toString(),
+            "offset" to offset.toString()
+        ))
+        val items = buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val parent = row.optJSONObject("catalog_items") ?: continue
+                val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val number = row.optInt("entry_number", 0).takeIf { it > 0 }
+                val season = row.optInt("season_number", 0).takeIf { it > 0 }
+                val title = row.optString("title").takeIf { it.isNotBlank() }
+                    ?: number?.let { "الحلقة $it" } ?: "حلقة"
+                add(ConanCatalogItem(
+                    id = id,
+                    title = title,
+                    description = row.optString("synopsis").takeUnless { it.isBlank() || it == "null" }
+                        ?: parent.optString("synopsis").takeUnless { it.isBlank() || it == "null" }.orEmpty(),
+                    imageUrl = parent.optString("poster_url").takeIf { it.startsWith("https://") }.orEmpty(),
+                    subtitle = listOfNotNull(number?.let { "الحلقة $it" }, season?.let { "الموسم $it" }).joinToString(" • "),
+                    status = "published",
+                    kind = "episode",
+                    remoteSlug = parent.optString("slug"),
+                    entryNumber = number
+                ))
             }
-            return CatalogPage(items, root.optString("next_cursor").takeIf { it.isNotBlank() && it != "null" })
-        } finally {
-            connection.disconnect()
         }
+        return CatalogPage(items, if (items.size == pageSize) (offset + items.size).toString() else null)
     }
 
     fun fetchPublishedItems(baseUrl: String, contentType: String): List<ConanCatalogItem> =
         fetchPublishedItemsPage(baseUrl, contentType).items
 
     fun fetchPublishedItemsPage(baseUrl: String, contentType: String, cursor: String? = null): CatalogPage {
-        require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
-        require(contentType in setOf("movie", "special", "ova", "ona", "manga", "news", "post")) {
+        require(contentType in setOf("movie", "special", "ova", "ona", "manga", "news", "post", "event")) {
             "Unsupported public catalog type"
         }
-        val cursorQuery = cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
-        val connection = (URL(baseUrl.trimEnd('/') + "/v1/catalog?type=" + contentType + cursorQuery).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 12_000
-            readTimeout = 20_000
-            setRequestProperty("Accept", "application/json")
+        val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val mediaRequired = contentType in setOf("movie", "special", "ova", "ona", "event")
+        val select = if (mediaRequired) {
+            "id,slug,title,synopsis,poster_url,release_year,content_type,catalog_media!inner(id)"
+        } else {
+            "id,slug,title,synopsis,poster_url,release_year,content_type"
         }
-        try {
-            val status = connection.responseCode
-            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            check(status in 200..299) { "Catalog API returned HTTP $status" }
-            val root = JSONObject(body)
-            val rows = root.optJSONArray("items") ?: org.json.JSONArray()
-            val items = buildList {
-                for (index in 0 until rows.length()) {
-                    val row = rows.optJSONObject(index) ?: continue
-                    val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
-                    val title = row.optString("title").takeIf { it.isNotBlank() } ?: continue
-                    val slug = row.optString("slug").takeIf { it.isNotBlank() }.orEmpty()
-                    val year = row.optInt("release_year", 0).takeIf { it > 0 }
-                    add(
-                        ConanCatalogItem(
-                            id = id,
-                            title = title,
-                            description = row.optString("synopsis").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
-                            imageUrl = row.optString("poster_url").takeIf { it.startsWith("https://") }.orEmpty(),
-                            subtitle = year?.toString().orEmpty(),
-                            status = "published",
-                            kind = contentType,
-                            remoteSlug = slug
-                        )
-                    )
-                }
+        val filters = mutableListOf(
+            "select" to select,
+            "content_type" to "eq.$contentType",
+            "status" to "eq.published",
+            "order" to "created_at.desc",
+            "limit" to pageSize.toString(),
+            "offset" to offset.toString()
+        )
+        if (mediaRequired) filters += "catalog_media.status" to "eq.approved"
+
+        val rows = getArray(baseUrl, "catalog_items", filters)
+        val items = buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val title = row.optString("title").takeIf { it.isNotBlank() } ?: continue
+                val year = row.optInt("release_year", 0).takeIf { it > 0 }
+                add(ConanCatalogItem(
+                    id = id,
+                    title = title,
+                    description = row.optString("synopsis").takeUnless { it.isBlank() || it == "null" }.orEmpty(),
+                    imageUrl = row.optString("poster_url").takeIf { it.startsWith("https://") }.orEmpty(),
+                    subtitle = year?.toString().orEmpty(),
+                    status = "published",
+                    kind = contentType,
+                    remoteSlug = row.optString("slug")
+                ))
             }
-            return CatalogPage(items, root.optString("next_cursor").takeIf { it.isNotBlank() && it != "null" })
-        } finally {
-            connection.disconnect()
         }
+        return CatalogPage(items, if (items.size == pageSize) (offset + items.size).toString() else null)
+    }
+
+    fun fetchPublishedCharactersPage(baseUrl: String, cursor: String? = null): CatalogPage {
+        val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val rows = getArray(baseUrl, "character_profiles", listOf(
+            "select" to "id,slug,name,aliases,biography,image_url,status",
+            "status" to "eq.published", "order" to "name.asc",
+            "limit" to pageSize.toString(), "offset" to offset.toString()
+        ))
+        val items = buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val name = row.optString("name").takeIf { it.isNotBlank() } ?: continue
+                val aliases = row.optJSONArray("aliases")
+                val aliasText = aliases?.let { array -> (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.takeIf { it.isNotEmpty() }?.joinToString("، ", prefix = " • ") }.orEmpty()
+                add(ConanCatalogItem(id = id, title = name, description = row.optString("biography").takeUnless { it.isBlank() || it == "null" }.orEmpty(), imageUrl = row.optString("image_url").takeIf { it.startsWith("https://") }.orEmpty(), subtitle = "شخصية" + aliasText, status = "published", kind = "character", remoteSlug = row.optString("slug")))
+            }
+        }
+        return CatalogPage(items, if (items.size == pageSize) (offset + items.size).toString() else null)
+    }
+
+    fun fetchPublishedTriviaPage(baseUrl: String, cursor: String? = null): CatalogPage {
+        val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val rows = getArray(baseUrl, "quiz_questions", listOf(
+            "select" to "id,question,options,correct_option,explanation,category,difficulty,status",
+            "status" to "eq.published", "order" to "created_at.asc",
+            "limit" to pageSize.toString(), "offset" to offset.toString()
+        ))
+        val items = buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val question = row.optString("question").takeIf { it.isNotBlank() } ?: continue
+                val jsonOptions = row.optJSONArray("options") ?: continue
+                if (jsonOptions.length() != 4) continue
+                val options = (0 until jsonOptions.length()).map { jsonOptions.optString(it) }
+                if (options.any(String::isBlank)) continue
+                val correct = row.optInt("correct_option", -1).takeIf { it in 0..3 } ?: continue
+                val category = row.optString("category").takeUnless { it.isBlank() || it == "null" }.orEmpty()
+                val difficulty = row.optString("difficulty").takeUnless { it.isBlank() || it == "null" }.orEmpty()
+                add(ConanCatalogItem(id = id, title = question, description = row.optString("explanation").takeUnless { it.isBlank() || it == "null" }.orEmpty(), subtitle = listOf(category, difficulty).filter(String::isNotBlank).joinToString(" • "), status = "published", kind = "trivia", quizOptions = options, correctOption = correct))
+            }
+        }
+        return CatalogPage(items, if (items.size == pageSize) (offset + items.size).toString() else null)
     }
 
     fun fetchNews(baseUrl: String): List<ConanCatalogItem> = fetchPublishedItems(baseUrl, "news")
@@ -127,52 +198,87 @@ class PublicCatalogClient {
         entryNumber: Int?,
         standalone: Boolean
     ): EpisodeMedia {
-        require(baseUrl.startsWith("https://")) { "Catalog API must use HTTPS" }
         require(parentSlug.matches(Regex("[a-z0-9]+(?:-[a-z0-9]+)*"))) { "Invalid catalog slug" }
-        val endpoint = baseUrl.trimEnd('/') + "/v1/catalog/" + parentSlug
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        val itemRows = getArray(baseUrl, "catalog_items", listOf(
+            "select" to "id",
+            "slug" to "eq.$parentSlug",
+            "status" to "eq.published",
+            "limit" to "1"
+        ))
+        val itemId = itemRows.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+            ?: return EpisodeMedia(emptyList(), "هذا المحتوى غير منشور في المكتبة المركزية.")
+
+        val mediaFilters = mutableListOf(
+            "select" to "id,quality_label,telegram_chat_id,telegram_message_id,status",
+            "status" to "eq.approved",
+            "order" to "quality_label.asc"
+        )
+        if (standalone) {
+            mediaFilters += "catalog_item_id" to "eq.$itemId"
+            mediaFilters += "catalog_entry_id" to "is.null"
+        } else {
+            val number = entryNumber ?: return EpisodeMedia(emptyList(), "رقم الحلقة غير محدد.")
+            val entryRows = getArray(baseUrl, "catalog_entries", listOf(
+                "select" to "id",
+                "catalog_item_id" to "eq.$itemId",
+                "entry_type" to "eq.episode",
+                "entry_number" to "eq.$number",
+                "status" to "eq.published",
+                "limit" to "1"
+            ))
+            val entryId = entryRows.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+                ?: return EpisodeMedia(emptyList(), "الحلقة غير منشورة في المكتبة المركزية.")
+            mediaFilters += "catalog_entry_id" to "eq.$entryId"
+        }
+
+        val rows = getArray(baseUrl, "catalog_media", mediaFilters)
+        val qualities = buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                if (row.optString("status") != "approved") continue
+                val chatId = row.optString("telegram_chat_id").toLongOrNull()
+                val messageId = row.optString("telegram_message_id").toLongOrNull()
+                if (chatId == null || chatId == 0L || messageId == null || messageId <= 0L) continue
+                add(EpisodeQuality(
+                    id = row.optString("id"),
+                    label = row.optString("quality_label").takeIf { it.isNotBlank() && it != "null" } ?: "الجودة الأصلية",
+                    height = 0,
+                    fileSizeBytes = null,
+                    playbackUri = null,
+                    isApproved = true,
+                    isReady = true,
+                    telegramChatId = chatId,
+                    telegramMessageId = messageId
+                ))
+            }
+        }
+        return EpisodeMedia(qualities, if (qualities.isEmpty()) "لا توجد جودات معتمدة لهذا المحتوى حتى الآن." else null)
+    }
+
+    private fun getArray(baseUrl: String, table: String, parameters: List<Pair<String, String>>): JSONArray {
+        require(baseUrl.startsWith("https://")) { "Supabase URL must use HTTPS" }
+        require(publishableKey.isNotBlank()) { "Supabase publishable key is not configured" }
+        require(table in setOf("catalog_items", "catalog_entries", "catalog_media", "character_profiles", "quiz_questions")) { "Unsupported catalog table" }
+        val query = parameters.joinToString("&") { (key, value) ->
+            "${encode(key)}=${encode(value)}"
+        }
+        val connection = (URL(baseUrl.trimEnd('/') + "/rest/v1/$table?$query").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
             readTimeout = 20_000
+            setRequestProperty("apikey", publishableKey)
             setRequestProperty("Accept", "application/json")
         }
         try {
             val status = connection.responseCode
             val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status == 404) return EpisodeMedia(emptyList(), "لم يُربط هذا العنصر بالمكتبة المركزية بعد.")
-            check(status in 200..299) { "Catalog API returned HTTP $status" }
-            val root = JSONObject(body)
-            val entries = root.optJSONArray("entries")
-            val media = root.optJSONArray("media")
-            var selectedEntryId: String? = null
-            if (!standalone) {
-                for (i in 0 until (entries?.length() ?: 0)) {
-                    val entry = entries!!.optJSONObject(i) ?: continue
-                    if (entryNumber != null && entry.optInt("entry_number", -1) == entryNumber) {
-                        selectedEntryId = entry.optString("id").takeIf { it.isNotBlank() }
-                        break
-                    }
-                }
-                if (selectedEntryId == null) {
-                    return EpisodeMedia(emptyList(), "الحلقة غير مضافة إلى فهرس المكتبة المركزية بعد.")
-                }
-            }
-            val rows = org.json.JSONArray()
-            for (i in 0 until (media?.length() ?: 0)) {
-                val row = media!!.optJSONObject(i) ?: continue
-                val rowEntryId = row.optString("catalog_entry_id").takeIf { it.isNotBlank() && it != "null" }
-                if ((standalone && rowEntryId == null) || (!standalone && rowEntryId == selectedEntryId)) {
-                    rows.put(row)
-                }
-            }
-            val qualities = EpisodeQualityCatalogMapper.fromPublicCatalog(rows)
-            return EpisodeMedia(
-                qualities,
-                if (qualities.isEmpty()) "لا توجد جودات معتمدة ومفهرسة لهذا المحتوى حتى الآن." else null
-            )
+            check(status in 200..299) { "Supabase catalog returned HTTP $status: ${body.take(240)}" }
+            return JSONArray(body)
         } finally {
             connection.disconnect()
         }
     }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
 }
