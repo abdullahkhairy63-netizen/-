@@ -1,250 +1,322 @@
 package com.dictatoreg.teleconnect
 
-import android.os.Bundle
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import android.os.Bundle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
-private data class StaffSession(val token: String, val username: String, val role: String)
+private data class StaffSession(val token: String, val refreshToken: String, val username: String, val role: String)
 private data class StaffRequestRow(val id: String, val username: String)
 private data class StaffMemberRow(val id: String, val username: String, val role: String, val active: Boolean)
+private data class ContentRequestRow(
+    val id: String, val kind: String, val status: String, val title: String,
+    val slot: String, val submissions: List<String>
+)
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { StaffManagementScreen(onClose = { finish() }) } }
+        setContent { MaterialTheme { StaffManagementScreen(this, onClose = { finish() }) } }
     }
 }
 
-private class StaffApi {
+private class StaffSessionStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("staff_session_secure", Context.MODE_PRIVATE)
+    fun save(session: StaffSession) {
+        val payload = JSONObject().put("access", session.token).put("refresh", session.refreshToken)
+            .put("username", session.username).put("role", session.role).toString().toByteArray(Charsets.UTF_8)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        prefs.edit().putString("session", Base64.encodeToString(cipher.iv + cipher.doFinal(payload), Base64.NO_WRAP)).apply()
+    }
+    fun load(): StaffSession? = runCatching {
+        val encoded = prefs.getString("session", null) ?: return null
+        val raw = Base64.decode(encoded, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw.copyOfRange(0, 12)))
+        val data = JSONObject(cipher.doFinal(raw.copyOfRange(12, raw.size)).toString(Charsets.UTF_8))
+        StaffSession(data.getString("access"), data.getString("refresh"), data.getString("username"), data.getString("role"))
+    }.getOrNull()
+    fun clear() { prefs.edit().remove("session").apply() }
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+    private companion object { const val KEY_ALIAS = "detective.staff.session.v1" }
+}
+
+private class StaffApi(context: Context) {
     private val http = OkHttpClient()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
-    private val base = BuildConfig.TELECONNECT_API_BASE_URL.trimEnd('/')
-    suspend fun call(path: String, method: String = "GET", token: String? = null, body: JSONObject? = null): JSONObject =
-        withContext(Dispatchers.IO) {
-            require(base.startsWith("https://")) { "خادم الإدارة غير مربوط في إعدادات التطبيق." }
-            val builder = Request.Builder().url(base + path).header("Accept", "application/json")
-            if (token != null) builder.header("Authorization", "Bearer $token")
-            when (method) {
-                "POST" -> builder.post((body ?: JSONObject()).toString().toRequestBody(jsonType))
-                "PATCH" -> builder.patch((body ?: JSONObject()).toString().toRequestBody(jsonType))
-                else -> builder.get()
-            }
-            http.newCall(builder.build()).execute().use { response ->
-                val text = response.body?.string().orEmpty()
-                val data = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+    private val base = BuildConfig.SUPABASE_URL.trimEnd('/')
+    private val key = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    private val store = StaffSessionStore(context)
+
+    private suspend fun post(path: String, body: JSONObject, token: String? = null): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(base.startsWith("https://") && key.isNotBlank()) { "إعدادات Supabase غير مكتملة." }
+            val request = Request.Builder().url(base + path).header("Accept", "application/json")
+                .header("apikey", key).header("Authorization", "Bearer " + (token ?: key))
+                .post(body.toString().toRequestBody(jsonType)).build()
+            http.newCall(request).execute().use { response ->
+                val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrDefault(JSONObject())
                 if (!response.isSuccessful) {
-                    val code = data.optString("error")
+                    val code = data.optString("error", data.optString("msg"))
                     val message = when (code) {
-                        "invalid_credentials" -> "اسم المستخدم أو كلمة المرور غير صحيحة."
-                        "unauthorized" -> "انتهت الجلسة. سجّل الدخول مجددًا."
-                        "forbidden" -> "حسابك لا يملك صلاحية هذا الإجراء."
-                        "too_many_attempts" -> "محاولات كثيرة. انتظر قليلًا."
+                        "invalid_credentials", "invalid_grant" -> "اسم المستخدم أو كلمة المرور غير صحيحة."
+                        "invalid_shared_password" -> "كلمة مرور الفريق المشتركة غير صحيحة."
+                        "unauthorized" -> "انتهت الجلسة أو رمز التأسيس غير صحيح."
+                        "forbidden", "owner_only" -> "حسابك لا يملك صلاحية هذا الإجراء."
+                        "staff_inactive", "pending" -> "طلبك قيد المراجعة. انتظر موافقة الإدارة."
                         "request_not_pending" -> "الطلب لم يعد معلّقًا."
-                        "invalid_role" -> "الدور المختار غير مسموح."
-                        "manager_already_assigned" -> "تم تعيين المدير بالفعل. لا يمكن إضافة مدير ثانٍ."
-                        "telegram_bot_not_configured" -> "توكن البوت غير مضاف في Cloudflare Secrets."
-                        "telegram_webhook_configuration_missing" -> "أضف عنوان Webhook وسر Webhook في إعدادات Worker."
-                        "telegram_api_unavailable" -> "تعذر الوصول إلى Telegram Bot API. راجع حالة البوت والتوكن."
-                        "telegram_webhook_registration_failed" -> "فشل تسجيل Webhook لدى Telegram. راجع العنوان والسر."
-                        else -> "تعذر تنفيذ الطلب ($code)."
+                        "administrator_exists" -> "يوجد مدير بالفعل؛ لا يمكن تعيين مدير ثانٍ."
+                        "storage_channel_not_ready" -> "قناة التخزين لم تجهز بعد أو لم يتم التحقق من البوت."
+                        "active_request_exists" -> "يوجد طلب رفع مفتوح بالفعل. أكمل رفعه واكتب /done أولًا."
+                        "telegram_request_send_failed" -> "تعذر إرسال طلب الرفع إلى قناة التخزين."
+                        "no_submissions" -> "لم يصل أي ملف لهذا الطلب بعد."
+                        "invalid_request_state" -> "لا يمكن تنفيذ هذه الخطوة في حالة الطلب الحالية."
+                        "no_approved_submissions", "no_verified_submissions" -> "لا توجد ملفات جاهزة لهذه الخطوة."
+                        "no_usable_media" -> "الملفات المرفوعة لا تحتوي على وسيط مناسب لهذا النوع."
+                        else -> "تعذر تنفيذ الطلب (" + (code.ifBlank { response.code.toString() }) + ")."
                     }
                     error(message)
                 }
                 data
             }
         }
+
+    private suspend fun invoke(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {
+        val body = JSONObject(extra.toString()).put("action", action)
+        return try {
+            post("/functions/v1/staff-access", body, token)
+        } catch (e: Exception) {
+            if (!e.message.orEmpty().contains("انتهت الجلسة")) throw e
+            val saved = store.load() ?: throw e
+            val refreshed = post("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", saved.refreshToken))
+            val access = refreshed.optString("access_token")
+            val refresh = refreshed.optString("refresh_token")
+            check(access.isNotBlank() && refresh.isNotBlank()) { "انتهت جلسة الإدارة. سجّل الدخول مجددًا." }
+            store.save(saved.copy(token = access, refreshToken = refresh))
+            post("/functions/v1/staff-access", body, access)
+        }
+    }
+
+    suspend fun login(username: String, password: String): StaffSession {
+        val clean = username.trim().lowercase()
+        val auth = post("/auth/v1/token?grant_type=password",
+            JSONObject().put("email", clean + "@staff.detectiveconan.app").put("password", password))
+        val access = auth.optString("access_token")
+        val refresh = auth.optString("refresh_token")
+        check(access.isNotBlank() && refresh.isNotBlank()) { "تعذر إنشاء جلسة الإدارة." }
+        val user = post("/functions/v1/staff-access", JSONObject().put("action", "me"), access)
+            .optJSONObject("user") ?: error("بيانات الحساب غير مكتملة.")
+        return StaffSession(access, refresh, user.optString("username"), user.optString("role")).also(store::save)
+    }
+
+    suspend fun restore(): StaffSession? {
+        val saved = store.load() ?: return null
+        return try {
+            val user = invoke("me", saved.token).optJSONObject("user") ?: return null
+            saved.copy(username = user.optString("username"), role = user.optString("role")).also(store::save)
+        } catch (_: Exception) { null }
+    }
+    fun logout() { store.clear() }
+
+    suspend fun submitRequest(username: String, password: String, sharedPassword: String) {
+        post("/functions/v1/staff-access", JSONObject().put("action", "request")
+            .put("username", username.trim()).put("password", password).put("shared_password", sharedPassword))
+    }
+    suspend fun pendingRequests(token: String): List<StaffRequestRow> {
+        val rows = invoke("pending_requests", token).optJSONArray("items") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { StaffRequestRow(it.optString("id"), it.optString("username")) } }
+    }
+    suspend fun staff(token: String): List<StaffMemberRow> {
+        val rows = invoke("staff", token).optJSONArray("items") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let {
+            StaffMemberRow(it.optString("id"), it.optString("username"), it.optString("role"), it.optBoolean("active"))
+        } }
+    }
+    suspend fun decideStaff(token: String, id: String, approve: Boolean, role: String) {
+        invoke("decide_request", token, JSONObject().put("id", id).put("approve", approve).put("role", role))
+    }
+    suspend fun setStaffActive(token: String, id: String, active: Boolean) {
+        invoke("update_staff", token, JSONObject().put("id", id).put("active", active))
+    }
+    suspend fun storage(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {
+        val body = JSONObject(extra.toString()).put("action", action)
+        return post("/functions/v1/storage-channel", body, token)
+    }
+
+    suspend fun content(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {
+        val body = JSONObject(extra.toString()).put("action", action)
+        return try {
+            post("/functions/v1/content-workflow", body, token)
+        } catch (e: Exception) {
+            if (!e.message.orEmpty().contains("انتهت الجلسة")) throw e
+            val saved = store.load() ?: throw e
+            val refreshed = post("/auth/v1/token?grant_type=refresh_token",
+                JSONObject().put("refresh_token", saved.refreshToken))
+            val access = refreshed.optString("access_token")
+            val refresh = refreshed.optString("refresh_token")
+            check(access.isNotBlank() && refresh.isNotBlank()) { "انتهت جلسة الإدارة. سجّل الدخول مجددًا." }
+            store.save(saved.copy(token = access, refreshToken = refresh))
+            post("/functions/v1/content-workflow", body, access)
+        }
+    }
 }
 
 @Composable
-private fun StaffManagementScreen(onClose: () -> Unit) {
-    val api = remember { StaffApi() }
-    val context = LocalContext.current
+private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
+    val api = remember(context) { StaffApi(context) }
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<StaffSession?>(null) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var sharedPassword by remember { mutableStateOf("") }
     var requestMode by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var requests by remember { mutableStateOf(emptyList<StaffRequestRow>()) }
     var members by remember { mutableStateOf(emptyList<StaffMemberRow>()) }
+    var contentRequests by remember { mutableStateOf(emptyList<ContentRequestRow>()) }
     var chosenRoles by remember { mutableStateOf(mapOf<String, String>()) }
+    var storageChatId by remember { mutableStateOf("-1005871162289") }
+    var storageTitle by remember { mutableStateOf("المتحري الصغير — التخزين") }
+    var storageInvite by remember { mutableStateOf("https://t.me/+XlIG8mVriAszYTE0") }
+    var storageRegistered by remember { mutableStateOf(false) }
 
-    var botStatus by remember { mutableStateOf("لم يتم فحص اتصال البوت بعد.") }
-    var botLink by remember { mutableStateOf("") }
-    var channelInviteLink by remember { mutableStateOf("") }
-    var botBusy by remember { mutableStateOf(false) }
 
-    fun checkBot(current: StaffSession) {
-        if (botBusy) return
-        scope.launch {
-            botBusy = true
-            try {
-                val state = api.call("/v1/admin/telegram/status", token = current.token)
-                val connected = state.optBoolean("url_configured")
-                val matches = state.optBoolean("webhook_matches_expected_url")
-                val channelConfigured = state.optBoolean("owner_channel_configured")
-                val botIsAdmin = state.optBoolean("bot_is_channel_admin")
-                val ownerTelegramId = state.optString("owner_telegram_id").takeIf { it.isNotBlank() && it != "null" }
-                val storageChatId = state.optString("storage_chat_id").takeIf { it.isNotBlank() && it != "null" }
-                val pending = state.optInt("pending_update_count", 0)
-                val lastError = state.optString("last_error_message").takeIf { it.isNotBlank() && it != "null" }
-                channelInviteLink = state.optString("owner_storage_invite_link").takeIf { it.startsWith("https://t.me/") }.orEmpty()
-                val setup = api.call("/v1/setup/status")
-                val botUsername = setup.optString("telegram_bot_username").removePrefix("@")
-                botLink = botUsername.takeIf { it.isNotBlank() && it != "null" }?.let { "https://t.me/$it" }.orEmpty()
-                botStatus = buildString {
-                    append(when {
-                        matches -> "Webhook البوت متصل بعنوان Worker الصحيح."
-                        connected -> "Webhook مسجل، لكنه يشير إلى عنوان Worker مختلف. اضغط تصحيح الربط."
-                        else -> "البوت لم يسجل Webhook حتى الآن."
-                    })
-                    append("\\nحالة قناة المالك: ")
-                    append(if (channelConfigured) "تم إنشاء قناة التخزين." else "لم يتم تأسيس قناة التخزين بعد.")
-                    if (ownerTelegramId != null) append("\\nحساب Telegram المالك: $ownerTelegramId")
-                    if (storageChatId != null) append("\\nقناة التخزين: $storageChatId")
-                    if (channelConfigured) append("\\nصلاحية البوت في القناة: ${if (botIsAdmin) "مشرف" else "غير متأكد / ليس مشرفًا"}")
-                    append("\\nالتحديثات المعلقة: $pending")
-                    if (lastError != null) append("\\nآخر خطأ من Telegram: $lastError")
-                }
-            } catch (e: Exception) {
-                botStatus = e.message ?: "تعذر فحص اتصال البوت."
-            } finally {
-                botBusy = false
-            }
+    suspend fun refresh(current: StaffSession) {
+        if (current.role in listOf("owner", "administrator")) {
+            requests = api.pendingRequests(current.token)
+            members = api.staff(current.token)
+        } else {
+            requests = emptyList()
+            members = emptyList()
         }
-    }
-
-    fun registerBot(current: StaffSession) {
-        if (botBusy) return
-        scope.launch {
-            botBusy = true
-            try {
-                api.call("/v1/admin/telegram/webhook/register", "POST", current.token, JSONObject())
-                val state = api.call("/v1/admin/telegram/status", token = current.token)
-                channelInviteLink = state.optString("owner_storage_invite_link").takeIf { it.startsWith("https://t.me/") }.orEmpty()
-                val setup = api.call("/v1/setup/status")
-                val botUsername = setup.optString("telegram_bot_username").removePrefix("@")
-                botLink = botUsername.takeIf { it.isNotBlank() && it != "null" }?.let { "https://t.me/$it" }.orEmpty()
-                botStatus = buildString {
-                    append(when {
-                        state.optBoolean("webhook_matches_expected_url") ->
-                            "تم تسجيل Webhook والتحقق من عنوان Worker الصحيح."
-                        state.optBoolean("url_configured") ->
-                            "Telegram ما زال يشير إلى عنوان مختلف. أعد الفحص أو راجع إعدادات Worker."
-                        else -> "تم إرسال طلب التسجيل، لكن Telegram لم يؤكد وجود Webhook بعد."
-                    })
-                    if (state.optBoolean("owner_channel_configured")) {
-                        append("\\nقناة التخزين: ${state.optString("storage_chat_id")}")
-                        append("\\nصلاحية البوت: ${if (state.optBoolean("bot_is_channel_admin")) "مشرف" else "غير متأكد / ليس مشرفًا"}")
-                    } else {
-                        append("\\nلم يتم تأسيس قناة المالك بعد.")
-                    }
-                    append("\\nالتحديثات المعلقة: ${state.optInt("pending_update_count", 0)}")
-                }
-            } catch (e: Exception) {
-                botStatus = e.message ?: "تعذر تسجيل Webhook البوت."
-            } finally {
-                botBusy = false
-            }
-        }
-    }
-
-    fun loadDashboard(current: StaffSession) {
-        scope.launch {
-            busy = true
-            try {
-                val pending = api.call("/v1/admin/staff-requests", token = current.token)
-                    .optJSONArray("items") ?: JSONArray()
-                requests = (0 until pending.length()).mapNotNull { i ->
-                    pending.optJSONObject(i)?.let { StaffRequestRow(it.optString("id"), it.optString("username")) }
-                }
-                if (current.role == "owner" || current.role == "administrator") {
-                    val list = api.call("/v1/admin/staff", token = current.token).optJSONArray("items") ?: JSONArray()
-                    members = (0 until list.length()).mapNotNull { i ->
-                        list.optJSONObject(i)?.let {
-                            StaffMemberRow(it.optString("id"), it.optString("username"), it.optString("role"),
-                                it.optInt("active") == 1 || it.optBoolean("active"))
-                        }
+        if (current.role in listOf("owner", "administrator", "editor")) {
+            val rows = api.content("list_requests", current.token).optJSONArray("items") ?: JSONArray()
+            contentRequests = (0 until rows.length()).mapNotNull { i ->
+                val row = rows.optJSONObject(i) ?: return@mapNotNull null
+                val entry = row.optJSONObject("entry")
+                val subs = row.optJSONArray("submissions") ?: JSONArray()
+                val summaries = (0 until subs.length()).mapNotNull { index ->
+                    subs.optJSONObject(index)?.let { sub ->
+                        val label = sub.optString("quality_label").ifBlank { sub.optString("media_kind") }
+                        val name = sub.optString("title").ifBlank { "ملف مرفوع" }
+                        name + " • " + label
                     }
                 }
-                if (current.role == "owner") checkBot(current)
-                message = ""
-            } catch (e: Exception) { message = e.message ?: "تعذر تحميل لوحة الإدارة." }
-            finally { busy = false }
+                ContentRequestRow(row.optString("id"), row.optString("kind"), row.optString("status"),
+                    row.optString("item_title"), entry?.optString("title").orEmpty(), summaries)
+            }
+        } else contentRequests = emptyList()
+    }
+
+    LaunchedEffect(Unit) {
+        val restored = api.restore()
+        if (restored != null) {
+            session = restored
+            runCatching { refresh(restored) }.onFailure { message = it.message ?: "تعذر تحميل لوحة الإدارة." }
         }
     }
 
-    fun submitAuth() {
+    fun runAction(block: suspend () -> Unit) {
         if (busy) return
         scope.launch {
-            busy = true; message = ""
-            try {
-                if (requestMode) {
-                    api.call("/v1/staff-requests", "POST", body = JSONObject()
-                        .put("username", username.trim()).put("password", password))
-                    password = ""
-                    message = "طلبك اتبعت للمالك. الدخول متاح بعد الموافقة."
-                } else {
-                    val result = api.call("/v1/auth/login", "POST", body = JSONObject()
-                        .put("username", username.trim()).put("password", password))
-                    val user = result.optJSONObject("user") ?: JSONObject()
-                    val current = StaffSession(result.getString("token"), user.optString("username"), user.optString("role"))
-                    session = current
-                    password = ""
-                    loadDashboard(current)
-                }
-            } catch (e: Exception) { message = e.message ?: "تعذر إكمال العملية." }
+            busy = true
+            message = ""
+            try { block() }
+            catch (e: Exception) { message = e.message ?: "تعذر تنفيذ العملية." }
             finally { busy = false }
         }
     }
 
-    fun decide(row: StaffRequestRow, approve: Boolean) {
+    fun submitAuth() = runAction {
+        if (requestMode) {
+            api.submitRequest(username, password, sharedPassword)
+            password = ""; sharedPassword = ""
+            message = "تم إرسال طلب الانضمام. لن يعمل الحساب قبل موافقة الإدارة."
+        } else {
+            val current = api.login(username, password)
+            session = current
+            password = ""
+            refresh(current)
+        }
+    }
+
+    fun decideStaff(row: StaffRequestRow, approve: Boolean) {
         val current = session ?: return
-        val role = chosenRoles[row.id] ?: "editor"
-        scope.launch {
-            busy = true
-            try {
-                api.call("/v1/admin/staff-requests/${row.id}/decision", "POST", current.token,
-                    JSONObject().put("approve", approve).put("role", role))
-                message = if (approve) "تم اعتماد ${row.username}." else "تم رفض الطلب."
-                loadDashboard(current)
-            } catch (e: Exception) { message = e.message ?: "تعذر تحديث الطلب." }
-            finally { busy = false }
+        runAction {
+            api.decideStaff(current.token, row.id, approve, chosenRoles[row.id] ?: "editor")
+            refresh(current)
+            message = if (approve) "تم اعتماد " + row.username + "." else "تم رفض الطلب."
         }
     }
 
     fun setActive(member: StaffMemberRow, active: Boolean) {
         val current = session ?: return
-        scope.launch {
-            busy = true
-            try {
-                api.call("/v1/admin/staff/${member.id}", "PATCH", current.token, JSONObject().put("active", active))
-                loadDashboard(current)
-            } catch (e: Exception) { message = e.message ?: "تعذر تحديث الحساب." }
-            finally { busy = false }
+        runAction { api.setStaffActive(current.token, member.id, active); refresh(current) }
+    }
+
+    fun createContentRequest(kind: String, number: Int? = null, title: String? = null) {
+        val current = session ?: return
+        runAction {
+            val body = JSONObject().put("kind", kind)
+            if (number != null) body.put("entry_number", number)
+            if (title != null) body.put("title", title)
+            val result = api.content("create_request", current.token, body)
+            refresh(current)
+            message = "تم إرسال طلب الرفع إلى قناة التخزين: " + result.optString("slot") + "."
+        }
+    }
+
+    fun contentAction(action: String, row: ContentRequestRow) {
+        val current = session ?: return
+        runAction {
+            when (action) {
+                "approve" -> api.content("decide_request", current.token, JSONObject().put("request_id", row.id).put("approve", true))
+                "reject" -> api.content("decide_request", current.token, JSONObject().put("request_id", row.id).put("approve", false))
+                "cancel" -> api.content("cancel_request", current.token, JSONObject().put("request_id", row.id))
+                "verify" -> api.content("verify_request", current.token, JSONObject().put("request_id", row.id))
+                "publish" -> api.content("publish_request", current.token, JSONObject().put("request_id", row.id))
+            }
+            refresh(current)
+            message = when (action) {
+                "approve" -> "تم اعتماد الطلب."
+                "reject" -> "تم رفض الطلب."
+                "verify" -> "تم التحقق من الملفات."
+                "cancel" -> "تم إلغاء طلب الرفع."
+                else -> "تم نشر المحتوى في الكتالوج."
+            }
         }
     }
 
@@ -254,90 +326,154 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
             TextButton(onClick = onClose) { Text("إغلاق") }
         }
         if (session == null) {
-            Text("حساب الإدارة منفصل تمامًا عن تسجيل الدخول بتليجرام.")
+            Text("حساب الإدارة منفصل عن حساب Telegram. الجلسة تُحفظ مشفرة على الجهاز.")
             OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("اسم المستخدم") }, singleLine = true)
-            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            Button(onClick = { submitAuth() }, enabled = !busy && username.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                Text(if (busy) "جارٍ التنفيذ…" else if (requestMode) "إرسال طلب الانضمام" else "تسجيل الدخول")
-            }
+            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("كلمة المرور") },
+                visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            if (requestMode) OutlinedTextField(sharedPassword, { sharedPassword = it }, Modifier.fillMaxWidth(),
+                label = { Text("كلمة مرور الفريق المشتركة") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            Button(onClick = { submitAuth() }, enabled = !busy && username.isNotBlank() && password.isNotBlank() && (!requestMode || sharedPassword.isNotBlank()),
+                modifier = Modifier.fillMaxWidth()) { Text(if (busy) "جارٍ التنفيذ…" else if (requestMode) "إرسال طلب الانضمام" else "تسجيل الدخول") }
             TextButton(onClick = { requestMode = !requestMode; message = "" }) {
                 Text(if (requestMode) "لدي حساب معتمد — تسجيل الدخول" else "طلب الانضمام لفريق الإدارة")
             }
         } else {
             val current = session!!
-            Text("مرحبًا ${current.username} • ${if (current.role == "owner") "المالك" else if (current.role == "administrator") "المدير" else current.role}")
-            TextButton(onClick = { session = null; requests = emptyList(); members = emptyList() }) { Text("تسجيل الخروج") }
+            val roleLabel = when (current.role) {
+                "owner" -> "المالك"; "administrator" -> "المدير"; "editor" -> "محرر"; "moderator" -> "مشرف"; else -> "مشاهد"
+            }
+            Text("مرحبًا " + current.username + " • " + roleLabel)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { runAction { refresh(current) } }, enabled = !busy) { Text("تحديث البيانات") }
+                TextButton(onClick = { api.logout(); session = null; requests = emptyList(); members = emptyList(); contentRequests = emptyList() }) {
+                    Text("تسجيل الخروج")
+                }
+            }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (current.role == "owner") {
                     item {
                         Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("ربط بوت تيليجرام", style = MaterialTheme.typography.titleMedium)
-                                Text("التوكن وسر Webhook يظلان داخل Cloudflare Secrets فقط؛ لا تكتبهما في التطبيق أو ترسلهما في المحادثة.", style = MaterialTheme.typography.bodySmall)
-                                if (botLink.isNotBlank()) {
-                                    Text("رابط البوت: $botLink", style = MaterialTheme.typography.bodySmall)
-                                    OutlinedButton(onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Telegram bot link", botLink))
-                                        Toast.makeText(context, "تم نسخ رابط البوت", Toast.LENGTH_SHORT).show()
-                                    }) { Text("نسخ رابط البوت") }
-                                } else {
-                                    Text("رابط البوت سيظهر بعد ضبط اسم البوت أو توكن صالح في Cloudflare.", style = MaterialTheme.typography.bodySmall)
-                                }
-                                if (channelInviteLink.isNotBlank()) {
-                                    Text("دعوة قناة التخزين (للمالك فقط):", style = MaterialTheme.typography.bodySmall)
-                                    Text(channelInviteLink, style = MaterialTheme.typography.bodySmall)
-                                    OutlinedButton(onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Private storage invite", channelInviteLink))
-                                        Toast.makeText(context, "تم نسخ رابط القناة", Toast.LENGTH_SHORT).show()
-                                    }) { Text("نسخ رابط القناة الخاصة") }
-                                } else {
-                                    Text("رابط القناة سيظهر بعد تأسيس حساب المالك وإنشاء قناة التخزين.", style = MaterialTheme.typography.bodySmall)
-                                }
-                                Text(botStatus, style = MaterialTheme.typography.bodyMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { checkBot(current) }, enabled = !botBusy) {
-                                        Text("فحص الاتصال")
-                                    }
-                                    Button(onClick = { registerBot(current) }, enabled = !botBusy) {
-                                        Text(if (botBusy) "جارٍ التنفيذ…" else "تسجيل / تصحيح Webhook")
-                                    }
-                                }
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("ربط قناة التخزين", style = MaterialTheme.typography.titleMedium)
+                                Text("أدخل بيانات القناة الخاصة، ثم سجّلها في Supabase وتحقق من صلاحيات البوت.")
+                                OutlinedTextField(
+                                    value = storageChatId, onValueChange = { storageChatId = it },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("رقم القناة (chat_id)") },
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = storageTitle, onValueChange = { storageTitle = it },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("اسم القناة") },
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = storageInvite, onValueChange = { storageInvite = it },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("رابط الدعوة الخاص") },
+                                    singleLine = true
+                                )
+                                Button(
+                                    onClick = {
+                                        runAction {
+                                            require(storageChatId.trim().matches(Regex("-?[0-9]{5,20}"))) { "رقم القناة غير صحيح." }
+                                            require(storageTitle.isNotBlank()) { "اكتب اسم القناة." }
+                                            require(storageInvite.trim().startsWith("https://t.me/+")) { "أدخل رابط الدعوة الخاص الذي يبدأ بـ https://t.me/+" }
+                                            api.storage("register", current.token, JSONObject()
+                                                .put("chat_id", storageChatId.trim())
+                                                .put("channel_title", storageTitle.trim())
+                                                .put("invite_link", storageInvite.trim()))
+                                            storageRegistered = true
+                                            message = "تم تسجيل القناة. اضغط «التحقق من البوت» للتأكد من صلاحياته."
+                                        }
+                                    },
+                                    enabled = !busy && current.role == "owner" && storageInvite.isNotBlank(),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (busy) "جارٍ التسجيل…" else "تسجيل وربط القناة") }
+                                OutlinedButton(
+                                    onClick = {
+                                        runAction {
+                                            api.storage("verify_bot", current.token)
+                                            storageRegistered = true
+                                            message = "تم التحقق من البوت وصلاحية النشر بنجاح."
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (busy) "جارٍ التحقق…" else "التحقق من البوت") }
                             }
                         }
                     }
                 }
                 if (current.role in listOf("owner", "administrator", "editor")) {
-                    item { StaffNumberedSlots(api, current.token) }
-                }
-                item { Text("طلبات الانضمام", style = MaterialTheme.typography.titleMedium) }
-                if (requests.isEmpty()) item { Text("لا توجد طلبات معلّقة.") }
-                items(requests, key = { it.id }) { row ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(row.username, style = MaterialTheme.typography.titleSmall)
-                            var expanded by remember(row.id) { mutableStateOf(false) }
-                            val availableRoles = if (current.role == "owner") listOf("administrator", "editor", "moderator", "viewer") else listOf("editor", "moderator", "viewer")
-                            Box {
-                                OutlinedButton(onClick = { expanded = true }, enabled = !busy) {
-                                    Text(chosenRoles[row.id] ?: "editor")
+                    item {
+                        StaffNumberedSlots(
+                            onCreateRequest = { kind, number -> createContentRequest(kind, number) },
+                            onCreateStandalone = { kind ->
+                                val title = when (kind) {
+                                    "news" -> "خبر جديد"; "movie" -> "فيلم جديد"; "special" -> "حلقة خاصة جديدة"; else -> "حدث جديد"
                                 }
-                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                    availableRoles.forEach { role -> DropdownMenuItem(text = { Text(role) }, onClick = {
-                                        chosenRoles = chosenRoles + (row.id to role); expanded = false
-                                    }) }
-                                }
+                                createContentRequest(kind, title = title)
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { decide(row, false) }, enabled = !busy) { Text("رفض") }
-                                Button(onClick = { decide(row, true) }, enabled = !busy) { Text("اعتماد") }
+                        )
+                    }
+                    item { Text("طلبات المحتوى ومراجعتها", style = MaterialTheme.typography.titleMedium) }
+                    if (contentRequests.isEmpty()) item { Text("لا توجد طلبات محتوى حتى الآن.") }
+                    items(contentRequests, key = { it.id }) { row ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(row.title.ifBlank { "محتوى جديد" }, style = MaterialTheme.typography.titleSmall)
+                                Text(listOf(row.kind, row.slot, row.status).filter(String::isNotBlank).joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall)
+                                row.submissions.forEach { Text("• " + it, style = MaterialTheme.typography.bodySmall) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    when (row.status) {
+                                        "pending", "collecting" -> {
+                                            TextButton(onClick = { contentAction("cancel", row) }, enabled = !busy) { Text("إلغاء الرفع") }
+                                        }
+                                        "ready_for_review" -> {
+                                            OutlinedButton(onClick = { contentAction("approve", row) }, enabled = !busy) { Text("اعتماد") }
+                                            TextButton(onClick = { contentAction("reject", row) }, enabled = !busy) { Text("رفض") }
+                                        }
+                                        "approved" -> if (current.role in listOf("owner", "administrator")) {
+                                            Button(onClick = { contentAction("verify", row) }, enabled = !busy) { Text("تحقق من الملفات") }
+                                        }
+                                        "verified" -> if (current.role in listOf("owner", "administrator")) {
+                                            Button(onClick = { contentAction("publish", row) }, enabled = !busy) { Text("نشر المحتوى") }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                if (current.role == "owner" || current.role == "administrator") {
-                    item { Spacer(Modifier.height(8.dp)); Text("حسابات الفريق", style = MaterialTheme.typography.titleMedium) }
+                if (current.role in listOf("owner", "administrator")) {
+                    item { Text("طلبات انضمام الفريق", style = MaterialTheme.typography.titleMedium) }
+                    if (requests.isEmpty()) item { Text("لا توجد طلبات معلّقة.") }
+                    items(requests, key = { it.id }) { row ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(row.username, style = MaterialTheme.typography.titleSmall)
+                                var expanded by remember(row.id) { mutableStateOf(false) }
+                                val availableRoles = if (current.role == "owner")
+                                    listOf("administrator", "editor", "moderator", "viewer")
+                                else listOf("editor", "moderator", "viewer")
+                                Box {
+                                    OutlinedButton(onClick = { expanded = true }, enabled = !busy) {
+                                        Text(chosenRoles[row.id] ?: "editor")
+                                    }
+                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                        availableRoles.forEach { role -> DropdownMenuItem(text = { Text(role) }, onClick = {
+                                            chosenRoles = chosenRoles + (row.id to role); expanded = false
+                                        }) }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { decideStaff(row, false) }, enabled = !busy) { Text("رفض") }
+                                    Button(onClick = { decideStaff(row, true) }, enabled = !busy) { Text("اعتماد") }
+                                }
+                            }
+                        }
+                    }
+                    item { Text("حسابات الفريق", style = MaterialTheme.typography.titleMedium) }
                     items(members, key = { it.id }) { member ->
                         Card(Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -359,93 +495,61 @@ private fun StaffManagementScreen(onClose: () -> Unit) {
     }
 }
 
-
-// Number slots are administrative drafts, not published viewer entries.
 @Composable
-private fun StaffNumberedSlots(api: StaffApi, token: String) {
-    val scope = rememberCoroutineScope()
+private fun StaffNumberedSlots(
+    onCreateRequest: (String, Int) -> Unit,
+    onCreateStandalone: (String) -> Unit
+) {
     var type by remember { mutableStateOf("episodes") }
     var start by remember { mutableIntStateOf(1) }
-    var selected by remember { mutableStateOf<Int?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf("") }
+    var selected by remember { mutableIntStateOf(0) }
+    var confirm by remember { mutableStateOf(false) }
     val limit = if (type == "episodes") 1225 else 1000
-    var editId by remember { mutableStateOf<String?>(null) }
-    var editTitle by remember { mutableStateOf("") }
-    var editSynopsis by remember { mutableStateOf("") }
-    fun allocate(number: Int?) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            try {
-                val body = JSONObject().put("type", type)
-                if (number != null) body.put("number", number)
-                val response = api.call("/v1/admin/catalog/slots", "POST", token, body)
-                val entry = response.getJSONObject("entry")
-                result = "${entry.optString("title")} — مسودة"
-                editId = entry.getString("id")
-                editTitle = entry.optString("title")
-                editSynopsis = entry.optString("synopsis").takeUnless { it == "null" }.orEmpty()
-                selected = null
-            } catch (e: Exception) {
-                result = e.message ?: "تعذر فتح الخانة."
-            } finally { busy = false }
-        }
-    }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("خانات الحلقات والفصول", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { type = "episodes"; start = 1 }, enabled = !busy) { Text("الحلقات") }
-                OutlinedButton(onClick = { type = "manga"; start = 1 }, enabled = !busy) { Text("المانجا") }
+                OutlinedButton(onClick = { type = "episodes"; start = 1 }) { Text("الحلقات") }
+                OutlinedButton(onClick = { type = "manga"; start = 1 }) { Text("المانجا") }
             }
-            Text("الخانات $start – ${minOf(start + 19, limit)}")
+            Text("الخانات " + start + " – " + minOf(start + 19, limit))
             for (row in 0 until 4) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (col in 0 until 5) {
-                        val n = start + row * 5 + col
-                        if (n <= limit) {
-                            OutlinedButton(onClick = { selected = n }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("$n", maxLines = 1) }
+                        val number = start + row * 5 + col
+                        if (number <= limit) {
+                            OutlinedButton(onClick = { selected = number; confirm = true }, modifier = Modifier.weight(1f)) {
+                                Text("$number", maxLines = 1)
+                            }
                         }
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { start = maxOf(1, start - 20) }, enabled = start > 1 && !busy) { Text("السابق") }
-                TextButton(onClick = { start += 20 }, enabled = start + 20 <= limit && !busy) { Text("التالي") }
+                TextButton(onClick = { start = maxOf(1, start - 20) }, enabled = start > 1) { Text("السابق") }
+                TextButton(onClick = { start += 20 }, enabled = start + 20 <= limit) { Text("التالي") }
             }
-            Button(onClick = { allocate(null) }, enabled = !busy) { Text("إضافة الرقم التالي") }
-            if (result.isNotBlank()) Text(result)
+            Text("إضافة الحلقة التالية: تبدأ من 1226 وتزيد تلقائيًا")
+            OutlinedButton(onClick = { onCreateRequest("episode", -1) }, modifier = Modifier.fillMaxWidth()) {
+                Text("إضافة الحلقة التالية")
+            }
+            Text("طلبات مستقلة")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { onCreateStandalone("news") }) { Text("خبر") }
+                TextButton(onClick = { onCreateStandalone("movie") }) { Text("فيلم") }
+                TextButton(onClick = { onCreateStandalone("special") }) { Text("خاص") }
+                TextButton(onClick = { onCreateStandalone("event") }) { Text("حدث") }
+            }
         }
     }
-    editId?.let { id ->
-        AlertDialog(onDismissRequest = { if (!busy) editId = null },
-            title = { Text("تعديل المسودة") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(editTitle, { editTitle = it }, label = { Text("العنوان") })
-                    OutlinedTextField(editSynopsis, { editSynopsis = it }, label = { Text("الوصف") })
-                }
-            },
-            confirmButton = { TextButton(enabled = !busy && editTitle.isNotBlank(), onClick = {
-                busy = true
-                scope.launch {
-                    try {
-                        api.call("/v1/admin/catalog/entries/$id", "PATCH", token,
-                            JSONObject().put("title", editTitle).put("synopsis", editSynopsis))
-                        result = "تم حفظ المسودة."
-                        editId = null
-                    } catch (e: Exception) { result = e.message ?: "تعذر الحفظ." }
-                    finally { busy = false }
-                }
-            }) { Text("حفظ") } },
-            dismissButton = { TextButton(onClick = { editId = null }) { Text("إلغاء") } })
-    }
-    selected?.let { n ->
-        AlertDialog(onDismissRequest = { if (!busy) selected = null },
-            title = { Text(if (type == "episodes") "الحلقة $n" else "الفصل $n") },
-            text = { Text("فتح أو إنشاء مسودة لهذه الخانة؟") },
-            confirmButton = { TextButton(onClick = { allocate(n) }, enabled = !busy) { Text("فتح المسودة") } },
-            dismissButton = { TextButton(onClick = { selected = null }, enabled = !busy) { Text("إلغاء") } })
+    if (confirm) {
+        AlertDialog(onDismissRequest = { confirm = false },
+            title = { Text(if (type == "episodes") "الحلقة $selected" else "الفصل $selected") },
+            text = { Text("سيتم إرسال طلب رفع مرتبط بهذه الخانة إلى قناة التخزين.") },
+            confirmButton = { TextButton(onClick = {
+                onCreateRequest(if (type == "episodes") "episode" else "chapter", selected)
+                confirm = false
+            }) { Text("إضافة محتوى") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("إلغاء") } })
     }
 }

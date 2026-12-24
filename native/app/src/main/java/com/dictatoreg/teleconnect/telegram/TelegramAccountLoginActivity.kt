@@ -31,25 +31,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Viewer-owned Telegram login. All TDLib credentials and session data stay on this device. */
-private fun fetchPlatformStorageInvite(baseUrl: String): String {
-    require(baseUrl.startsWith("https://")) { "Storage API must use HTTPS" }
-    val connection = (URL(baseUrl.trimEnd('/') + "/v1/telegram/storage").openConnection() as HttpURLConnection).apply {
+private fun fetchPlatformStorageInvite(baseUrl: String, publishableKey: String): String {
+    require(baseUrl.startsWith("https://") && publishableKey.isNotBlank()) { "Supabase settings are incomplete" }
+    val connection = (URL(baseUrl.trimEnd('/') + "/functions/v1/storage-channel").openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 12_000
         readTimeout = 20_000
         setRequestProperty("Accept", "application/json")
+        setRequestProperty("apikey", publishableKey)
+        setRequestProperty("Authorization", "Bearer $publishableKey")
     }
     try {
         val status = connection.responseCode
         val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
             ?.bufferedReader()?.use { it.readText() }.orEmpty()
         check(status in 200..299) {
-            if (status == 404) "قناة التخزين لم يتم تأسيسها بعد." else "تعذر جلب دعوة قناة التخزين (HTTP $status)."
+            if (status == 404) "قناة التخزين لم يتم تجهيزها بعد." else "تعذر جلب دعوة قناة التخزين (HTTP $status)."
         }
         return JSONObject(body).getString("invite_link")
-    } finally {
-        connection.disconnect()
-    }
+    } finally { connection.disconnect() }
 }
 
 class TelegramAccountLoginActivity : ComponentActivity() {
@@ -78,15 +78,15 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                         joining = true
                         val joined = runCatching {
                             val link = withContext(Dispatchers.IO) {
-                                fetchPlatformStorageInvite(BuildConfig.TELECONNECT_API_BASE_URL)
+                                fetchPlatformStorageInvite(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                             }
                             session.joinPrivateStorageChannel(link)
                         }
                         message = joined.fold(
-                            { "تم تسجيل الدخول وإرسال طلب الانضمام. البوت هيوافق تلقائيًا على دخولك لقناة التخزين." },
+                            { "تم تسجيل الدخول وإرسال طلب الانضمام لقناة التخزين الخاصة." },
                             {
                                 if (it.message?.contains("INVITE_REQUEST_SENT", ignoreCase = true) == true) {
-                                    "طلب الانضمام اتبعت، والبوت هيوافق تلقائيًا خلال لحظات."
+                                    "تم إرسال طلب الانضمام لقناة التخزين."
                                 } else {
                                     it.message ?: "تعذر إرسال طلب الانضمام لقناة التخزين."
                                 }

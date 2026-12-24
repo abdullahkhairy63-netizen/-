@@ -1,38 +1,43 @@
-# TeleConnect Native Android
+# Detective Conan — Native Android app
 
-This is the new native Android application. It is intentionally isolated from the legacy Flutter project while the rebuild is validated.
+This is the active Android app: Kotlin + Jetpack Compose, branded **المتحري الصغير | Detective Conan**. The legacy Flutter folder is historical and is not the Android release target.
 
-## Current implementation
-- Kotlin + Jetpack Compose application shell with a dark TeleConnect identity.
-- Android min SDK 26 and Java 21 toolchain.
-- Embedded VideoLAN LibVLC Android engine through `LibVlcPlaybackController`.
-- Initial internal player screen with video surface, play/pause and ±10 second seek.
-- Development-only URL/URI entry on the home screen to test direct media sources.
-- No Telegram credentials, bot token, storage session or production backend configuration is included.
+## Current architecture
+
+- Supabase is the only platform backend. The app uses its public publishable key and server-side Edge Functions; service-role keys and bot tokens never enter the APK.
+- The owner signs into Telegram locally through TDLib. The app creates one private storage channel from the owner's Telegram account and saves its channel ID and invite link in Supabase.
+- The owner adds the bot manually as a channel administrator. The app verifies that it can publish messages before enabling storage workflows.
+- Viewers sign into Telegram on their own devices and join the same private channel using the invite link returned by Supabase.
+- Telegram media bytes are resolved and streamed directly on the viewer's device through TDLib and the in-app LibVLC player. Supabase stores catalog metadata and message references, not video bytes.
+- Staff use Supabase Auth. Their session tokens are encrypted with Android Keystore on the device.
+- Content requests are sent by the bot to the single storage channel. Staff upload files directly in that channel (no reply-thread requirement), then send `/done`. The app lists the actual received media and qualities for review, verification and publication.
 
 ## Build
+
 Use JDK 21, Android SDK platform 37.2 and Gradle 9.7.0:
 
 ```sh
 gradle -p native :app:assembleDebug
 ```
 
-The dedicated GitHub Actions workflow installs the Android SDK packages and builds separate debug APKs for `arm64-v8a` and `armeabi-v7a` to avoid bundling every LibVLC ABI into one oversized APK. Choose the APK matching the device architecture. Check the workflow result before treating an APK as usable.
+The dedicated GitHub Actions workflow builds the Android debug APK. Treat the APK as usable only after the latest workflow succeeds and real-device playback and account tests pass.
 
-## Player engine and licensing
-The app currently uses VideoLAN's official Android artifact:
+## Player and licensing
+
+The app uses VideoLAN's Android LibVLC artifact:
 
 ```kotlin
 implementation("org.videolan.android:libvlc-all:3.7.8")
 ```
 
-LibVLC is the broad-compatibility engine target. The AAR is large, so release packaging must measure ABI-specific APK size and memory use. The artifact is LGPL 2.1; preserve required notices and satisfy source/relinking obligations before distributing a release. Do not copy the official VLC Android app's GPL application code.
+LibVLC is LGPL 2.1. Preserve required notices and satisfy source/relinking obligations before distributing a release.
 
-## Not implemented yet
-- Full catalog, discovery, details and content management UI.
-- Subtitle/audio track menus, playback speed, PiP, gestures, player lock and resume persistence.
-- Media3 fallback or adaptive-stream optimization.
-- Telegram TDLib storage integration, bot webhook and Cloudflare catalog APIs.
-- Offline download manager and range/resume transfer logic.
+## Not yet verified
 
-Codec support is not declared complete until sample-file tests pass on a low-end phone and a newer Android device.
+- End-to-end owner bootstrap and manual bot verification against the deployed Supabase functions.
+- End-to-end request → direct channel uploads → `/done` → review → verify → publish.
+- Real-device playback, seek, interruption recovery and memory behavior.
+- Full profile, comments, ratings, notifications and event catalog parity.
+- Final install/update verification on the target Android device.
+
+No Supabase migration or Edge Function source change is live until deployed explicitly. No APK release, production webhook registration or main-branch merge is performed by source edits.
