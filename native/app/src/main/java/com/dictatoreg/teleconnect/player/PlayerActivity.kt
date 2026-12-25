@@ -242,10 +242,21 @@ private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String, onPlaybackE
             factory = { viewContext ->
                 VLCVideoLayout(viewContext).also { layout ->
                     controller.attach(layout)
-                    controller.play(mediaUri)
                 }
             }
         )
+        LaunchedEffect(controller, mediaUri) {
+            delay(150L)
+            runCatching { controller.play(mediaUri) }.onFailure {
+                playerError = true
+                onPlaybackError()
+            }
+        }
+        if (playerError) {
+            Text("تعذر تشغيل الحلقة. راجع اتصال تيليجرام وحاول مرة أخرى.", color = Color(0xFFFF8A8A))
+        } else if (!isPlaying && durationMs <= 0L) {
+            Text("جارٍ الاتصال بتيليجرام وتحميل بداية الحلقة…", color = Color(0xFFB8C7DC))
+        }
         Spacer(Modifier.height(16.dp))
         Slider(
             value = sliderPosition.coerceIn(0f, 1f),
