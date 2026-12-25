@@ -72,11 +72,23 @@ Deno.serve(async (req: Request) => {
       if (!["administrator", "creator"].includes(String(member.status)) || member.can_post_messages !== true) {
         return json({ error: "bot_admin_post_permission_required" }, 409);
       }
+      const webhookSecret = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
+      if (!webhookSecret || !/^[A-Za-z0-9_-]{1,256}$/.test(webhookSecret)) {
+        return json({ error: "telegram_webhook_secret_not_configured" }, 503);
+      }
+      const webhookBaseUrl = url.endsWith("/") ? url.slice(0, -1) : url;
+      const webhookUrl = webhookBaseUrl + "/functions/v1/telegram-webhook";
+      await telegram(botToken, "setWebhook", {
+        url: webhookUrl,
+        secret_token: webhookSecret,
+        allowed_updates: ["channel_post", "callback_query"],
+        drop_pending_updates: false,
+      });
       const { error: updateError } = await db.from("telegram_storage_config")
         .update({ bot_verified_at: new Date().toISOString(), updated_at: new Date().toISOString() })
         .eq("singleton", true);
       if (updateError) return json({ error: "storage_channel_update_failed" }, 500);
-      return json({ ok: true, bot_username: bot.username ?? null });
+      return json({ ok: true, bot_username: bot.username ?? null, webhook_configured: true });
     } catch { return json({ error: "telegram_bot_verification_failed" }, 502); }
   }
   return json({ error: "unknown_action" }, 400);

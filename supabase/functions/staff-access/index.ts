@@ -45,21 +45,40 @@ Deno.serve(async (req: Request) => {
     const expected = Deno.env.get("OWNER_BOOTSTRAP_SECRET") ?? "";
     if (!expected || !safeEqual(String(body.bootstrap_secret ?? ""), expected)) return json({ error: "unauthorized" }, 401);
     if (!validUsername(body.username) || !validPassword(body.password)) return json({ error: "invalid_credentials" }, 400);
-    const { count, error: countError } = await db.from("staff_accounts").select("id", { count: "exact", head: true }).eq("role", "owner");
-    if (countError) return json({ error: "database_error" }, 500);
-    if ((count ?? 0) > 0) return json({ error: "owner_already_initialized" }, 409);
     const username = body.username.trim();
-    const { data: created, error: createError } = await db.auth.admin.createUser({
-      email: emailFor(username), password: body.password, email_confirm: true,
-    });
-    if (createError || !created.user) return json({ error: "owner_creation_failed" }, 400);
-    const { error } = await db.from("staff_accounts").insert({
-      id: created.user.id, username, username_normalized: username.toLowerCase(),
-      role: "owner", active: true,
-    });
-    if (error) {
-      await db.auth.admin.deleteUser(created.user.id);
-      return json({ error: "owner_creation_failed" }, 500);
+    const normalized = username.toLowerCase();
+    const { data: existingOwner, error: ownerLookupError } = await db.from("staff_accounts")
+      .select("id,username,username_normalized,role,active").eq("role", "owner").maybeSingle();
+    if (ownerLookupError) return json({ error: "database_error" }, 500);
+
+    let ownerUserId: string;
+    if (existingOwner) {
+      if (existingOwner.username_normalized !== normalized || existingOwner.active) {
+        return json({ error: "owner_already_initialized" }, 409);
+      }
+      const { data: updatedAuth, error: passwordError } = await db.auth.admin.updateUserById(
+        existingOwner.id, { password: String(body.password), email_confirm: true },
+      );
+      if (passwordError || !updatedAuth.user) return json({ error: "owner_password_reset_failed" }, 400);
+      const { error: activateError } = await db.from("staff_accounts").update({
+        username, username_normalized: normalized, active: true, updated_at: new Date().toISOString(),
+      }).eq("id", existingOwner.id).eq("role", "owner").eq("active", false);
+      if (activateError) return json({ error: "owner_activation_failed" }, 500);
+      ownerUserId = existingOwner.id;
+    } else {
+      const { data: created, error: createError } = await db.auth.admin.createUser({
+        email: emailFor(username), password: body.password, email_confirm: true,
+      });
+      if (createError || !created.user) return json({ error: "owner_creation_failed" }, 400);
+      const { error } = await db.from("staff_accounts").insert({
+        id: created.user.id, username, username_normalized: normalized,
+        role: "owner", active: true,
+      });
+      if (error) {
+        await db.auth.admin.deleteUser(created.user.id);
+        return json({ error: "owner_creation_failed" }, 500);
+      }
+      ownerUserId = created.user.id;
     }
     const { data: sessionData, error: sessionError } = await db.auth.signInWithPassword({
       email: emailFor(username), password: String(body.password),
@@ -67,7 +86,7 @@ Deno.serve(async (req: Request) => {
     if (sessionError || !sessionData.session) return json({ error: "owner_session_creation_failed" }, 500);
     return json({ ok: true, access_token: sessionData.session.access_token,
       refresh_token: sessionData.session.refresh_token, expires_in: sessionData.session.expires_in,
-      user: { id: created.user.id, username, role: "owner" } });
+      user: { id: ownerUserId, username, role: "owner" } });
   }
 
   if (action === "request") {

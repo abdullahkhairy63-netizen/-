@@ -2,7 +2,7 @@ name: Detective Conan Native Android CI
 
 on:
   push:
-    branches: ["feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild"]
+    branches: [main, "feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild"]
     paths:
       - "native/**"
       - "supabase/**"
@@ -108,6 +108,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/detective-release.jks"
       - name: Build signed universal release APK
         env:
+          APP_VERSION_CODE: ${{ github.run_number }}
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/detective-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
