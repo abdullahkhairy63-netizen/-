@@ -307,7 +307,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
         val current = session ?: return
         runAction {
             val body = JSONObject().put("kind", kind)
-            if (number != null) body.put("entry_number", number)
+            if (number != null && number > 0) body.put("entry_number", number)
             if (title != null) body.put("title", title)
             val result = api.content("create_request", current.token, body)
             refresh(current)
