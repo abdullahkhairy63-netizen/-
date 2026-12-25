@@ -176,12 +176,7 @@ private class StaffApi(context: Context) {
         return post("/functions/v1/storage-channel", body, token)
     }
 
-    suspend fun content(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {    suspend fun archiveCatalog(token: String, row: StaffCatalogRow) {
-        invoke("archive_catalog", token, JSONObject()
-            .put("target_type", row.targetType).put("target_id", row.targetId))
-    }
-
-
+    suspend fun content(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {
         val body = JSONObject(extra.toString()).put("action", action)
         return try {
             post("/functions/v1/content-workflow", body, token)
@@ -196,6 +191,11 @@ private class StaffApi(context: Context) {
             store.save(saved.copy(token = access, refreshToken = refresh))
             post("/functions/v1/content-workflow", body, access)
         }
+    }
+
+    suspend fun archiveCatalog(token: String, row: StaffCatalogRow) {
+        invoke("archive_catalog", token, JSONObject()
+            .put("target_type", row.targetType).put("target_id", row.targetId))
     }
 }
 
