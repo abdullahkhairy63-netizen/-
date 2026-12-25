@@ -55,14 +55,16 @@ private class OwnerSetupApi {
             http.newCall(request).execute().use { response ->
                 val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrDefault(JSONObject())
                 if (!response.isSuccessful) {
-                    val message = when (data.optString("error")) {
+                    val errorCode = data.optString("error").ifBlank { data.optString("code") }
+                    val message = when (errorCode) {
                         "owner_already_initialized" -> "المالك موجود بالفعل. سجّل الدخول بحسابه الحالي."
                         "unauthorized" -> "رمز التأسيس غير صحيح."
                         "owner_only" -> "هذا الإجراء متاح للمالك فقط."
                         "storage_channel_save_failed" -> "تعذر حفظ قناة التخزين في Supabase."
                         "bot_admin_post_permission_required" -> "أضف البوت كمشرف وفعّل له صلاحية نشر الرسائل."
                         "telegram_bot_verification_failed" -> "تعذر الوصول إلى البوت أو التحقق من عضويته."
-                        else -> "تعذر إكمال العملية في Supabase (" + data.optString("error") + ")."
+                        else -> "تعذر إكمال العملية في Supabase (" +
+                            errorCode.ifBlank { data.optString("error_description").ifBlank { response.code.toString() } } + ")."
                     }
                     error(message)
                 }
@@ -157,14 +159,18 @@ private fun OwnerSetupScreen(
                 ownerInitialized = true
                 ownerSetupAvailable = false
 
-                val created = channel ?: withContext(Dispatchers.IO) {
-                    session.createPrivateStorageChannel("كونان المتحري الصغير | التخزين")
-                }.also { channel = it }
-                api.registerChannel(created, token)
-                storageConnected = true
+                if (!storageConnected) {
+                    val created = channel ?: withContext(Dispatchers.IO) {
+                        session.createPrivateStorageChannel("كونان المتحري الصغير | التخزين")
+                    }.also { channel = it }
+                    api.registerChannel(created, token)
+                    storageConnected = true
+                    message = "تم إنشاء قناة التخزين وربطها بـSupabase. أضف البوت يدويًا كمشرف مع صلاحية نشر الرسائل، ثم اضغط «تحقق من البوت»."
+                } else {
+                    message = "تم تفعيل حساب المالك وربطه بالقناة المسجلة. أضف البوت كمشرف ثم اضغط «تحقق من البوت»."
+                }
                 password = ""
                 bootstrapSecret = ""
-                message = "تم إنشاء قناة التخزين وربطها بـSupabase. أضف البوت يدويًا كمشرف مع صلاحية نشر الرسائل، ثم اضغط «تحقق من البوت»."
             } catch (e: Exception) {
                 message = e.message ?: "تعذر إكمال إعداد القناة."
             } finally { busy = false }
@@ -232,14 +238,23 @@ private fun OwnerSetupScreen(
                         visualTransformation = PasswordVisualTransformation(), singleLine = true)
                 }
 
-                if (!storageConnected) {
+                if (!ownerInitialized || !storageConnected) {
                     Button(onClick = { setupStorage() },
                         enabled = !busy && status.state == TelegramUserSession.AuthState.READY,
                         modifier = Modifier.fillMaxWidth()) {
-                        Text(if (busy) "جارٍ إنشاء القناة وربطها…" else if (ownerInitialized) "ربط قناة التخزين" else "إنشاء القناة وتأسيس المالك")
+                        val buttonText = when {
+                            busy -> "جارٍ إكمال الإعداد…"
+                            !ownerInitialized && storageConnected -> "تفعيل حساب المالك"
+                            !ownerInitialized -> "إنشاء حساب المالك وقناة التخزين"
+                            else -> "ربط قناة التخزين"
+                        }
+                        Text(buttonText)
                     }
-                } else {
+                }
+                if (storageConnected) {
                     Text("تم تسجيل قناة التخزين في Supabase. أضف البوت يدويًا كمشرف مع صلاحية نشر الرسائل.")
+                }
+                if (ownerInitialized && storageConnected) {
                     Button(onClick = { verifyBot() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         Text(if (busy) "جارٍ التحقق…" else "تحقق من البوت")
                     }
