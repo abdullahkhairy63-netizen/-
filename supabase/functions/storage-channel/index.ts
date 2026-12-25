@@ -19,10 +19,10 @@ Deno.serve(async (req: Request) => {
 
   if (req.method === "GET") {
     const { data, error } = await db.from("telegram_storage_config")
-      .select("channel_title,invite_link,bot_verified_at").eq("singleton", true).maybeSingle();
+      .select("chat_id,channel_title,invite_link,bot_verified_at").eq("singleton", true).maybeSingle();
     if (error) return json({ error: "storage_config_read_failed" }, 503);
     if (!data?.invite_link || !data.bot_verified_at) return json({ error: "storage_not_ready" }, 404);
-    return json({ channel_title: data.channel_title, invite_link: data.invite_link });
+    return json({ chat_id: data.chat_id, channel_title: data.channel_title, invite_link: data.invite_link });
   }
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const authorization = req.headers.get("authorization") ?? "";
