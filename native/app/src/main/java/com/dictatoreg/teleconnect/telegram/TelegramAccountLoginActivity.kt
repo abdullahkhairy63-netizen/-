@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Viewer-owned Telegram login. All TDLib credentials and session data stay on this device. */
-private fun fetchPlatformStorageInvite(baseUrl: String, publishableKey: String): String {
+internal fun fetchPlatformStorageInvite(baseUrl: String, publishableKey: String): String {
     require(baseUrl.startsWith("https://") && publishableKey.isNotBlank()) { "Supabase settings are incomplete" }
     val connection = (URL(baseUrl.trimEnd('/') + "/functions/v1/storage-channel").openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
