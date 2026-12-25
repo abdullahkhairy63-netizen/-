@@ -620,7 +620,7 @@ private fun StaffNumberedSlots(
                     }
                 }
             }
-            Text("$sectionTitle • الخانات $start – \${minOf(start + 19, limit)}",
+            Text(sectionTitle + " • الخانات " + start + " – " + minOf(start + 19, limit),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             for (row in 0 until 4) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
