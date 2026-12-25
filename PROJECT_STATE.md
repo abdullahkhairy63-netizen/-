@@ -14,7 +14,7 @@ Updated: 2026-12-25
   - 20261225133759_support_manga_pdf
   - 20261225134035_tighten_public_catalog_policies
   - previous catalog/staff/Telegram workflow migrations through 20261223071000.
-- Live Edge Functions: staff-access v9, telegram-webhook v6, storage-channel v2, content-workflow v3, owner-password-recovery v2. All five are currently configured with verify_jwt=false; staff/content functions still validate the user access token inside the function.
+- Live Edge Functions: staff-access v9, telegram-webhook v6, storage-channel v3, content-workflow v3, owner-password-recovery v2. All five are currently configured with verify_jwt=false; staff/content functions still validate the user access token inside the function.
 - The active feature branch is the source of truth for current Android fixes. content-workflow v3 is deployed to Supabase from this branch; it adds owner/administrator-only catalog listing and archive actions.
 - Private Telegram storage channel is registered; bot verification configures the Telegram webhook.
 - Two existing chapter requests have approved PDF submissions. Both remain preserved and neither was auto-verified or published.
@@ -35,7 +35,7 @@ Updated: 2026-12-25
 8. Staff API now recognizes Supabase asymmetric-JWT gateway errors and reports expired/invalid sessions clearly; repeated actions are disabled while an action is running.
 
 ## Verification
-- CI run 414 succeeded for commit 92131c1a6fedf77eb274c530c12f8e406cd8a5eb. Latest staff UI commits include 6dc231b623874e6018439ffcd9ad6a4c153b43af (CI run 424 succeeded). Telegram lookup/manga recovery commits: ccb6aa7ef80e9c8443f86c5e0469563cb5be663a and d71ffa897d39e5470eae0e13a63e60f46726e093; CI run 426 debug APK and Supabase function type-check succeeded; its signed release job was still building at last check. Storage-access preflight changes are pending a new CI run.
+- CI run 414 succeeded for commit 92131c1a6fedf77eb274c530c12f8e406cd8a5eb. Latest staff UI commits include 6dc231b623874e6018439ffcd9ad6a4c153b43af (CI run 424 succeeded). Telegram lookup/manga recovery commits: ccb6aa7ef80e9c8443f86c5e0469563cb5be663a and d71ffa897d39e5470eae0e13a63e60f46726e093; CI run 426 debug APK and Supabase function type-check succeeded; its signed release job was still building at last check. Storage-access preflight changes and the matching `storage-channel` function source are committed; Supabase `storage-channel` v3 now returns the registered `chat_id` with its invite metadata. Latest CI run 430 is building both APK variants and type-checking Edge Functions.
 - Signed prerelease published: detective-conan-build-406, app-universal-release.apk (308,675,199 bytes).
 - Supabase confirms manga_pdf check/index/functions are installed and the two existing PDF requests remain approved. Catalog references for episode 2 and chapter 2 point to the registered storage channel and messages 26/28; records were not modified.
 - Duplicate permissive catalog policy warnings were resolved. One remaining Auth security warning: leaked-password protection is disabled; this is an Auth configuration setting, not an app compile/runtime failure.
