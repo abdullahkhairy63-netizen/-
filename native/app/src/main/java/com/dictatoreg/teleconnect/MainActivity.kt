@@ -581,7 +581,7 @@ private fun EntryChoiceScreen(onViewer: () -> Unit, onStaff: () -> Unit) {
             Text("تدخل منين النهارده؟", color = InkText, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
             Text("اختار وضع الاستخدام المناسب ليك.", color = Muted, fontSize = 13.sp)
             Button(onClick = onViewer, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(16.dp)) { Text("ابدأ المشاهدة", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-            OutlinedButton(onClick = onStaff, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftText)) { Text("دخول الإدارة", fontWeight = FontWeight.Bold) }
+            OutlinedButton(onClick = onStaff, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftText)) { Text("إضافة محتوى / دخول الإدارة", fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -877,7 +877,7 @@ private fun SettingsScreen(onTelegramLogin: () -> Unit, onStaffAccess: () -> Uni
                 Text("مساحة الإدارة", color = InkText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text("دخول المالك والمدير والمشرفين وإدارة طلبات الانضمام حسب الصلاحيات.", color = Muted, fontSize = 12.sp, lineHeight = 19.sp)
                 OutlinedButton(onClick = onStaffAccess, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = SoftText)) {
-                    Text("دخول الإدارة", fontWeight = FontWeight.Bold)
+                    Text("إضافة محتوى / دخول الإدارة", fontWeight = FontWeight.Bold)
                 }
             }
         }
