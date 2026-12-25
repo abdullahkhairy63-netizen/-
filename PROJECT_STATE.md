@@ -31,7 +31,7 @@ Updated: 2026-12-25
 8. Staff API now recognizes Supabase asymmetric-JWT gateway errors and reports expired/invalid sessions clearly; repeated actions are disabled while an action is running.
 
 ## Verification
-- CI run 414 succeeded for commit 92131c1a6fedf77eb274c530c12f8e406cd8a5eb. Latest UI/auth commits are 6d45b056e50a1be2ee58b80ba62b0e01541636d0; CI run 423 is queued. Do not distribute until it completes successfully.
+- CI run 414 succeeded for commit 92131c1a6fedf77eb274c530c12f8e406cd8a5eb. Latest UI/auth commits are 6dc231b623874e6018439ffcd9ad6a4c153b43af; CI run 424 is pending. Run 423 was superseded by the latest commit. Do not distribute until run 424 completes successfully. Do not distribute until it completes successfully.
 - Signed prerelease published: detective-conan-build-406, app-universal-release.apk (308,675,199 bytes).
 - Supabase confirms manga_pdf check/index/functions are installed and the two existing PDF requests remain approved. Catalog references for episode 2 and chapter 2 point to the registered storage channel and messages 26/28; records were not modified.
 - Duplicate permissive catalog policy warnings were resolved. One remaining Auth security warning: leaked-password protection is disabled; this is an Auth configuration setting, not an app compile/runtime failure.
