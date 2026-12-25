@@ -80,7 +80,7 @@ class TelegramLocalMediaServer(
                 val remote = preparedMedia ?: error("لم يتم تجهيز ملف تيليجرام قبل تشغيل الفيديو.")
                 val source = session.openApprovedMediaByteSource(remote)
                 try {
-                    val size = source.size()
+                    val size = runBlocking { source.size() }
                     check(size > 0L) { "حجم الفيديو غير صالح." }
                     val range = try {
                         parseRange(headers["range"], size)
