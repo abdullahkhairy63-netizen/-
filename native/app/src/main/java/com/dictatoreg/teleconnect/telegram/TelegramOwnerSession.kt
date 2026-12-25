@@ -122,10 +122,30 @@ class TelegramUserSession(context: Context) {
         val message = runCatching {
             sendAwait<TdApi.Message>(TdApi.GetMessage(chatId, messageId))
         }.getOrElse { cachedLookupError ->
-            // A fresh viewer session may not have this channel post in its local TDLib cache.
-            // Fetch the history window around the exact message ID before resolving media.
-            val history = sendAwait(TdApi.GetChatHistory(chatId, messageId, 0, 2, false))
-            history.messages.firstOrNull { it.id == messageId } ?: throw cachedLookupError
+            // from_message_id must identify a message already known to TDLib.
+            // A fresh install may not have this post cached, so page from the newest
+            // history entry instead of passing the uncached target ID to GetChatHistory.
+            sendAwait<TdApi.Chat>(TdApi.GetChat(chatId))
+            var cursor = 0L
+            var found: TdApi.Message? = null
+            var previousOldest = -1L
+            var pages = 0
+            while (found == null && pages < 100) {
+                val history = sendAwait<TdApi.Messages>(
+                    TdApi.GetChatHistory(chatId, cursor, if (cursor == 0L) 0 else -1, 100, false)
+                )
+                found = history.messages.firstOrNull { it.id == messageId }
+                val oldest = history.messages.minOfOrNull { it.id } ?: break
+                if (oldest == previousOldest || oldest <= 0L) break
+                previousOldest = oldest
+                cursor = oldest
+                pages++
+                if (oldest < messageId) break
+            }
+            found ?: throw IllegalStateException(
+                "رسالة تيليجرام $messageId غير موجودة في قناة التخزين أو أن الحساب لا يملك صلاحية الوصول إليها.",
+                cachedLookupError
+            )
         }
         val file = when (val content = message.content) {
             is TdApi.MessageVideo -> content.video.video
@@ -227,17 +247,32 @@ class TelegramUserSession(context: Context) {
         return BufferedMediaByteSource(delegate)
     }
 
-    /** Full local import path; resumable byte-range streaming is the next adapter layer. */
+    /** Download a document fully before handing it to PdfRenderer. */
     suspend fun downloadApprovedMedia(media: RemoteMedia, onProgress: (Long, Long) -> Unit = { _, _ -> }): File =
         withContext(Dispatchers.IO) {
             check(status.state == AuthState.READY) { "Telegram account is not authorized" }
-            val downloaded = sendAwait<TdApi.File>(TdApi.DownloadFile(media.fileId, 32, 0, 0, true))
-            val path = downloaded.local?.path?.takeIf { it.isNotBlank() }
-                ?: error("TDLib did not return a local file path")
-            val output = File(path)
-            check(output.exists() && output.length() > 0L) { "Telegram download did not produce a file" }
-            onProgress(output.length(), media.sizeBytes)
-            output
+            sendAwait<TdApi.File>(TdApi.DownloadFile(media.fileId, 32, 0, 0, false))
+            withTimeout(5 * 60_000L) {
+                while (true) {
+                    val current = sendAwait<TdApi.File>(TdApi.GetFile(media.fileId))
+                    val local = current.local
+                    val path = local?.path?.takeIf { it.isNotBlank() }
+                    val output = path?.let(::File)
+                    val expected = media.sizeBytes.takeIf { it > 0L }
+                        ?: current.size.takeIf { it > 0L }
+                        ?: current.expectedSize
+                    val actual = output?.takeIf { it.isFile }?.length() ?: 0L
+                    onProgress(actual, expected)
+                    if (local?.isDownloadingCompleted == true && output?.isFile == true &&
+                        actual > 0L && (expected <= 0L || actual >= expected)
+                    ) {
+                        return@withTimeout output
+                    }
+                    delay(400L)
+                }
+                @Suppress("UNREACHABLE_CODE")
+                error("Telegram download did not complete")
+            }
         }
 
     fun logout() {
