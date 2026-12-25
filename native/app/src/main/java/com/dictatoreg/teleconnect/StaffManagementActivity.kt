@@ -93,6 +93,7 @@ private class StaffApi(context: Context) {
                     val code = data.optString("error").ifBlank { data.optString("msg") }
                         .ifBlank { data.optString("message") }.ifBlank { data.optString("code") }
                         .ifBlank { response.header("sb-error-code").orEmpty() }
+                        .ifBlank { if (response.code == 401) "unauthorized" else "" }
                     val message = when (code) {
                         "invalid_credentials", "invalid_grant" -> "اسم المستخدم أو كلمة المرور غير صحيحة."
                         "invalid_shared_password" -> "كلمة مرور الفريق المشتركة غير صحيحة."
@@ -392,6 +393,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 if (current.role in listOf("owner", "administrator", "editor")) {
                     item {
                         StaffNumberedSlots(
+                            busy = busy,
                             onCreateRequest = { kind, number -> createContentRequest(kind, number) },
                             onCreateStandalone = { kind ->
                                 val title = when (kind) {
@@ -578,6 +580,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
 
 @Composable
 private fun StaffNumberedSlots(
+    busy: Boolean,
     onCreateRequest: (String, Int) -> Unit,
     onCreateStandalone: (String) -> Unit
 ) {
@@ -626,6 +629,7 @@ private fun StaffNumberedSlots(
                         if (number <= limit) {
                             OutlinedButton(
                                 onClick = { selected = number; confirm = true },
+                                enabled = !busy,
                                 modifier = Modifier.weight(1f).height(44.dp),
                                 contentPadding = PaddingValues(0.dp),
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
@@ -642,6 +646,7 @@ private fun StaffNumberedSlots(
             }
             Button(
                 onClick = { onCreateRequest("episode", -1) },
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
             ) { Text("إضافة الحلقة التالية (1226+)") }
@@ -651,6 +656,7 @@ private fun StaffNumberedSlots(
                 listOf("news" to "خبر", "movie" to "فيلم", "special" to "خاص", "event" to "حدث").forEach { (kind, label) ->
                     OutlinedButton(
                         onClick = { onCreateStandalone(kind) },
+                        enabled = !busy,
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
@@ -668,7 +674,7 @@ private fun StaffNumberedSlots(
                 Button(onClick = {
                     onCreateRequest(if (type == "episodes") "episode" else "chapter", selected)
                     confirm = false
-                }) { Text("إرسال طلب الرفع") }
+                }, enabled = !busy) { Text(if (busy) "جارٍ إرسال الطلب…" else "إرسال طلب الرفع") }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("إلغاء") } }
         )
