@@ -65,11 +65,11 @@ class LibVlcPlaybackController(context: Context) {
     }
 
     fun audioTracks(): List<PlayerTrack> = if (released) emptyList() else mediaPlayer.audioTracks?.map {
-        PlayerTrack(it.id, it.name?.takeIf(String::isNotBlank) ?: "Audio \${it.id}")
+        PlayerTrack(it.id, it.name?.takeIf(String::isNotBlank) ?: "Audio ${it.id}")
     }.orEmpty()
 
     fun subtitleTracks(): List<PlayerTrack> = if (released) emptyList() else mediaPlayer.spuTracks?.map {
-        PlayerTrack(it.id, it.name?.takeIf(String::isNotBlank) ?: "Subtitle \${it.id}")
+        PlayerTrack(it.id, it.name?.takeIf(String::isNotBlank) ?: "Subtitle ${it.id}")
     }.orEmpty()
 
     fun selectAudioTrack(trackId: Int) { if (!released) mediaPlayer.setAudioTrack(trackId) }
