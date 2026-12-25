@@ -18,6 +18,9 @@ val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY"
     .orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY"))
     .orElse("sb_publishable_JOsDvoTixDLOiUqsMklZ2Q_naNtShjE")
     .get()
+val appVersionCode = providers.gradleProperty("APP_VERSION_CODE")
+    .orElse(providers.environmentVariable("APP_VERSION_CODE"))
+    .getOrElse("3").toInt()
 
 val approvedLauncherIcon = layout.projectDirectory.file("icon/app_icon.png.b64")
 val generatedLauncherRes = layout.buildDirectory.dir("generated/res/approvedLauncherIcon")
@@ -43,8 +46,8 @@ android {
         applicationId = "com.dictatoreg.teleconnect"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = appVersionCode
+        versionName = "0.3.$appVersionCode"
         buildConfigField("String", "TELEGRAM_API_ID", "\"$telegramApiId\"")
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
