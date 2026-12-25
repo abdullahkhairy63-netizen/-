@@ -198,7 +198,7 @@ class TelegramUserSession(context: Context) {
                     sendAwait<TdApi.File>(
                         TdApi.DownloadFile(media.fileId, 32, position, wanted, false)
                     )
-                    withTimeout(30_000L) {
+                    withTimeout(90_000L) {
                         while (true) {
                             check(!closed) { "Telegram media source was closed during read" }
                             val state = sendAwait<TdApi.File>(TdApi.GetFile(media.fileId))
@@ -220,9 +220,8 @@ class TelegramUserSession(context: Context) {
             override fun close() {
                 if (closed) return
                 closed = true
-                runCatching {
-                    client?.send(TdApi.CancelDownloadFile(media.fileId, false)) { }
-                }
+                // TDLib download state is shared by concurrent VLC range requests.
+                // Do not cancel it when one socket closes; another range may still need it.
             }
         }
         return BufferedMediaByteSource(delegate)

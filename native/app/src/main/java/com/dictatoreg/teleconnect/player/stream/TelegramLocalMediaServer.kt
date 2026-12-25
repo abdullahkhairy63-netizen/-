@@ -8,27 +8,42 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
-/**
- * Loopback-only HTTP byte-range bridge for LibVLC.
- * Video bytes travel from Telegram to this device, then over 127.0.0.1 to the player.
- * The server is ephemeral and never binds to a LAN/public interface.
- */
+/** Loopback-only HTTP byte-range bridge. Telegram access is preflighted before VLC opens. */
 class TelegramLocalMediaServer(
     private val session: TelegramUserSession,
     private val chatId: Long,
-    private val messageId: Long
+    private val messageId: Long,
+    private val onError: (Throwable) -> Unit = {}
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val workers = Executors.newCachedThreadPool()
+    @Volatile private var preparedMedia: TelegramUserSession.RemoteMedia? = null
     private val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
     private val acceptThread = Thread({ acceptLoop() }, "telegram-local-media").apply {
         isDaemon = true
         start()
     }
 
-    val playbackUrl: String = "http://127.0.0.1:${server.localPort}/media"
+    val playbackUrl: String = "http://127.0.0.1:\${server.localPort}/media"
+
+    suspend fun prepare() = withContext(Dispatchers.IO) {
+        check(!closed.get()) { "خادم تشغيل الحلقة مغلق." }
+        val remote = session.resolveApprovedMessage(chatId, messageId)
+        val source = session.openApprovedMediaByteSource(remote)
+        try {
+            val size = source.size()
+            check(size > 0L) { "تيليجرام لم يُرجع حجمًا صالحًا للفيديو." }
+            val probe = source.read(0L, minOf(64L * 1024L, size).toInt())
+            check(probe.isNotEmpty()) { "تعذر قراءة بداية الفيديو من تيليجرام." }
+            preparedMedia = remote.copy(sizeBytes = size)
+        } finally {
+            source.close()
+        }
+    }
 
     private fun acceptLoop() {
         while (!closed.get()) {
@@ -43,7 +58,7 @@ class TelegramLocalMediaServer(
 
     private fun handle(socket: Socket) {
         socket.use { client ->
-            client.soTimeout = 45_000
+            client.soTimeout = 90_000
             val input = BufferedInputStream(client.getInputStream())
             val output = BufferedOutputStream(client.getOutputStream())
             var responseHeadersSent = false
@@ -62,11 +77,11 @@ class TelegramLocalMediaServer(
                     if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] =
                         line.substring(colon + 1).trim()
                 }
-
-                val remote = runBlocking { session.resolveApprovedMessage(chatId, messageId) }
+                val remote = preparedMedia ?: error("لم يتم تجهيز ملف تيليجرام قبل تشغيل الفيديو.")
                 val source = session.openApprovedMediaByteSource(remote)
                 try {
-                    val size = runBlocking { source.size() }
+                    val size = source.size()
+                    check(size > 0L) { "حجم الفيديو غير صالح." }
                     val range = try {
                         parseRange(headers["range"], size)
                     } catch (_: IllegalArgumentException) {
@@ -78,10 +93,13 @@ class TelegramLocalMediaServer(
                     val length = (end - start + 1L).coerceAtLeast(0L)
                     val status = if (range == null) 200 else 206
                     val reason = if (status == 206) "Partial Content" else "OK"
+                    val contentType = remote.mimeType?.replace(Regex("[\\r\\n]"), "")
+                        ?.takeIf { it.length <= 120 && it.contains('/') } ?: "application/octet-stream"
                     output.write("HTTP/1.1 $status $reason\r\n".toByteArray())
                     output.write("Accept-Ranges: bytes\r\n".toByteArray())
-                    output.write("Content-Type: ${remote.mimeType ?: "application/octet-stream"}\r\n".toByteArray())
+                    output.write("Content-Type: $contentType\r\n".toByteArray())
                     output.write("Content-Length: $length\r\n".toByteArray())
+                    output.write("Cache-Control: no-store\r\n".toByteArray())
                     if (range != null) output.write("Content-Range: bytes $start-$end/$size\r\n".toByteArray())
                     output.write("Connection: close\r\n\r\n".toByteArray())
                     output.flush()
@@ -91,7 +109,7 @@ class TelegramLocalMediaServer(
                     while (position <= end && !closed.get()) {
                         val count = minOf(128L * 1024L, end - position + 1L).toInt()
                         val bytes = runBlocking { source.read(position, count) }
-                        if (bytes.isEmpty()) break
+                        if (bytes.isEmpty()) error("انقطع تدفق بيانات الفيديو من تيليجرام.")
                         output.write(bytes)
                         output.flush()
                         position += bytes.size
@@ -99,13 +117,9 @@ class TelegramLocalMediaServer(
                 } finally {
                     source.close()
                 }
-            } catch (_: Throwable) {
-                // Once media headers/body have started, never append a second HTTP response
-                // to the same socket. Closing the connection lets LibVLC detect a truncated
-                // range and retry instead of parsing a corrupt 502 response as media bytes.
-                if (!responseHeadersSent) {
-                    runCatching { respond(output, 502, "Bad Gateway", "") }
-                }
+            } catch (error: Throwable) {
+                runCatching { onError(error) }
+                if (!responseHeadersSent) runCatching { respond(output, 502, "Bad Gateway", "") }
             }
         }
     }
@@ -132,7 +146,7 @@ class TelegramLocalMediaServer(
     }
 
     private fun respond(output: BufferedOutputStream, code: Int, reason: String, extra: String) {
-        output.write("HTTP/1.1 $code $reason\r\n${extra}Content-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+        output.write("HTTP/1.1 $code $reason\r\n\${extra}Content-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
         output.flush()
     }
 

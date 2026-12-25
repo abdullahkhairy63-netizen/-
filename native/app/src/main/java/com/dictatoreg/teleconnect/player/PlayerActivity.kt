@@ -94,7 +94,16 @@ class PlayerActivity : ComponentActivity() {
                     return@launch
                 }
                 val result = withContext(Dispatchers.IO) {
-                    runCatching { TelegramLocalMediaServer(session, chatId, messageId) }
+                    runCatching {
+                        val server = TelegramLocalMediaServer(session, chatId, messageId)
+                        try {
+                            server.prepare()
+                            server
+                        } catch (error: Throwable) {
+                            server.close()
+                            throw error
+                        }
+                    }
                 }
                 result.onSuccess { server ->
                     com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this@PlayerActivity, catalogItemId)
@@ -106,7 +115,7 @@ class PlayerActivity : ComponentActivity() {
                                 color = Color.Black,
                                 contentColor = Color.White
                             ) {
-                                LibVlcPlayerScreen(Uri.parse(server.playbackUrl), intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty())
+                                LibVlcPlayerScreen(Uri.parse(server.playbackUrl), intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty(), onPlaybackError = { Toast.makeText(this@PlayerActivity, "تعذر تشغيل الفيديو. تحقق من اتصال تيليجرام ثم أعد المحاولة.", Toast.LENGTH_LONG).show() })
                             }
                         }
                     }
@@ -124,7 +133,7 @@ class PlayerActivity : ComponentActivity() {
                         color = Color.Black,
                         contentColor = Color.White
                     ) {
-                        LibVlcPlayerScreen(Uri.parse(rawUri), intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty())
+                        LibVlcPlayerScreen(Uri.parse(rawUri), intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty(), onPlaybackError = { Toast.makeText(this@PlayerActivity, "تعذر تشغيل ملف الفيديو.", Toast.LENGTH_LONG).show() })
                     }
                 }
             }
@@ -151,11 +160,12 @@ class PlayerActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String) {
+private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String, onPlaybackError: () -> Unit = {}) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val controller = remember { LibVlcPlaybackController(context) }
     var isPlaying by remember { mutableStateOf(false) }
+    var playerError by remember { mutableStateOf(false) }
     val latestIsPlaying by rememberUpdatedState(isPlaying)
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -170,6 +180,14 @@ private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String) {
     var subtitleDelayMs by remember { mutableLongStateOf(0L) }
     var lastProgressWriteMs by remember { mutableLongStateOf(0L) }
 
+    DisposableEffect(controller, onPlaybackError) {
+        controller.setOnPlaybackError {
+            playerError = true
+            onPlaybackError()
+        }
+        onDispose { controller.setOnPlaybackError(null) }
+    }
+
     DisposableEffect(controller, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -181,6 +199,7 @@ private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            controller.setOnPlaybackError(null)
             controller.release()
         }
     }
