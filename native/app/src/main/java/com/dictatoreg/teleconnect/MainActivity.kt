@@ -106,7 +106,7 @@ private fun ConanApp(resumeCounter: Int) {
     LaunchedEffect(Unit) {
         val latest = withContext(Dispatchers.IO) {
             runCatching {
-                val connection = (java.net.URL("https://api.github.com/repos/abdullahkhairy63-netizen/-/releases/latest")
+                val connection = (java.net.URL("https://api.github.com/repos/abdullahkhairy63-netizen/-/releases?per_page=20")
                     .openConnection() as java.net.HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 10_000
@@ -117,20 +117,25 @@ private fun ConanApp(resumeCounter: Int) {
                 }
                 try {
                     if (connection.responseCode !in 200..299) return@runCatching null
-                    val release = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                    if (release.optBoolean("draft", true) || release.optBoolean("prerelease", true)) return@runCatching null
-                    val tag = release.optString("tag_name").removePrefix("v").trim()
-                    val current = BuildConfig.VERSION_NAME.removePrefix("v").trim()
-                    fun versionParts(value: String) = value.split(".", "-", "+").take(3).map { it.toIntOrNull() ?: 0 }
-                    val remoteParts = versionParts(tag)
-                    val localParts = versionParts(current)
-                    val newer = (0..2).firstNotNullOfOrNull { index ->
-                        (remoteParts.getOrElse(index) { 0 }).compareTo(localParts.getOrElse(index) { 0 }).takeIf { it != 0 }
-                    } == 1
-                    val assets = release.optJSONArray("assets") ?: org.json.JSONArray()
-                    val apk = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
-                        .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
-                    if (!newer || apk == null) null else Triple(tag, apk.optString("browser_download_url"), release.optString("body"))
+                    val releases = org.json.JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+                    val installedVersionCode = context.packageManager
+                        .getPackageInfo(context.packageName, 0).versionCode
+                    (0 until releases.length()).mapNotNull { index ->
+                        val release = releases.optJSONObject(index) ?: return@mapNotNull null
+                        if (release.optBoolean("draft", true)) return@mapNotNull null
+                        val tag = release.optString("tag_name")
+                        val buildCode = Regex("^detective-conan-build-(\\d+)$")
+                            .matchEntire(tag)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                            ?: return@mapNotNull null
+                        if (buildCode <= installedVersionCode) return@mapNotNull null
+                        val assets = release.optJSONArray("assets") ?: org.json.JSONArray()
+                        val apk = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+                            .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                            ?: return@mapNotNull null
+                        val downloadUrl = apk.optString("browser_download_url")
+                        if (!downloadUrl.startsWith("https://github.com/")) return@mapNotNull null
+                        buildCode to Triple("0.3.$buildCode", downloadUrl, release.optString("body"))
+                    }.maxByOrNull { it.first }?.second
                 } finally { connection.disconnect() }
             }.getOrNull()
         }
@@ -211,6 +216,9 @@ private fun ConanApp(resumeCounter: Int) {
     var selectedQualities by remember { mutableStateOf(emptyList<com.dictatoreg.teleconnect.catalog.EpisodeQuality>()) }
     var qualityMessage by remember { mutableStateOf<String?>(null) }
     var loadingQualities by remember { mutableStateOf(false) }
+    var selectedMangaMedia by remember { mutableStateOf(emptyList<PublicCatalogClient.MangaMediaAsset>()) }
+    var mangaMessage by remember { mutableStateOf<String?>(null) }
+    var loadingMangaMedia by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) { runCatching { ConanCatalogRepository.load(context) } }
@@ -333,8 +341,28 @@ private fun ConanApp(resumeCounter: Int) {
         val item = selected
         selectedQualities = emptyList()
         qualityMessage = null
-        if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "event", "video")) {
-            val baseUrl = BuildConfig.SUPABASE_URL
+        selectedMangaMedia = emptyList()
+        mangaMessage = null
+        loadingQualities = false
+        loadingMangaMedia = false
+        val baseUrl = BuildConfig.SUPABASE_URL
+        if (item != null && item.kind.lowercase() == "chapter") {
+            if (baseUrl.isBlank()) {
+                mangaMessage = "فهرس المكتبة المركزية غير مربوط في إعدادات النسخة."
+            } else {
+                loadingMangaMedia = true
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { PublicCatalogClient().fetchMangaMedia(baseUrl, item.remoteSlug, item.entryNumber) }
+                }
+                result.onSuccess {
+                    selectedMangaMedia = it.media
+                    mangaMessage = it.message
+                }.onFailure {
+                    mangaMessage = "تعذر جلب ملف الفصل: ${it.message ?: "خطأ اتصال"}"
+                }
+                loadingMangaMedia = false
+            }
+        } else if (item != null && item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "event", "video")) {
             if (baseUrl.isBlank()) {
                 qualityMessage = "فهرس المكتبة المركزية غير مربوط في إعدادات نسخة التطوير."
             } else {
@@ -369,7 +397,7 @@ private fun ConanApp(resumeCounter: Int) {
                     Text("الإصدار الحالي: ${BuildConfig.VERSION_NAME}")
                     Text("الإصدار الجديد: ${update.first}")
                     if (update.third.isNotBlank()) Text(update.third.take(700))
-                    Text("سيتم فتح صفحة تنزيل APK. بعد اكتمال التنزيل، افتح الملف وأكد التثبيت.", style = MaterialTheme.typography.bodySmall)
+                    Text("سيتم تنزيل التحديث عبر مدير التنزيلات. عند اكتماله افتح إشعار التنزيل واضغط تثبيت؛ أندرويد سيطلب تأكيدك النهائي.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
@@ -474,6 +502,9 @@ private fun ConanApp(resumeCounter: Int) {
             // Until the public shared-library endpoint is connected, expose no fabricated qualities.
             qualities = selectedQualities,
             qualityMessage = if (loadingQualities) "جاري تحميل الجودات المتاحة…" else qualityMessage,
+            mangaMedia = selectedMangaMedia,
+            mangaMessage = mangaMessage,
+            mangaLoading = loadingMangaMedia,
             onDismiss = { selected = null }
         )
     }

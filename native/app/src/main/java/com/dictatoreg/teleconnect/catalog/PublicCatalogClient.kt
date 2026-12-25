@@ -15,6 +15,8 @@ class PublicCatalogClient(
     private val publishableKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY
 ) {
     data class EpisodeMedia(val qualities: List<EpisodeQuality>, val message: String?)
+    data class MangaMediaAsset(val id: String, val mediaKind: String, val telegramChatId: Long, val telegramMessageId: Long, val pageNumber: Int?)
+    data class MangaMediaResult(val media: List<MangaMediaAsset>, val message: String?)
     data class CatalogPage(val items: List<ConanCatalogItem>, val nextCursor: String?)
 
     private val pageSize = 20
@@ -253,6 +255,57 @@ class PublicCatalogClient(
             }
         }
         return EpisodeMedia(qualities, if (qualities.isEmpty()) "لا توجد جودات معتمدة لهذا المحتوى حتى الآن." else null)
+    }
+
+
+    /** Resolve the published Telegram-backed media for one Conan manga chapter. */
+    fun fetchMangaMedia(baseUrl: String, parentSlug: String, entryNumber: Int?): MangaMediaResult {
+        require(parentSlug.matches(Regex("[a-z0-9]+(?:-[a-z0-9]+)*"))) { "Invalid catalog slug" }
+        val number = entryNumber ?: return MangaMediaResult(emptyList(), "رقم الفصل غير محدد.")
+        val itemRows = getArray(baseUrl, "catalog_items", listOf(
+            "select" to "id",
+            "slug" to "eq.$parentSlug",
+            "content_type" to "eq.manga",
+            "status" to "eq.published",
+            "limit" to "1"
+        ))
+        val itemId = itemRows.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+            ?: return MangaMediaResult(emptyList(), "المانجا غير منشورة في المكتبة المركزية.")
+        val entryRows = getArray(baseUrl, "catalog_entries", listOf(
+            "select" to "id",
+            "catalog_item_id" to "eq.$itemId",
+            "entry_type" to "eq.chapter",
+            "entry_number" to "eq.$number",
+            "status" to "eq.published",
+            "limit" to "1"
+        ))
+        val entryId = entryRows.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+            ?: return MangaMediaResult(emptyList(), "الفصل غير منشور في المكتبة المركزية.")
+        val rows = getArray(baseUrl, "catalog_media", listOf(
+            "select" to "id,media_kind,telegram_chat_id,telegram_message_id,page_number,status",
+            "catalog_entry_id" to "eq.$entryId",
+            "status" to "eq.approved",
+            "media_kind" to "in.(manga_pdf,manga_page)",
+            "order" to "page_number.asc"
+        ))
+        val media = buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val kind = row.optString("media_kind")
+                if (kind !in setOf("manga_pdf", "manga_page")) continue
+                val chatId = row.optString("telegram_chat_id").toLongOrNull() ?: continue
+                val messageId = row.optString("telegram_message_id").toLongOrNull() ?: continue
+                if (chatId == 0L || messageId <= 0L) continue
+                add(MangaMediaAsset(id, kind, chatId, messageId, row.optInt("page_number", 0).takeIf { it > 0 }))
+            }
+        }.sortedWith(compareBy<MangaMediaAsset> { if (it.mediaKind == "manga_pdf") 0 else 1 }.thenBy { it.pageNumber ?: 0 })
+        val hasPdf = media.any { it.mediaKind == "manga_pdf" }
+        return MangaMediaResult(media, when {
+            hasPdf -> null
+            media.any { it.mediaKind == "manga_page" } -> "هذا الفصل منشور كصفحات صور، ولا يوجد ملف PDF له حتى الآن."
+            else -> "لا يوجد ملف PDF منشور لهذا الفصل حتى الآن."
+        })
     }
 
     private fun getArray(baseUrl: String, table: String, parameters: List<Pair<String, String>>): JSONArray {

@@ -52,6 +52,9 @@ fun ConanItemDetailDialog(
     item: ConanCatalogItem,
     qualities: List<EpisodeQuality>,
     qualityMessage: String? = null,
+    mangaMedia: List<PublicCatalogClient.MangaMediaAsset> = emptyList(),
+    mangaMessage: String? = null,
+    mangaLoading: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -133,6 +136,36 @@ fun ConanItemDetailDialog(
                                 }
                             )
                             qualityMessage?.let { Text(it, color = Color(0xFFD3DCEB), style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+
+                if (item.kind.lowercase() == "chapter") {
+                    val pdf = mangaMedia.firstOrNull { it.mediaKind == "manga_pdf" }
+                    Surface(Modifier.fillMaxWidth(), color = DetailPanel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("قراءة الفصل", color = Color(0xFFF4F7FC), fontWeight = FontWeight.Bold)
+                            when {
+                                mangaLoading -> Text("جارٍ تحميل ملف الفصل…", color = DetailMuted)
+                                pdf != null -> Button(
+                                    onClick = {
+                                        val session = TelegramSessionProvider.get(context)
+                                        if (session.status.state != TelegramUserSession.AuthState.READY) {
+                                            context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java))
+                                        } else {
+                                            context.startActivity(
+                                                Intent(context, com.dictatoreg.teleconnect.manga.MangaPdfReaderActivity::class.java)
+                                                    .putExtra(com.dictatoreg.teleconnect.manga.MangaPdfReaderActivity.EXTRA_TELEGRAM_CHAT_ID, pdf.telegramChatId)
+                                                    .putExtra(com.dictatoreg.teleconnect.manga.MangaPdfReaderActivity.EXTRA_TELEGRAM_MESSAGE_ID, pdf.telegramMessageId)
+                                                    .putExtra(com.dictatoreg.teleconnect.manga.MangaPdfReaderActivity.EXTRA_TITLE, item.title)
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                                ) { Text("فتح ملف PDF داخل التطبيق") }
+                                else -> Text(mangaMessage ?: "لا يوجد ملف PDF منشور لهذا الفصل.", color = DetailMuted)
+                            }
                         }
                     }
                 }
