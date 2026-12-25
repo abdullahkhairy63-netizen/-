@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.dictatoreg.teleconnect.BuildConfig
+import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageInvite
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +86,44 @@ class MangaPdfReaderActivity : ComponentActivity() {
                         }
                     }
                 }
-                val remote = withContext(Dispatchers.IO) { session.resolveApprovedMessage(chatId, messageId) }
+                val remote = withContext(Dispatchers.IO) {
+                    try {
+                        session.resolveApprovedMessage(chatId, messageId)
+                    } catch (firstError: Throwable) {
+                        // The PDF reader must recover the same way as video playback:
+                        // a restored TDLib session may not have joined the private channel yet.
+                        val invite = fetchPlatformStorageInvite(
+                            BuildConfig.SUPABASE_URL,
+                            BuildConfig.SUPABASE_PUBLISHABLE_KEY
+                        )
+                        val joinError = runCatching {
+                            session.joinPrivateStorageChannel(invite)
+                        }.exceptionOrNull()
+                        if (joinError != null) {
+                            val code = joinError.message.orEmpty().uppercase()
+                            if (code.contains("INVITE_REQUEST_SENT")) {
+                                throw IllegalStateException(
+                                    "تم إرسال طلب الانضمام لقناة التخزين، لكن تيليجرام لم يمنح الحساب الوصول بعد.",
+                                    firstError
+                                )
+                            }
+                            if (!code.contains("ALREADY") && !code.contains("PARTICIPANT")) {
+                                throw IllegalStateException(
+                                    "تعذر الانضمام لقناة التخزين: ${joinError.message ?: "خطأ غير معروف"}",
+                                    firstError
+                                )
+                            }
+                        }
+                        try {
+                            session.resolveApprovedMessage(chatId, messageId)
+                        } catch (retryError: Throwable) {
+                            throw IllegalStateException(
+                                "فشل فتح ملف الفصل بعد محاولة الانضمام لقناة التخزين. ${retryError.message ?: "تحقق من عضوية الحساب والرسالة المسجلة."}",
+                                retryError
+                            )
+                        }
+                    }
+                }
                 check(remote.mimeType.equals("application/pdf", ignoreCase = true) ||
                     remote.fileName.orEmpty().endsWith(".pdf", ignoreCase = true)) { "الملف المرتبط بالفصل ليس PDF صالحًا." }
                 val file = withTimeout(5 * 60_000L) {
