@@ -46,6 +46,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.videolan.libvlc.util.VLCVideoLayout
 import androidx.lifecycle.lifecycleScope
+import com.dictatoreg.teleconnect.BuildConfig
+import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageInvite
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import com.dictatoreg.teleconnect.player.stream.TelegramLocalMediaServer
@@ -95,13 +97,31 @@ class PlayerActivity : ComponentActivity() {
                 }
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val server = TelegramLocalMediaServer(session, chatId, messageId)
+                        suspend fun prepareServer(): TelegramLocalMediaServer {
+                            val server = TelegramLocalMediaServer(session, chatId, messageId)
+                            try {
+                                server.prepare()
+                                return server
+                            } catch (error: Throwable) {
+                                server.close()
+                                throw error
+                            }
+                        }
                         try {
-                            server.prepare()
-                            server
-                        } catch (error: Throwable) {
-                            server.close()
-                            throw error
+                            prepareServer()
+                        } catch (firstError: Throwable) {
+                            // A saved Telegram session may predate the private storage channel.
+                            // If media lookup fails, join with the saved account and retry once.
+                            val invite = fetchPlatformStorageInvite(
+                                BuildConfig.SUPABASE_URL,
+                                BuildConfig.SUPABASE_PUBLISHABLE_KEY
+                            )
+                            val joinError = runCatching { session.joinPrivateStorageChannel(invite) }.exceptionOrNull()
+                            if (joinError != null) {
+                                val code = joinError.message.orEmpty().uppercase()
+                                if (!code.contains("ALREADY") && !code.contains("PARTICIPANT")) throw joinError
+                            }
+                            prepareServer()
                         }
                     }
                 }
