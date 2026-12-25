@@ -35,6 +35,7 @@ private data class ContentRequestRow(
     val id: String, val kind: String, val status: String, val title: String,
     val slot: String, val submissions: List<String>
 )
+private data class StaffCatalogRow(val id: String, val targetType: String, val targetId: String, val title: String, val subtitle: String)
 
 class StaffManagementActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -175,7 +176,12 @@ private class StaffApi(context: Context) {
         return post("/functions/v1/storage-channel", body, token)
     }
 
-    suspend fun content(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {
+    suspend fun content(action: String, token: String, extra: JSONObject = JSONObject()): JSONObject {    suspend fun archiveCatalog(token: String, row: StaffCatalogRow) {
+        invoke("archive_catalog", token, JSONObject()
+            .put("target_type", row.targetType).put("target_id", row.targetId))
+    }
+
+
         val body = JSONObject(extra.toString()).put("action", action)
         return try {
             post("/functions/v1/content-workflow", body, token)
@@ -207,6 +213,8 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
     var requests by remember { mutableStateOf(emptyList<StaffRequestRow>()) }
     var members by remember { mutableStateOf(emptyList<StaffMemberRow>()) }
     var contentRequests by remember { mutableStateOf(emptyList<ContentRequestRow>()) }
+    var catalogRows by remember { mutableStateOf(emptyList<StaffCatalogRow>()) }
+    var pendingArchive by remember { mutableStateOf<StaffCatalogRow?>(null) }
     var chosenRoles by remember { mutableStateOf(mapOf<String, String>()) }
     var storageChatId by remember { mutableStateOf("-1005871162289") }
     var storageTitle by remember { mutableStateOf("المتحري الصغير — التخزين") }
@@ -239,6 +247,14 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                     row.optString("item_title"), entry?.optString("title").orEmpty(), summaries)
             }
         } else contentRequests = emptyList()
+        if (current.role in listOf("owner", "administrator")) {
+            val catalog = api.content("list_catalog", current.token).optJSONArray("items") ?: JSONArray()
+            catalogRows = (0 until catalog.length()).mapNotNull { i ->
+                val row = catalog.optJSONObject(i) ?: return@mapNotNull null
+                StaffCatalogRow(row.optString("id"), row.optString("target_type"), row.optString("target_id"),
+                    row.optString("title"), row.optString("subtitle"))
+            }
+        } else catalogRows = emptyList()
     }
 
     LaunchedEffect(Unit) {
@@ -446,6 +462,19 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                     }
                 }
                 if (current.role in listOf("owner", "administrator")) {
+                    item { Text("إدارة المحتوى المنشور", style = MaterialTheme.typography.titleMedium) }
+                    if (catalogRows.isEmpty()) item { Text("لا يوجد محتوى منشور لإدارته.") }
+                    items(catalogRows, key = { it.id }) { row ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(row.subtitle, style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = { pendingArchive = row }, enabled = !busy) { Text("حذف") }
+                            }
+                        }
+                    }
                     item { Text("طلبات انضمام الفريق", style = MaterialTheme.typography.titleMedium) }
                     if (requests.isEmpty()) item { Text("لا توجد طلبات معلّقة.") }
                     items(requests, key = { it.id }) { row ->
@@ -489,6 +518,25 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                     }
                 }
             }
+        }
+        pendingArchive?.let { row ->
+            AlertDialog(
+                onDismissRequest = { pendingArchive = null },
+                title = { Text("حذف المحتوى من التطبيق؟") },
+                text = { Text("سيختفي «" + row.title + "» من الكتالوج. ملف تيليجرام الأصلي لن يُحذف من قناة التخزين.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val current = session ?: return@TextButton
+                        pendingArchive = null
+                        runAction {
+                            api.archiveCatalog(current.token, row)
+                            refresh(current)
+                            message = "تم حذف المحتوى من التطبيق مع الاحتفاظ بالملف الأصلي في تيليجرام."
+                        }
+                    }, enabled = !busy) { Text("تأكيد الحذف") }
+                },
+                dismissButton = { TextButton(onClick = { pendingArchive = null }) { Text("إلغاء") } }
+            )
         }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
