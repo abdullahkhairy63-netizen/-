@@ -57,6 +57,15 @@ class MangaPdfReaderActivity : ComponentActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         if (chatId == 0L || messageId <= 0L) { finish(); return }
         val session = TelegramSessionProvider.get(this)
+        setContent {
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize(), color = Color(0xFF080D18), contentColor = Color.White) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("جارٍ الاتصال بتيليجرام وتنزيل ملف الفصل…", color = Color(0xFFB8C7DC))
+                    }
+                }
+            }
+        }
         lifecycleScope.launch {
             try {
                 if (session.status.state == TelegramUserSession.AuthState.STOPPED && !session.startSavedSession()) {
