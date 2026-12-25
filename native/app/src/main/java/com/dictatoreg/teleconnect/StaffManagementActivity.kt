@@ -194,7 +194,7 @@ private class StaffApi(context: Context) {
     }
 
     suspend fun archiveCatalog(token: String, row: StaffCatalogRow) {
-        invoke("archive_catalog", token, JSONObject()
+        content("archive_catalog", token, JSONObject()
             .put("target_type", row.targetType).put("target_id", row.targetId))
     }
 }
