@@ -10,26 +10,30 @@ Updated: 2026-12-25
 
 ## Live backend
 - Supabase project: bowimjcgqkdaxnsbnuca, healthy.
-- Migrations applied: catalog/staff/Telegram workflow through 20261223071000, support_manga_pdf (20261225143000), and tighten_public_catalog_policies (20261225144500).
+- Applied migrations include:
+  - 20261225133759_support_manga_pdf
+  - 20261225134035_tighten_public_catalog_policies
+  - previous catalog/staff/Telegram workflow migrations through 20261223071000.
 - Live Edge Functions: staff-access v9, telegram-webhook v6, storage-channel v2, content-workflow v1, owner-password-recovery v2.
-- Live staff-access, storage-channel, telegram-webhook, and content-workflow sources match the deployed versions. Feature branch now carries the deployed staff-access and webhook-setup source.
+- Deployed staff-access, storage-channel, telegram-webhook, and content-workflow sources match GitHub main; the active feature branch carries the deployed staff-access and webhook setup.
 - Private Telegram storage channel is registered; bot verification configures the Telegram webhook.
-- Two existing chapter requests have approved PDF submissions. Both are preserved and neither was auto-verified or published.
+- Two existing chapter requests have approved PDF submissions. Both remain preserved and neither was auto-verified or published.
 
 ## Implemented in active feature branch
-1. Playback preflight resolves the approved Telegram message, checks file size, and reads an initial byte range before VLC opens. TDLib range downloads are not cancelled when one VLC socket closes. VLC failures now surface in the UI; local HTTP is restricted to loopback.
-2. Manga PDF workflow: PDF MIME/extension verification, manga_pdf catalog media, one published PDF reference per chapter, chapter media lookup, and an in-app Android PdfRenderer reader. Existing image-page support remains.
-3. Public catalog policies were tightened by removing three older permissive policies; the stricter published-parent policies remain.
-4. Release discovery scans versioned GitHub releases including prereleases; Gradle versionCode/versionName use APP_VERSION_CODE. Signed prerelease publishing is enabled on this feature branch only when the existing ALLOW_SIGNED_RELEASE variable is true. Signing keys were not changed.
+1. Playback preflight resolves the approved Telegram message, checks file size, and reads an initial byte range before VLC opens. TDLib range downloads are not cancelled when one VLC socket closes. VLC failures surface in the UI; local HTTP is restricted to loopback.
+2. Manga PDF workflow adds PDF MIME/extension verification, manga_pdf catalog media, one published PDF reference per chapter, chapter media lookup, and an in-app Android PdfRenderer reader. Existing image-page support remains.
+3. Public catalog policies were tightened by removing three older permissive policies; stricter published-parent policies remain.
+4. Release discovery scans versioned GitHub releases including prereleases; Gradle versionCode/versionName use APP_VERSION_CODE. Signed prerelease publishing on this feature branch is gated by the existing ALLOW_SIGNED_RELEASE variable. Signing keys were not changed.
 
 ## Verification
-- Latest successful CI run before release-gate change: run 405; Deno Edge Function type-check and Android debug APK build both succeeded. Debug artifact upload was in progress at last check.
-- Supabase migration verification confirmed the manga_pdf constraint/index/functions are present and both existing PDF requests remain approved.
-- Supabase performance warnings for duplicate permissive catalog policies were resolved. One remaining Auth security warning: leaked-password protection is disabled; this is an Auth configuration setting, not an app compile/runtime error.
-- Real-device playback and PDF acceptance still require the user's phone test. Do not claim these passed until confirmed.
+- CI run 406 succeeded: Deno Edge Function type-check, Android debug build, signed universal release build, and APK signature verification.
+- Signed prerelease published: detective-conan-build-406, app-universal-release.apk (308,675,199 bytes).
+- Supabase confirms manga_pdf check/index/functions are installed and the two existing PDF requests remain approved.
+- Duplicate permissive catalog policy warnings were resolved. One remaining Auth security warning: leaked-password protection is disabled; this is an Auth configuration setting, not an app compile/runtime failure.
+- Real-device playback and PDF acceptance still require testing on the user's phone. Do not claim these passed until confirmed.
 
 ## Release boundaries
 - Do not modify main or signing keys.
 - Do not delete/reset content requests or alter the production Telegram webhook.
 - No Cloudflare, paid infrastructure, VPS, or R2.
-- Android installation still requires user confirmation; no silent APK installation.
+- Android installation still requires user confirmation; the app can download the signed update internally.
