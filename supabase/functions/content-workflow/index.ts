@@ -106,6 +106,66 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, ...data });
   }
 
+  if (action === "list_catalog") {
+    if (!canPublish) return json({ error: "forbidden" }, 403);
+    const { data: entries, error: entriesError } = await db.from("catalog_entries")
+      .select("id,entry_type,entry_number,title,catalog_items!inner(content_type,title)")
+      .eq("status", "published").order("entry_number", { ascending: true }).limit(500);
+    if (entriesError) return json({ error: "catalog_read_failed" }, 500);
+    const { data: standalone, error: standaloneError } = await db.from("catalog_items")
+      .select("id,content_type,title").eq("status", "published")
+      .in("content_type", ["movie", "special", "ova", "ona", "news", "post", "event"])
+      .order("created_at", { ascending: false }).limit(200);
+    if (standaloneError) return json({ error: "catalog_read_failed" }, 500);
+    const entryItems = (entries ?? []).map((entry: Record<string, any>) => {
+      const parent = Array.isArray(entry.catalog_items) ? entry.catalog_items[0] : entry.catalog_items;
+      const parentTitle = String(parent?.title ?? "المحقق كونان");
+      const entryTitle = String(entry.title ?? "").trim();
+      const number = entry.entry_number == null ? "" : String(entry.entry_number);
+      return {
+        id: "entry:" + String(entry.id), target_type: "entry", target_id: String(entry.id),
+        title: entryTitle || (String(entry.entry_type) === "chapter" ? "الفصل " : "الحلقة ") + number,
+        subtitle: parentTitle + " • " + String(entry.entry_type ?? "content"),
+      };
+    });
+    const standaloneItems = (standalone ?? []).map((item: Record<string, any>) => ({
+      id: "item:" + String(item.id), target_type: "item", target_id: String(item.id),
+      title: String(item.title ?? "محتوى"), subtitle: String(item.content_type ?? "content"),
+    }));
+    return json({ items: [...entryItems, ...standaloneItems] });
+  }
+
+  if (action === "archive_catalog") {
+    if (!canPublish) return json({ error: "forbidden" }, 403);
+    const targetType = String(body.target_type ?? "");
+    const targetId = String(body.target_id ?? "");
+    if (!targetId || !["entry", "item"].includes(targetType)) return json({ error: "invalid_catalog_target" }, 400);
+    if (targetType === "entry") {
+      const { data: entry, error: entryError } = await db.from("catalog_entries")
+        .select("id,status").eq("id", targetId).maybeSingle();
+      if (entryError || !entry) return json({ error: "catalog_item_not_found" }, 404);
+      if (entry.status !== "published") return json({ error: "catalog_item_not_published" }, 409);
+      const { error: archiveError } = await db.from("catalog_entries")
+        .update({ status: "archived", updated_at: new Date().toISOString() }).eq("id", targetId);
+      if (archiveError) return json({ error: "catalog_archive_failed" }, 500);
+      const { error: mediaError } = await db.from("catalog_media")
+        .update({ status: "retired" }).eq("catalog_entry_id", targetId).eq("status", "approved");
+      if (mediaError) return json({ error: "catalog_media_retire_failed" }, 500);
+    } else {
+      const { data: item, error: itemError } = await db.from("catalog_items")
+        .select("id,status").eq("id", targetId).maybeSingle();
+      if (itemError || !item) return json({ error: "catalog_item_not_found" }, 404);
+      if (item.status !== "published") return json({ error: "catalog_item_not_published" }, 409);
+      const { error: archiveError } = await db.from("catalog_items")
+        .update({ status: "archived", updated_at: new Date().toISOString() }).eq("id", targetId);
+      if (archiveError) return json({ error: "catalog_archive_failed" }, 500);
+      const { error: mediaError } = await db.from("catalog_media")
+        .update({ status: "retired" }).eq("catalog_item_id", targetId).eq("status", "approved");
+      if (mediaError) return json({ error: "catalog_media_retire_failed" }, 500);
+    }
+    return json({ ok: true, archived: true });
+  }
+
   if (action === "list_requests") {
     if (!canReview) return json({ error: "forbidden" }, 403);
     const { data, error } = await db.rpc("list_content_requests", { p_limit: 50 });
