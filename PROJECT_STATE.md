@@ -14,8 +14,8 @@ Updated: 2026-12-25
   - 20261225133759_support_manga_pdf
   - 20261225134035_tighten_public_catalog_policies
   - previous catalog/staff/Telegram workflow migrations through 20261223071000.
-- Live Edge Functions: staff-access v9, telegram-webhook v6, storage-channel v2, content-workflow v2, owner-password-recovery v2.
-- The active feature branch is the source of truth for current Android fixes. content-workflow v2 is deployed to Supabase from this branch; it adds owner/administrator-only catalog listing and archive actions.
+- Live Edge Functions: staff-access v9, telegram-webhook v6, storage-channel v2, content-workflow v3, owner-password-recovery v2. All five are currently configured with verify_jwt=false; staff/content functions still validate the user access token inside the function.
+- The active feature branch is the source of truth for current Android fixes. content-workflow v3 is deployed to Supabase from this branch; it adds owner/administrator-only catalog listing and archive actions.
 - Private Telegram storage channel is registered; bot verification configures the Telegram webhook.
 - Two existing chapter requests have approved PDF submissions. Both remain preserved and neither was auto-verified or published.
 
@@ -26,10 +26,12 @@ Updated: 2026-12-25
 4. Release discovery scans versioned GitHub releases including prereleases; Gradle versionCode/versionName use APP_VERSION_CODE. Signed prerelease publishing on this feature branch is gated by the existing ALLOW_SIGNED_RELEASE variable. Signing keys were not changed.
 
 5. Telegram message lookup now pages older history using TDLib's documented cursor behavior (from_message_id with offset 0); the previous negative offset walked toward newer messages and could fail to find older approved posts.
-6. Staff panel now includes owner/administrator catalog management. Removing a published item archives its catalog entry/item and retires approved media references; it deliberately keeps the original Telegram file in the storage channel.
+6. Staff panel includes owner/administrator catalog management. Removing a published item archives its catalog entry/item and retires approved media references; it deliberately keeps the original Telegram file in the storage channel.
+7. Staff content panel was refreshed: clearer episode/chapter selector, improved button hierarchy, visible action/error banner, progress indicator, explicit delete-content label, and independent loading of requests/team/catalog so one failed list no longer hides the delete section.
+8. Staff API now recognizes Supabase asymmetric-JWT gateway errors and reports expired/invalid sessions clearly; repeated actions are disabled while an action is running.
 
 ## Verification
-- Previous CI run 406 succeeded. Current CI run 413 (commit 8f0e5425beeb46f954a86246279bcfca606b6468) is in progress for the TDLib history fix and catalog removal UI; do not distribute until both jobs finish.
+- CI run 414 succeeded for commit 92131c1a6fedf77eb274c530c12f8e406cd8a5eb. Latest UI/auth commits are 6d45b056e50a1be2ee58b80ba62b0e01541636d0; CI run 423 is queued. Do not distribute until it completes successfully.
 - Signed prerelease published: detective-conan-build-406, app-universal-release.apk (308,675,199 bytes).
 - Supabase confirms manga_pdf check/index/functions are installed and the two existing PDF requests remain approved. Catalog references for episode 2 and chapter 2 point to the registered storage channel and messages 26/28; records were not modified.
 - Duplicate permissive catalog policy warnings were resolved. One remaining Auth security warning: leaked-password protection is disabled; this is an Auth configuration setting, not an app compile/runtime failure.
