@@ -168,11 +168,11 @@ private fun MangaPdfReaderScreen(file: File, title: String, onBack: () -> Unit) 
             when {
                 loading -> Text("جارٍ تحميل صفحة المانجا…", color = Color(0xFFB8C7DC))
                 error != null -> Text(error ?: "تعذر عرض الصفحة.", color = Color(0xFFFF8A8A))
-                bitmap != null -> Image(bitmap!!.asImageBitmap(), contentDescription = "صفحة المانجا \${pageIndex + 1}", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                bitmap != null -> Image(bitmap!!.asImageBitmap(), contentDescription = "صفحة المانجا ${pageIndex + 1}", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 else -> Text("لا توجد صفحة لعرضها.", color = Color(0xFFB8C7DC))
             }
         }
-        Text(if (pageCount > 0) "صفحة \${pageIndex + 1} من $pageCount" else "جارٍ قراءة ملف PDF", color = Color(0xFFB8C7DC), modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text(if (pageCount > 0) "صفحة ${pageIndex + 1} من $pageCount" else "جارٍ قراءة ملف PDF", color = Color(0xFFB8C7DC), modifier = Modifier.align(Alignment.CenterHorizontally))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { pageIndex = (pageIndex - 1).coerceAtLeast(0) }, enabled = !loading && pageIndex > 0) { Text("السابق") }
             Button(onClick = { pageIndex = (pageIndex + 1).coerceAtMost(pageCount - 1) }, enabled = !loading && pageCount > 0 && pageIndex < pageCount - 1) { Text("التالي") }
