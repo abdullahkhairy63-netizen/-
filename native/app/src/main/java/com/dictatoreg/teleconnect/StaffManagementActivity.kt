@@ -90,11 +90,13 @@ private class StaffApi(context: Context) {
             http.newCall(request).execute().use { response ->
                 val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrDefault(JSONObject())
                 if (!response.isSuccessful) {
-                    val code = data.optString("error", data.optString("msg"))
+                    val code = data.optString("error").ifBlank { data.optString("msg") }
+                        .ifBlank { data.optString("message") }.ifBlank { data.optString("code") }
+                        .ifBlank { response.header("sb-error-code").orEmpty() }
                     val message = when (code) {
                         "invalid_credentials", "invalid_grant" -> "اسم المستخدم أو كلمة المرور غير صحيحة."
                         "invalid_shared_password" -> "كلمة مرور الفريق المشتركة غير صحيحة."
-                        "unauthorized" -> "انتهت الجلسة أو رمز التأسيس غير صحيح."
+                        "unauthorized", "UNAUTHORIZED_ASYMMETRIC_JWT" -> "انتهت الجلسة أو تعذر التحقق من رمز الدخول."
                         "forbidden", "owner_only" -> "حسابك لا يملك صلاحية هذا الإجراء."
                         "staff_inactive", "pending" -> "طلبك قيد المراجعة. انتظر موافقة الإدارة."
                         "request_not_pending" -> "الطلب لم يعد معلّقًا."
@@ -223,38 +225,50 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
 
 
     suspend fun refresh(current: StaffSession) {
+        val errors = mutableListOf<String>()
+
         if (current.role in listOf("owner", "administrator")) {
-            requests = api.pendingRequests(current.token)
-            members = api.staff(current.token)
+            requests = runCatching { api.pendingRequests(current.token) }
+                .onFailure { errors += "تعذر تحميل طلبات الفريق" }.getOrDefault(emptyList())
+            members = runCatching { api.staff(current.token) }
+                .onFailure { errors += "تعذر تحميل حسابات الفريق" }.getOrDefault(emptyList())
         } else {
             requests = emptyList()
             members = emptyList()
         }
+
         if (current.role in listOf("owner", "administrator", "editor")) {
-            val rows = api.content("list_requests", current.token).optJSONArray("items") ?: JSONArray()
-            contentRequests = (0 until rows.length()).mapNotNull { i ->
-                val row = rows.optJSONObject(i) ?: return@mapNotNull null
-                val entry = row.optJSONObject("entry")
-                val subs = row.optJSONArray("submissions") ?: JSONArray()
-                val summaries = (0 until subs.length()).mapNotNull { index ->
-                    subs.optJSONObject(index)?.let { sub ->
-                        val label = sub.optString("quality_label").ifBlank { sub.optString("media_kind") }
-                        val name = sub.optString("title").ifBlank { "ملف مرفوع" }
-                        name + " • " + label
+            contentRequests = runCatching {
+                val rows = api.content("list_requests", current.token).optJSONArray("items") ?: JSONArray()
+                (0 until rows.length()).mapNotNull { i ->
+                    val row = rows.optJSONObject(i) ?: return@mapNotNull null
+                    val entry = row.optJSONObject("entry")
+                    val subs = row.optJSONArray("submissions") ?: JSONArray()
+                    val summaries = (0 until subs.length()).mapNotNull { index ->
+                        subs.optJSONObject(index)?.let { sub ->
+                            val label = sub.optString("quality_label").ifBlank { sub.optString("media_kind") }
+                            val name = sub.optString("title").ifBlank { "ملف مرفوع" }
+                            name + " • " + label
+                        }
                     }
+                    ContentRequestRow(row.optString("id"), row.optString("kind"), row.optString("status"),
+                        row.optString("item_title"), entry?.optString("title").orEmpty(), summaries)
                 }
-                ContentRequestRow(row.optString("id"), row.optString("kind"), row.optString("status"),
-                    row.optString("item_title"), entry?.optString("title").orEmpty(), summaries)
-            }
+            }.onFailure { errors += "تعذر تحميل طلبات المحتوى" }.getOrDefault(emptyList())
         } else contentRequests = emptyList()
+
         if (current.role in listOf("owner", "administrator")) {
-            val catalog = api.content("list_catalog", current.token).optJSONArray("items") ?: JSONArray()
-            catalogRows = (0 until catalog.length()).mapNotNull { i ->
-                val row = catalog.optJSONObject(i) ?: return@mapNotNull null
-                StaffCatalogRow(row.optString("id"), row.optString("target_type"), row.optString("target_id"),
-                    row.optString("title"), row.optString("subtitle"))
-            }
+            catalogRows = runCatching {
+                val catalog = api.content("list_catalog", current.token).optJSONArray("items") ?: JSONArray()
+                (0 until catalog.length()).mapNotNull { i ->
+                    val row = catalog.optJSONObject(i) ?: return@mapNotNull null
+                    StaffCatalogRow(row.optString("id"), row.optString("target_type"), row.optString("target_id"),
+                        row.optString("title"), row.optString("subtitle"))
+                }
+            }.onFailure { errors += "تعذر تحميل قائمة حذف المحتوى" }.getOrDefault(emptyList())
         } else catalogRows = emptyList()
+
+        if (errors.isNotEmpty()) message = errors.distinct().joinToString(" • ") + ". اضغط تحديث البيانات للمحاولة مرة أخرى."
     }
 
     LaunchedEffect(Unit) {
@@ -341,6 +355,12 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
             Text(if (session == null) "دخول فريق المتحري" else "لوحة الإدارة", style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = onClose) { Text("إغلاق") }
         }
+        if (message.isNotBlank()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Text(message, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (session == null) {
             Text("حساب الإدارة منفصل عن حساب Telegram. الجلسة تُحفظ مشفرة على الجهاز.")
             OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("اسم المستخدم") }, singleLine = true)
@@ -365,7 +385,10 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                     Text("تسجيل الخروج")
                 }
             }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (current.role in listOf("owner", "administrator", "editor")) {
                     item {
                         StaffNumberedSlots(
@@ -464,7 +487,13 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                     }
                 }
                 if (current.role in listOf("owner", "administrator")) {
-                    item { Text("إدارة المحتوى المنشور", style = MaterialTheme.typography.titleMedium) }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("حذف المحتوى المنشور", style = MaterialTheme.typography.titleMedium)
+                            Text("اختر عنصرًا لإخفائه من التطبيق. ملف تيليجرام الأصلي يظل محفوظًا.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     if (catalogRows.isEmpty()) item { Text("لا يوجد محتوى منشور لإدارته.") }
                     items(catalogRows, key = { it.id }) { row ->
                         Card(Modifier.fillMaxWidth()) {
@@ -473,7 +502,11 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                                     Text(row.title, style = MaterialTheme.typography.titleSmall)
                                     Text(row.subtitle, style = MaterialTheme.typography.bodySmall)
                                 }
-                                TextButton(onClick = { pendingArchive = row }, enabled = !busy) { Text("حذف") }
+                                TextButton(
+                                    onClick = { pendingArchive = row },
+                                    enabled = !busy,
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                ) { Text("حذف المحتوى") }
                             }
                         }
                     }
@@ -540,8 +573,6 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 dismissButton = { TextButton(onClick = { pendingArchive = null }) { Text("إلغاء") } }
             )
         }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
 
@@ -555,51 +586,91 @@ private fun StaffNumberedSlots(
     var selected by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf(false) }
     val limit = if (type == "episodes") 1225 else 1000
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("إضافة محتوى — اختر الحلقة أو الفصل", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { type = "episodes"; start = 1 }) { Text("الحلقات") }
-                OutlinedButton(onClick = { type = "manga"; start = 1 }) { Text("المانجا") }
+    val sectionTitle = if (type == "episodes") "الحلقات" else "فصول المانجا"
+
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("إضافة محتوى", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("اختار الخانة التي تريد رفع ملفها إلى قناة التخزين.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("الخانات " + start + " – " + minOf(start + 19, limit))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("episodes" to "الحلقات", "manga" to "المانجا").forEach { (value, label) ->
+                    val active = type == value
+                    if (active) {
+                        Button(
+                            onClick = { type = value; start = 1; selected = 0 },
+                            modifier = Modifier.weight(1f),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                        ) { Text(label) }
+                    } else {
+                        OutlinedButton(
+                            onClick = { type = value; start = 1; selected = 0 },
+                            modifier = Modifier.weight(1f),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                        ) { Text(label) }
+                    }
+                }
+            }
+            Text("$sectionTitle • الخانات $start – \${minOf(start + 19, limit)}",
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             for (row in 0 until 4) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (col in 0 until 5) {
                         val number = start + row * 5 + col
                         if (number <= limit) {
-                            OutlinedButton(onClick = { selected = number; confirm = true }, modifier = Modifier.weight(1f)) {
-                                Text("$number", maxLines = 1)
-                            }
+                            OutlinedButton(
+                                onClick = { selected = number; confirm = true },
+                                modifier = Modifier.weight(1f).height(44.dp),
+                                contentPadding = PaddingValues(0.dp),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                            ) { Text("$number", maxLines = 1) }
+                        } else {
+                            Spacer(Modifier.weight(1f).height(44.dp))
                         }
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { start = maxOf(1, start - 20) }, enabled = start > 1) { Text("السابق") }
-                TextButton(onClick = { start += 20 }, enabled = start + 20 <= limit) { Text("التالي") }
+                TextButton(onClick = { start = minOf(limit - 19, start + 20) }, enabled = start + 20 <= limit) { Text("التالي") }
             }
-            Text("إضافة الحلقة التالية: تبدأ من 1226 وتزيد تلقائيًا")
-            OutlinedButton(onClick = { onCreateRequest("episode", -1) }, modifier = Modifier.fillMaxWidth()) {
-                Text("إضافة الحلقة التالية")
-            }
-            Text("طلبات مستقلة")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = { onCreateStandalone("news") }) { Text("خبر") }
-                TextButton(onClick = { onCreateStandalone("movie") }) { Text("فيلم") }
-                TextButton(onClick = { onCreateStandalone("special") }) { Text("خاص") }
-                TextButton(onClick = { onCreateStandalone("event") }) { Text("حدث") }
+            Button(
+                onClick = { onCreateRequest("episode", -1) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+            ) { Text("إضافة الحلقة التالية (1226+)") }
+            Divider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text("محتوى آخر", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("news" to "خبر", "movie" to "فيلم", "special" to "خاص", "event" to "حدث").forEach { (kind, label) ->
+                    OutlinedButton(
+                        onClick = { onCreateStandalone(kind) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                    ) { Text(label, maxLines = 1) }
+                }
             }
         }
     }
     if (confirm) {
-        AlertDialog(onDismissRequest = { confirm = false },
-            title = { Text(if (type == "episodes") "الحلقة $selected" else "الفصل $selected") },
-            text = { Text("سيتم إرسال طلب رفع مرتبط بهذه الخانة إلى قناة التخزين.") },
-            confirmButton = { TextButton(onClick = {
-                onCreateRequest(if (type == "episodes") "episode" else "chapter", selected)
-                confirm = false
-            }) { Text("إضافة محتوى") } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("إلغاء") } })
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(if (type == "episodes") "إضافة الحلقة $selected" else "إضافة الفصل $selected") },
+            text = { Text("هيتعمل طلب رفع مرتبط بالخانة دي، وبعدها البوت هيبعت تعليمات الرفع لقناة التخزين.") },
+            confirmButton = {
+                Button(onClick = {
+                    onCreateRequest(if (type == "episodes") "episode" else "chapter", selected)
+                    confirm = false
+                }) { Text("إرسال طلب الرفع") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("إلغاء") } }
+        )
     }
 }
