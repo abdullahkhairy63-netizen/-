@@ -106,6 +106,34 @@ class TelegramUserSession(context: Context) {
         sendAwait<TdApi.Chat>(TdApi.JoinChatByInviteLink(link)).id
     }
 
+    /**
+     * Establish access to the registered storage channel before looking up media.
+     * An already-member response is accepted only after verifying that this TDLib
+     * session can open the expected chat and read its history.
+     */
+    suspend fun ensurePrivateStorageChannelAccess(expectedChatId: Long, inviteLink: String): TdApi.Chat =
+        withContext(Dispatchers.IO) {
+            check(status.state == AuthState.READY) { "Telegram account is not authorized" }
+            require(expectedChatId != 0L) { "Storage channel ID is missing" }
+            val joined = runCatching { joinPrivateStorageChannel(inviteLink) }
+            val chat = joined.fold(
+                onSuccess = { joinedChatId ->
+                    check(joinedChatId == expectedChatId) {
+                        "دعوة التخزين تشير إلى قناة مختلفة عن القناة المرتبطة بالمحتوى."
+                    }
+                    sendAwait<TdApi.Chat>(TdApi.GetChat(expectedChatId))
+                },
+                onFailure = { error ->
+                    val code = error.message.orEmpty().uppercase(Locale.ROOT)
+                    if (!code.contains("ALREADY") && !code.contains("PARTICIPANT")) throw error
+                    sendAwait<TdApi.Chat>(TdApi.GetChat(expectedChatId))
+                }
+            )
+            check(chat.id == expectedChatId) { "تعذر مطابقة قناة التخزين مع سجل المحتوى." }
+            sendAwait<TdApi.Messages>(TdApi.GetChatHistory(expectedChatId, 0, 0, 1, false))
+            chat
+        }
+
     /** Join a public storage channel by its @username when membership is required. */
     suspend fun joinPublicStorageChannel(username: String): Long = withContext(Dispatchers.IO) {
         check(status.state == AuthState.READY) { "Telegram account is not authorized" }
