@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 import org.videolan.libvlc.util.VLCVideoLayout
 import androidx.lifecycle.lifecycleScope
 import com.dictatoreg.teleconnect.BuildConfig
-import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageInvite
+import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageChannel
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import com.dictatoreg.teleconnect.player.stream.TelegramLocalMediaServer
@@ -107,22 +107,15 @@ class PlayerActivity : ComponentActivity() {
                                 throw error
                             }
                         }
-                        try {
-                            prepareServer()
-                        } catch (firstError: Throwable) {
-                            // A saved Telegram session may predate the private storage channel.
-                            // If media lookup fails, join with the saved account and retry once.
-                            val invite = fetchPlatformStorageInvite(
-                                BuildConfig.SUPABASE_URL,
-                                BuildConfig.SUPABASE_PUBLISHABLE_KEY
-                            )
-                            val joinError = runCatching { session.joinPrivateStorageChannel(invite) }.exceptionOrNull()
-                            if (joinError != null) {
-                                val code = joinError.message.orEmpty().uppercase()
-                                if (!code.contains("ALREADY") && !code.contains("PARTICIPANT")) throw joinError
-                            }
-                            prepareServer()
+                        val channel = fetchPlatformStorageChannel(
+                            BuildConfig.SUPABASE_URL,
+                            BuildConfig.SUPABASE_PUBLISHABLE_KEY
+                        )
+                        session.ensurePrivateStorageChannelAccess(channel.chatId, channel.inviteLink)
+                        check(channel.chatId == chatId) {
+                            "المحتوى مرتبط بقناة تخزين مختلفة عن القناة المسجلة حاليًا."
                         }
+                        prepareServer()
                     }
                 }
                 result.onSuccess { server ->
