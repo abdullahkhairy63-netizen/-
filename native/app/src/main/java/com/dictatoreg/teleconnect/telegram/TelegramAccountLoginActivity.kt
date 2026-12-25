@@ -30,8 +30,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Public storage-channel metadata needed to validate invite and catalog references. */
+internal data class PlatformStorageChannel(
+    val chatId: Long,
+    val channelTitle: String,
+    val inviteLink: String
+)
+
 /** Viewer-owned Telegram login. All TDLib credentials and session data stay on this device. */
-internal fun fetchPlatformStorageInvite(baseUrl: String, publishableKey: String): String {
+internal fun fetchPlatformStorageChannel(baseUrl: String, publishableKey: String): PlatformStorageChannel {
     require(baseUrl.startsWith("https://") && publishableKey.isNotBlank()) { "Supabase settings are incomplete" }
     val connection = (URL(baseUrl.trimEnd('/') + "/functions/v1/storage-channel").openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
@@ -48,7 +55,13 @@ internal fun fetchPlatformStorageInvite(baseUrl: String, publishableKey: String)
         check(status in 200..299) {
             if (status == 404) "قناة التخزين لم يتم تجهيزها بعد." else "تعذر جلب دعوة قناة التخزين (HTTP $status)."
         }
-        return JSONObject(body).getString("invite_link")
+        val payload = JSONObject(body)
+        val chatId = payload.getString("chat_id").toLongOrNull()
+            ?: error("معرّف قناة التخزين غير صالح.")
+        val inviteLink = payload.getString("invite_link")
+        val title = payload.optString("channel_title", "قناة التخزين")
+        check(chatId != 0L && inviteLink.isNotBlank()) { "بيانات قناة التخزين غير مكتملة." }
+        return PlatformStorageChannel(chatId, title, inviteLink)
     } finally { connection.disconnect() }
 }
 
@@ -77,13 +90,13 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                     if (status.state == TelegramUserSession.AuthState.READY && !joining) {
                         joining = true
                         val joined = runCatching {
-                            val link = withContext(Dispatchers.IO) {
-                                fetchPlatformStorageInvite(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                            val channel = withContext(Dispatchers.IO) {
+                                fetchPlatformStorageChannel(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                             }
-                            session.joinPrivateStorageChannel(link)
+                            session.ensurePrivateStorageChannelAccess(channel.chatId, channel.inviteLink)
                         }
                         message = joined.fold(
-                            { "تم تسجيل الدخول وإرسال طلب الانضمام لقناة التخزين الخاصة." },
+                            { "تم تسجيل الدخول والتحقق من الوصول إلى قناة التخزين: " + it.title },
                             {
                                 if (it.message?.contains("INVITE_REQUEST_SENT", ignoreCase = true) == true) {
                                     "تم إرسال طلب الانضمام لقناة التخزين."
@@ -136,7 +149,7 @@ class TelegramAccountLoginActivity : ComponentActivity() {
                         }
                         if (status.state == TelegramUserSession.AuthState.READY) {
                             Text("تم تسجيل الدخول. جلسة تيليجرام محفوظة محليًا على جهازك.", color = Color(0xFF73D9A1))
-                            Text("التطبيق يطلب الانضمام لقناة التخزين، والبوت يوافق تلقائيًا دون تدخل يدوي.", color = Color(0xFFB8BECA))
+                            Text("التطبيق يتحقق تلقائيًا من الوصول لقناة التخزين باستخدام جلسة تيليجرام المحفوظة.", color = Color(0xFFB8BECA))
 
                             Button(onClick = { session.logout(); message = "تم تسجيل الخروج ومسح بيانات الاعتماد." }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل الخروج") }
                         }
