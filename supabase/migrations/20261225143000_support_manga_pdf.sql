@@ -50,8 +50,7 @@ BEGIN
       jsonb_build_object('actor_id',p_actor_id));
   RETURN jsonb_build_object('ok',true,'status','verified');
 END;
-$function$
-
+$function$;
 
 CREATE OR REPLACE FUNCTION public.publish_content_request(p_request_id text, p_actor_id uuid)
  RETURNS jsonb
@@ -211,8 +210,7 @@ BEGIN
       jsonb_build_object('actor_id',p_actor_id,'media_count',v_published));
   RETURN jsonb_build_object('ok',true,'status','published','media_count',v_published);
 END;
-$function$
-
+$function$;
 
 REVOKE ALL ON FUNCTION public.verify_content_request(text,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.publish_content_request(text,uuid) FROM PUBLIC,anon,authenticated;
