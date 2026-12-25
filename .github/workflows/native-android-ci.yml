@@ -67,7 +67,7 @@ jobs:
           if-no-files-found: error
 
   release-apk:
-    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.ALLOW_SIGNED_RELEASE == 'true' }}
+    if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/detective-conan-mega-rebuild') && vars.ALLOW_SIGNED_RELEASE == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
