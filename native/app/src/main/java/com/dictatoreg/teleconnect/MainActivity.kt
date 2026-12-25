@@ -134,7 +134,7 @@ private fun ConanApp(resumeCounter: Int) {
                             ?: return@mapNotNull null
                         val downloadUrl = apk.optString("browser_download_url")
                         if (!downloadUrl.startsWith("https://github.com/")) return@mapNotNull null
-                        Triple(buildCode, Triple("0.3.$buildCode", downloadUrl, release.optString("body")))
+                        buildCode to Triple("0.3.$buildCode", downloadUrl, release.optString("body"))
                     }.maxByOrNull { it.first }?.second
                 } finally { connection.disconnect() }
             }.getOrNull()
