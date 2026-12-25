@@ -125,25 +125,38 @@ class TelegramUserSession(context: Context) {
             // from_message_id must identify a message already known to TDLib.
             // A fresh install may not have this post cached, so page from the newest
             // history entry instead of passing the uncached target ID to GetChatHistory.
-            sendAwait<TdApi.Chat>(TdApi.GetChat(chatId))
+            val chat = sendAwait<TdApi.Chat>(TdApi.GetChat(chatId))
             var cursor = 0L
             var found: TdApi.Message? = null
             var previousOldest = -1L
             var pages = 0
+            var scannedMessages = 0
+            var newestSeen = 0L
+            var oldestSeen = 0L
             while (found == null && pages < 100) {
                 val history = sendAwait<TdApi.Messages>(
                     TdApi.GetChatHistory(chatId, cursor, 0, 100, false)
                 )
-                found = history.messages.firstOrNull { it.id == messageId }
-                val oldest = history.messages.minOfOrNull { it.id } ?: break
-                if (oldest == previousOldest || oldest <= 0L) break
-                previousOldest = oldest
-                cursor = oldest
-                pages++
-                if (oldest < messageId) break
+                scannedMessages += history.messages.size
+                if (history.messages.isNotEmpty()) {
+                    newestSeen = maxOf(newestSeen, history.messages.maxOf { it.id })
+                    val oldest = history.messages.minOf { it.id }
+                    oldestSeen = if (oldestSeen == 0L) oldest else minOf(oldestSeen, oldest)
+                    found = history.messages.firstOrNull { it.id == messageId }
+                    if (found != null) break
+                    if (oldest == previousOldest || oldest <= 0L) break
+                    previousOldest = oldest
+                    cursor = oldest
+                    pages++
+                    if (oldest < messageId) break
+                } else break
             }
             found ?: throw IllegalStateException(
-                "رسالة تيليجرام $messageId غير موجودة في قناة التخزين أو أن الحساب لا يملك صلاحية الوصول إليها.",
+                if (scannedMessages == 0) {
+                    "تيليجرام اتصل بقناة «${chat.title}» لكنه لم يُرجع أي رسائل. تأكد أن حسابك عضو في قناة التخزين وأن القناة لم تُنقل أو تُستبدل."
+                } else {
+                    "لم يعثر تيليجرام على الرسالة $messageId داخل «${chat.title}». تمت مراجعة $scannedMessages رسالة (من $oldestSeen إلى $newestSeen). قد تكون الرسالة حُذفت أو أن رقمها المسجل قديم."
+                },
                 cachedLookupError
             )
         }
