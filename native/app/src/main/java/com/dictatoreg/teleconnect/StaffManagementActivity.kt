@@ -366,6 +366,19 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 }
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (current.role in listOf("owner", "administrator", "editor")) {
+                    item {
+                        StaffNumberedSlots(
+                            onCreateRequest = { kind, number -> createContentRequest(kind, number) },
+                            onCreateStandalone = { kind ->
+                                val title = when (kind) {
+                                    "news" -> "خبر جديد"; "movie" -> "فيلم جديد"; "special" -> "حلقة خاصة جديدة"; else -> "حدث جديد"
+                                }
+                                createContentRequest(kind, title = title)
+                            }
+                        )
+                    }
+                }
                 if (current.role == "owner") {
                     item {
                         Card(Modifier.fillMaxWidth()) {
@@ -420,17 +433,6 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                     }
                 }
                 if (current.role in listOf("owner", "administrator", "editor")) {
-                    item {
-                        StaffNumberedSlots(
-                            onCreateRequest = { kind, number -> createContentRequest(kind, number) },
-                            onCreateStandalone = { kind ->
-                                val title = when (kind) {
-                                    "news" -> "خبر جديد"; "movie" -> "فيلم جديد"; "special" -> "حلقة خاصة جديدة"; else -> "حدث جديد"
-                                }
-                                createContentRequest(kind, title = title)
-                            }
-                        )
-                    }
                     item { Text("طلبات المحتوى ومراجعتها", style = MaterialTheme.typography.titleMedium) }
                     if (contentRequests.isEmpty()) item { Text("لا توجد طلبات محتوى حتى الآن.") }
                     items(contentRequests, key = { it.id }) { row ->
@@ -555,7 +557,7 @@ private fun StaffNumberedSlots(
     val limit = if (type == "episodes") 1225 else 1000
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("خانات الحلقات والفصول", style = MaterialTheme.typography.titleMedium)
+            Text("إضافة محتوى — اختر الحلقة أو الفصل", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { type = "episodes"; start = 1 }) { Text("الحلقات") }
                 OutlinedButton(onClick = { type = "manga"; start = 1 }) { Text("المانجا") }
