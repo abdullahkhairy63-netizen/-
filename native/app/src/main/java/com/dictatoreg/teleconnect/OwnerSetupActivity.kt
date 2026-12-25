@@ -63,8 +63,14 @@ private class OwnerSetupApi {
                         "storage_channel_save_failed" -> "تعذر حفظ قناة التخزين في Supabase."
                         "bot_admin_post_permission_required" -> "أضف البوت كمشرف وفعّل له صلاحية نشر الرسائل."
                         "telegram_bot_verification_failed" -> "تعذر الوصول إلى البوت أو التحقق من عضويته."
+                        "telegram_bot_not_configured" -> "رمز البوت غير مضبوط في إعدادات Supabase."
+                        "storage_channel_not_registered" -> "قناة التخزين غير مسجلة في Supabase."
+                        "storage_channel_update_failed" -> "تم التحقق من البوت لكن تعذر حفظ حالة التحقق."
+                        "owner_password_reset_failed" -> "تعذر تحديث كلمة مرور حساب المالك."
+                        "owner_activation_failed" -> "تم تحديث كلمة المرور لكن تعذر تفعيل حساب المالك."
+                        "owner_session_creation_failed" -> "تم تحديث الحساب لكن تعذر إنشاء جلسة المالك."
                         else -> "تعذر إكمال العملية في Supabase (" +
-                            errorCode.ifBlank { data.optString("error_description").ifBlank { response.code.toString() } } + ")."
+                            errorCode.ifBlank { data.optString("error_description").ifBlank { "HTTP ${response.code}" } } + ")."
                     }
                     error(message)
                 }
@@ -184,13 +190,23 @@ private fun OwnerSetupScreen(
             message = ""
             try {
                 val token = if (ownerAccessToken.isNotBlank()) ownerAccessToken else {
-                    check(username.isNotBlank() && password.isNotBlank()) {
-                        "أدخل بيانات دخول المالك للتحقق من البوت."
+                    check(username.isNotBlank() && password.length in 12..128) {
+                        "أدخل اسم المالك وكلمة المرور الجديدة أولًا."
                     }
-                    api.login(username.trim(), password).optString("access_token")
+                    val auth = if (!ownerInitialized) {
+                        check(bootstrapSecret.isNotBlank()) {
+                            "رمز التأسيس مطلوب لإعادة تفعيل حساب المالك."
+                        }
+                        api.bootstrap(username.trim(), password, bootstrapSecret)
+                    } else {
+                        api.login(username.trim(), password)
+                    }
+                    auth.optString("access_token")
                 }
-                check(token.isNotBlank()) { "تعذر إنشاء جلسة المالك." }
+                check(token.isNotBlank()) { "Supabase لم يُرجع جلسة المالك." }
                 ownerAccessToken = token
+                ownerInitialized = true
+                ownerSetupAvailable = false
                 val result = api.verifyBot(token)
                 botVerified = true
                 message = "تم التحقق من البوت @${result.optString("bot_username")} بنجاح."
@@ -254,9 +270,13 @@ private fun OwnerSetupScreen(
                 if (storageConnected) {
                     Text("تم تسجيل قناة التخزين في Supabase. أضف البوت يدويًا كمشرف مع صلاحية نشر الرسائل.")
                 }
-                if (ownerInitialized && storageConnected) {
+                if (storageConnected && !botVerified) {
                     Button(onClick = { verifyBot() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (busy) "جارٍ التحقق…" else "تحقق من البوت")
+                        Text(when {
+                            busy -> "جارٍ التحقق…"
+                            !ownerInitialized -> "تفعيل المالك والتحقق من البوت"
+                            else -> "تحقق من البوت"
+                        })
                     }
                 }
             }
