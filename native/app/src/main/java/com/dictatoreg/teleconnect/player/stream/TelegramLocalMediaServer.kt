@@ -39,7 +39,20 @@ class TelegramLocalMediaServer(
             check(size > 0L) { "تيليجرام لم يُرجع حجمًا صالحًا للفيديو." }
             val probe = source.read(0L, minOf(64L * 1024L, size).toInt())
             check(probe.isNotEmpty()) { "تعذر قراءة بداية الفيديو من تيليجرام." }
-            preparedMedia = remote.copy(sizeBytes = size)
+            val mimeType = remote.mimeType?.lowercase()?.takeIf { it.startsWith("video/") }
+                ?: when (remote.fileName?.substringAfterLast('.', "")?.lowercase()) {
+                    "mp4", "m4v" -> "video/mp4"
+                    "mkv" -> "video/x-matroska"
+                    "webm" -> "video/webm"
+                    "mov" -> "video/quicktime"
+                    "avi" -> "video/x-msvideo"
+                    "mpeg", "mpg" -> "video/mpeg"
+                    "ts" -> "video/mp2t"
+                    "3gp" -> "video/3gpp"
+                    else -> null
+                }
+            check(mimeType != null) { "الملف ليس فيديو مدعومًا للتشغيل المباشر." }
+            preparedMedia = remote.copy(sizeBytes = size, mimeType = mimeType)
         } finally {
             source.close()
         }
