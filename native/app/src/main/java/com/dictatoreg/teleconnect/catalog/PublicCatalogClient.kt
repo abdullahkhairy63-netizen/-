@@ -147,7 +147,8 @@ class PublicCatalogClient(
                             mediaGroupId = media.optString("media_group_id").takeUnless { it.isBlank() || it == "null" },
                             mediaOrder = media.optLong("media_order", messageId),
                             mimeType = metadata?.optString("mime_type")?.takeUnless { it.isNullOrBlank() || it == "null" },
-                            fileName = metadata?.optString("file_name")?.takeUnless { it.isNullOrBlank() || it == "null" }
+                            fileName = metadata?.optString("file_name")?.takeUnless { it.isNullOrBlank() || it == "null" },
+                            caption = metadata?.optString("caption")?.takeUnless { it.isNullOrBlank() || it == "null" }
                         )
                     }.sortedBy { it.mediaOrder }
                 } else emptyList()
