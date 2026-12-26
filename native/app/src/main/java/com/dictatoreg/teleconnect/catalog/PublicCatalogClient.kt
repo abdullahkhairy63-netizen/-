@@ -110,10 +110,10 @@ class PublicCatalogClient(
         }
         val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
         val mediaRequired = contentType in setOf("movie", "special", "ova", "ona", "event")
-        val select = if (mediaRequired) {
-            "id,slug,title,synopsis,poster_url,release_year,content_type,catalog_media!inner(id)"
-        } else {
-            "id,slug,title,synopsis,poster_url,release_year,content_type"
+        val select = when {
+            mediaRequired -> "id,slug,title,synopsis,poster_url,release_year,content_type,catalog_media!inner(id)"
+            contentType == "news" -> "id,slug,title,synopsis,poster_url,release_year,content_type,catalog_media(id,media_kind,telegram_chat_id,telegram_message_id,media_group_id,media_order,media_metadata)"
+            else -> "id,slug,title,synopsis,poster_url,release_year,content_type"
         }
         val filters = mutableListOf(
             "select" to select,
@@ -132,6 +132,25 @@ class PublicCatalogClient(
                 val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
                 val title = row.optString("title").takeIf { it.isNotBlank() } ?: continue
                 val year = row.optInt("release_year", 0).takeIf { it > 0 }
+                val newsMedia = if (contentType == "news") {
+                    val mediaRows = row.optJSONArray("catalog_media") ?: JSONArray()
+                    (0 until mediaRows.length()).mapNotNull { mediaIndex ->
+                        val media = mediaRows.optJSONObject(mediaIndex) ?: return@mapNotNull null
+                        val chatId = media.optString("telegram_chat_id").toLongOrNull() ?: return@mapNotNull null
+                        val messageId = media.optLong("telegram_message_id", 0L).takeIf { it > 0L } ?: return@mapNotNull null
+                        val metadata = media.optJSONObject("media_metadata")
+                        ConanNewsMediaAsset(
+                            id = media.optString("id"),
+                            mediaKind = media.optString("media_kind"),
+                            telegramChatId = chatId,
+                            telegramMessageId = messageId,
+                            mediaGroupId = media.optString("media_group_id").takeUnless { it.isBlank() || it == "null" },
+                            mediaOrder = media.optLong("media_order", messageId),
+                            mimeType = metadata?.optString("mime_type")?.takeUnless { it.isNullOrBlank() || it == "null" },
+                            fileName = metadata?.optString("file_name")?.takeUnless { it.isNullOrBlank() || it == "null" }
+                        )
+                    }.sortedBy { it.mediaOrder }
+                } else emptyList()
                 add(ConanCatalogItem(
                     id = id,
                     title = title,
@@ -140,7 +159,8 @@ class PublicCatalogClient(
                     subtitle = year?.toString().orEmpty(),
                     status = "published",
                     kind = contentType,
-                    remoteSlug = row.optString("slug")
+                    remoteSlug = row.optString("slug"),
+                    newsMedia = newsMedia
                 ))
             }
         }
