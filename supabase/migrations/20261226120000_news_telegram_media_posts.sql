@@ -45,7 +45,10 @@ BEGIN
       ELSE NULL
     END,
     NULL, s.telegram_chat_id, s.telegram_message_id, NULL, 'approved', now(),
-    coalesce(s.media_metadata, '{}'::jsonb),
+    coalesce(s.media_metadata, '{}'::jsonb) || jsonb_build_object(
+      'caption', coalesce(s.content, ''),
+      'message_title', coalesce(s.title, '')
+    ),
     nullif(s.media_metadata->>'media_group_id',''),
     s.telegram_message_id
   FROM content_workflow.requests r
