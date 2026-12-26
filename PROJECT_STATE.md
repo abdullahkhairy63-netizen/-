@@ -66,3 +66,10 @@ Updated: 2026-12-26
 - External fallback shares only the TDLib-downloaded file through AndroidX FileProvider. Its configured path matches TDLib's `filesDirectory` under `files/telegram-user-tdlib/files/`.
 - The direct-streaming implementation has passed CI build run 450 (`f20d396...`). Follow-up commits add MIME/extension classification, startup timeout, duplicate message-lookup removal, and MIME preservation for external fallback; latest source commit is `5a48b9aef5cd427415e60f072b59c06bce5e22a4`.
 - Important acceptance boundary: CI compilation/signature checks are not proof of successful playback on a physical device. Real-device testing against an actual approved Telegram video and a non-video attachment is still required before calling this fixed or asking the user to install the update.
+
+
+## 2026-12-26 — Playback CI syntax correction
+
+- Fixed the malformed boundary between the playback-start `LaunchedEffect` and the 30-second startup-timeout `LaunchedEffect` in `PlayerActivity.kt`; they are now separate Compose effects.
+- Root cause confirmed from Android CI run 453 logs: Kotlin reported a syntax error at line 291 and consequently treated the timeout effect's `delay` as outside a coroutine. The Compose `LaunchedEffect` import was already present.
+- Source fix committed as `cfe906192619d08ef94b6b3d3b13a92964582f2d`. New CI run must pass before producing or sharing an APK. Physical-device streaming acceptance remains outstanding.
