@@ -1,7 +1,9 @@
 package com.dictatoreg.teleconnect.player
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.core.content.FileProvider
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -50,7 +52,6 @@ import com.dictatoreg.teleconnect.BuildConfig
 import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageChannel
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import com.dictatoreg.teleconnect.telegram.TelegramUserSession
-import com.dictatoreg.teleconnect.player.stream.TelegramLocalMediaServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,7 +59,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
 
 class PlayerActivity : ComponentActivity() {
-    private var telegramMediaServer: TelegramLocalMediaServer? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -97,16 +97,6 @@ class PlayerActivity : ComponentActivity() {
                 }
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        suspend fun prepareServer(): TelegramLocalMediaServer {
-                            val server = TelegramLocalMediaServer(session, chatId, messageId)
-                            try {
-                                server.prepare()
-                                return server
-                            } catch (error: Throwable) {
-                                server.close()
-                                throw error
-                            }
-                        }
                         val channel = fetchPlatformStorageChannel(
                             BuildConfig.SUPABASE_URL,
                             BuildConfig.SUPABASE_PUBLISHABLE_KEY
@@ -115,40 +105,46 @@ class PlayerActivity : ComponentActivity() {
                         check(channel.chatId == chatId) {
                             "المحتوى مرتبط بقناة تخزين مختلفة عن القناة المسجلة حاليًا."
                         }
-                        prepareServer()
+                        val media = session.resolveApprovedMessage(chatId, messageId)
+                        session.downloadApprovedMedia(media)
                     }
                 }
-                result.onSuccess { server ->
-                    com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this@PlayerActivity, catalogItemId)
-                    telegramMediaServer = server
-                    setContent {
-                        MaterialTheme {
-                            Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                color = Color.Black,
-                                contentColor = Color.White
-                            ) {
-                                LibVlcPlayerScreen(Uri.parse(server.playbackUrl), intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty(), onPlaybackError = { Toast.makeText(this@PlayerActivity, "تعذر تشغيل الفيديو. تحقق من اتصال تيليجرام ثم أعد المحاولة.", Toast.LENGTH_LONG).show() })
-                            }
+                result.onSuccess { file ->
+                    runCatching {
+                        val media = session.resolveApprovedMessage(chatId, messageId)
+                        val contentUri = FileProvider.getUriForFile(
+                            this@PlayerActivity,
+                            "${BuildConfig.APPLICATION_ID}.fileprovider",
+                            file
+                        )
+                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(contentUri, media.mimeType?.takeIf { it.startsWith("video/") } ?: "video/mp4")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
+                        startActivity(Intent.createChooser(viewIntent, "تشغيل باستخدام"))
+                        com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this@PlayerActivity, catalogItemId)
+                        finish()
+                    }.onFailure { error ->
+                        Toast.makeText(this@PlayerActivity, "تم تنزيل الحلقة، لكن تعذر فتح المشغل الخارجي: ${error.message ?: "خطأ"}", Toast.LENGTH_LONG).show()
+                        finish()
                     }
                 }.onFailure { error ->
-                    Toast.makeText(this@PlayerActivity, "تعذر فتح الحلقة من تيليجرام: ${error.message ?: "خطأ"}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@PlayerActivity, "تعذر تجهيز الحلقة من تيليجرام: ${error.message ?: "خطأ"}", Toast.LENGTH_LONG).show()
                     finish()
                 }
             }
         } else if (!rawUri.isNullOrBlank()) {
-            com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this, catalogItemId)
-            setContent {
-                MaterialTheme {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = Color.Black,
-                        contentColor = Color.White
-                    ) {
-                        LibVlcPlayerScreen(Uri.parse(rawUri), intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty(), onPlaybackError = { Toast.makeText(this@PlayerActivity, "تعذر تشغيل ملف الفيديو.", Toast.LENGTH_LONG).show() })
-                    }
+            runCatching {
+                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(Uri.parse(rawUri), "video/*")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
+                startActivity(Intent.createChooser(viewIntent, "تشغيل باستخدام"))
+                com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this, catalogItemId)
+                finish()
+            }.onFailure {
+                Toast.makeText(this, "تعذر فتح رابط الفيديو في مشغل خارجي: ${it.message ?: "خطأ"}", Toast.LENGTH_LONG).show()
+                finish()
             }
         } else {
             finish()
@@ -157,8 +153,6 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        telegramMediaServer?.close()
-        telegramMediaServer = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
