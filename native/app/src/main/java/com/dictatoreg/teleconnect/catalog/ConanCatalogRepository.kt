@@ -10,7 +10,8 @@ data class ConanNewsMediaAsset(
     val mediaGroupId: String? = null,
     val mediaOrder: Long = 0L,
     val mimeType: String? = null,
-    val fileName: String? = null
+    val fileName: String? = null,
+    val caption: String? = null
 )
 
 data class ConanCatalogItem(
