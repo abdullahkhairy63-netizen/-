@@ -2,6 +2,17 @@ package com.dictatoreg.teleconnect.catalog
 
 import android.content.Context
 
+data class ConanNewsMediaAsset(
+    val id: String,
+    val mediaKind: String,
+    val telegramChatId: Long,
+    val telegramMessageId: Long,
+    val mediaGroupId: String? = null,
+    val mediaOrder: Long = 0L,
+    val mimeType: String? = null,
+    val fileName: String? = null
+)
+
 data class ConanCatalogItem(
     val id: String,
     val title: String,
@@ -13,7 +24,8 @@ data class ConanCatalogItem(
     val remoteSlug: String = "",
     val entryNumber: Int? = null,
     val quizOptions: List<String> = emptyList(),
-    val correctOption: Int? = null
+    val correctOption: Int? = null,
+    val newsMedia: List<ConanNewsMediaAsset> = emptyList()
 )
 
 data class ConanCatalogData(
