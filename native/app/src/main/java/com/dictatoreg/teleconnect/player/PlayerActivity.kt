@@ -133,7 +133,17 @@ class PlayerActivity : ComponentActivity() {
                                                 resultFile.onSuccess { pair ->
                                                     runCatching {
                                                         val uri = FileProvider.getUriForFile(this@PlayerActivity, "${BuildConfig.APPLICATION_ID}.fileprovider", pair.second)
-                                                        val mime = pair.first.mimeType?.takeIf { it.contains("/") } ?: "*/*"
+                                                        val mime = pair.first.mimeType?.takeIf { it.startsWith("video/") } ?: when (pair.first.fileName?.substringAfterLast('.', "")?.lowercase()) {
+                                                            "mp4", "m4v" -> "video/mp4"
+                                                            "mkv" -> "video/x-matroska"
+                                                            "webm" -> "video/webm"
+                                                            "mov" -> "video/quicktime"
+                                                            "avi" -> "video/x-msvideo"
+                                                            "mpeg", "mpg" -> "video/mpeg"
+                                                            "ts" -> "video/mp2t"
+                                                            "3gp" -> "video/3gpp"
+                                                            else -> "*/*"
+                                                        }
                                                         val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                                                         startActivity(Intent.createChooser(intent, "فتح باستخدام"))
                                                     }.onFailure { Toast.makeText(this@PlayerActivity, "تعذر فتح الملف: ${it.message}", Toast.LENGTH_LONG).show() }
