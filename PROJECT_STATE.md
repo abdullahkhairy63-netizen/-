@@ -47,3 +47,14 @@ Updated: 2026-12-26
 - Do not delete/reset content requests or alter the production Telegram webhook.
 - No Cloudflare, paid infrastructure, VPS, or R2.
 - Android installation still requires user confirmation; the app can download the signed update internally.
+
+## 2026-12-26 — Telegram-style news media
+
+- Added a migration for ordered news attachments in `catalog_media`: media metadata, album group ID, and Telegram message ordering. Existing `manga_pdf` rows remain valid.
+- Added a database trigger that attaches every verified non-text Telegram submission to its news item when the item is published; captions are retained per message.
+- Updated the Telegram webhook parser to retain album IDs, message ordering, photo/video/animation/audio/document metadata, and video-note classification.
+- Deployed `telegram-webhook` version 7 to Supabase project `bowimjcgqkdaxnsbnuca`.
+- Added ordered Telegram news media loading to the Android public catalog client and news item model.
+- Added news feed previews and in-app news detail rendering: photos download through the signed-in TDLib session; videos/animations open in the in-app player; per-message captions are displayed.
+- Added TDLib support for Telegram video notes.
+- Live Supabase schema and trigger were applied and verified. Android CI is running for commit `e74773b0cfebaf09bb45cffaeb6deb563db849ac`; APK delivery is pending CI completion.
