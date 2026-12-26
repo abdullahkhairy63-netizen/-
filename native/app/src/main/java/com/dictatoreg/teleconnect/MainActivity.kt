@@ -729,7 +729,11 @@ private fun SectionScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(rows, key = { it.id }) { item ->
-                    CatalogRow(item, item.id in favorites, { onToggleFavorite(item.id) }) { onOpenItem(item) }
+                    if (section.key == "news") {
+                        NewsPostCard(item) { onOpenItem(item) }
+                    } else {
+                        CatalogRow(item, item.id in favorites, { onToggleFavorite(item.id) }) { onOpenItem(item) }
+                    }
                 }
                 if (canLoadMore) {
                     item {
@@ -775,6 +779,68 @@ private fun CatalogRow(item: ConanCatalogItem, favorite: Boolean, onFavorite: ()
                 if (item.description.isNotBlank()) Text(item.description, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             TextButton(onClick = onFavorite) { Text(if (favorite) "♥" else "♡", color = if (favorite) Red else Muted, fontSize = 21.sp) }
+        }
+    }
+}
+
+@Composable
+private fun NewsPostCard(item: ConanCatalogItem, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val session = remember { TelegramSessionProvider.get(context) }
+    var previewFile by remember(item.id) { mutableStateOf<java.io.File?>(null) }
+    var previewFailed by remember(item.id) { mutableStateOf(false) }
+    LaunchedEffect(item.id, session.status.state) {
+        val firstImage = item.newsMedia.firstOrNull { it.mediaKind == "image" }
+        if (firstImage != null && session.status.state == TelegramUserSession.AuthState.READY && previewFile == null) {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val remote = session.resolveApprovedMessage(firstImage.telegramChatId, firstImage.telegramMessageId)
+                    session.downloadApprovedMedia(remote)
+                }
+            }.onSuccess { previewFile = it }
+             .onFailure { previewFailed = true }
+        }
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text(item.title, color = InkText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            when {
+                previewFile?.isFile == true -> AsyncImage(
+                    model = previewFile,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop
+                )
+                item.newsMedia.any { it.mediaKind == "video" || it.mediaKind == "animation" } ->
+                    Surface(Modifier.fillMaxWidth().height(150.dp), color = Raised, shape = RoundedCornerShape(12.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("▶  فيديو مرفق", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                item.newsMedia.any { it.mediaKind == "image" } ->
+                    Surface(Modifier.fillMaxWidth().height(120.dp), color = Raised, shape = RoundedCornerShape(12.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(if (previewFailed) "تعذر تحميل معاينة الصورة" else "صورة مرفقة", color = Muted)
+                        }
+                    }
+            }
+            if (item.description.isNotBlank()) {
+                Text(item.description, color = SoftText, fontSize = 12.sp, lineHeight = 19.sp)
+            }
+            val attachments = item.newsMedia.size
+            if (attachments > 0) {
+                Text(
+                    "مرفقات تيليجرام: $attachments  •  اضغط لعرض المنشور كاملًا",
+                    color = Blue,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }
