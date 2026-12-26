@@ -288,7 +288,8 @@ private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String, onPlaybackE
                 playerError = true
                 onPlaybackError()
             }
-        }        LaunchedEffect(controller, mediaUri) {
+        }
+        LaunchedEffect(controller, mediaUri) {
             // A codec mismatch or stalled stream may not emit a VLC error event.
             // Offer external playback if the stream never starts.
             delay(30_000L)
