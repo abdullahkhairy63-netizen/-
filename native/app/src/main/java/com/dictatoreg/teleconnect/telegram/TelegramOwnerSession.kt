@@ -295,7 +295,7 @@ class TelegramUserSession(context: Context) {
         withContext(Dispatchers.IO) {
             check(status.state == AuthState.READY) { "Telegram account is not authorized" }
             sendAwait<TdApi.File>(TdApi.DownloadFile(media.fileId, 32, 0, 0, false))
-            withTimeout(5 * 60_000L) {
+            withTimeout(30 * 60_000L) {
                 while (true) {
                     val current = sendAwait<TdApi.File>(TdApi.GetFile(media.fileId))
                     val local = current.local
