@@ -47,7 +47,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
-import org.videolan.libvlc.util.VLCVideoLayout
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -55,11 +54,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.dictatoreg.teleconnect.player.stream.Media3ByteSourceDataSource
-import com.dictatoreg.teleconnect.player.stream.MediaByteSource
 import androidx.lifecycle.lifecycleScope
 import com.dictatoreg.teleconnect.BuildConfig
 import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageChannel
-import com.dictatoreg.teleconnect.player.stream.TelegramLocalMediaServer
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +66,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
 
 class PlayerActivity : ComponentActivity() {
-    private var telegramMediaSource: MediaByteSource? = null
+    
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,19 +122,18 @@ class PlayerActivity : ComponentActivity() {
                             check(source.read(0L, minOf(64L * 1024L, size).toInt()).isNotEmpty()) {
                                 "تعذر قراءة بداية الفيديو من تيليجرام."
                             }
-                            media to source
+                            source.close()
+                            media
                         }
                     }
                 }
-                result.onSuccess { prepared ->
-                    val (resolvedMedia, source) = prepared
-                    telegramMediaSource = source
+                result.onSuccess { resolvedMedia ->
                     com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this@PlayerActivity, catalogItemId)
                     setContent {
                         var askExternal by remember { mutableStateOf(false) }
                         MaterialTheme {
                             Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
-                                TeleDrivePlayerScreen(source, Uri.parse("teledrive://telegram/${chatId}/${messageId}"), catalogItemId, onPlaybackError = { askExternal = true })
+                                TeleDrivePlayerScreen(session, resolvedMedia, Uri.parse("teledrive://telegram/${chatId}/${messageId}"), catalogItemId, onPlaybackError = { askExternal = true })
                                 if (askExternal) AlertDialog(
                                     onDismissRequest = { askExternal = false },
                                     title = { Text("تعذر التشغيل المباشر") },
@@ -203,8 +199,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        telegramMediaSource?.close()
-        telegramMediaSource = null
+
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
@@ -219,11 +214,11 @@ class PlayerActivity : ComponentActivity() {
 }
 
 @Composable
-private fun TeleDrivePlayerScreen(source: MediaByteSource, mediaUri: Uri, catalogItemId: String, onPlaybackError: () -> Unit = {}) {
+private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramUserSession.RemoteMedia, mediaUri: Uri, catalogItemId: String, onPlaybackError: () -> Unit = {}) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val player = remember(source) {
-        val factory = androidx.media3.datasource.DataSource.Factory { Media3ByteSourceDataSource(source) }
+    val player = remember(session, media) {
+        val factory = androidx.media3.datasource.DataSource.Factory { Media3ByteSourceDataSource(session.openApprovedMediaByteSource(media)) }
         val mediaSourceFactory = DefaultMediaSourceFactory(context).setDataSourceFactory(factory)
         ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build()
     }
@@ -287,7 +282,7 @@ private fun TeleDrivePlayerScreen(source: MediaByteSource, mediaUri: Uri, catalo
     Column(Modifier.fillMaxSize().background(Color.Black).padding(12.dp), verticalArrangement = Arrangement.Center) {
         AndroidView(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-            factory = { PlayerView(it).apply { useController = false; player = this@TeleDrivePlayerScreen.player } },
+            factory = { viewContext -> PlayerView(viewContext).also { view -> view.useController = false; view.player = player } },
             update = { it.player = player }
         )
         if (playerError) Text("تعذر تشغيل الفيديو من تيليجرام. يمكنك تنزيله وفتحه خارجيًا.", color = Color(0xFFFF8A8A))
