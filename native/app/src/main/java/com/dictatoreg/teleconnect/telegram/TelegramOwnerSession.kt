@@ -190,6 +190,7 @@ class TelegramUserSession(context: Context) {
         }
         val file = when (val content = message.content) {
             is TdApi.MessageVideo -> content.video.video
+            is TdApi.MessageVideoNote -> content.videoNote.video
             is TdApi.MessageDocument -> content.document.document
             is TdApi.MessageAnimation -> content.animation.animation
             is TdApi.MessageAudio -> content.audio.audio
@@ -209,6 +210,7 @@ class TelegramUserSession(context: Context) {
             },
             when (val content = message.content) {
                 is TdApi.MessageVideo -> content.video.mimeType
+                is TdApi.MessageVideoNote -> "video/mp4"
                 is TdApi.MessageDocument -> content.document.mimeType
                 is TdApi.MessageAnimation -> content.animation.mimeType
                 is TdApi.MessageAudio -> content.audio.mimeType
