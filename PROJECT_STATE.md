@@ -1,5 +1,5 @@
 # Project State — المتحري الصغير | Detective Conan
-Updated: 2026-12-25
+Updated: 2026-12-26
 
 ## Active project
 - Android app: native/ (Kotlin + Jetpack Compose).
@@ -35,11 +35,12 @@ Updated: 2026-12-25
 8. Staff API now recognizes Supabase asymmetric-JWT gateway errors and reports expired/invalid sessions clearly; repeated actions are disabled while an action is running.
 
 ## Verification
-- CI run 414 succeeded for commit 92131c1a6fedf77eb274c530c12f8e406cd8a5eb. Latest staff UI commits include 6dc231b623874e6018439ffcd9ad6a4c153b43af (CI run 424 succeeded). Telegram lookup/manga recovery commits: ccb6aa7ef80e9c8443f86c5e0469563cb5be663a and d71ffa897d39e5470eae0e13a63e60f46726e093; CI run 426 debug APK and Supabase function type-check succeeded; its signed release job was still building at last check. Storage-access preflight changes and the matching `storage-channel` function source are committed; Supabase `storage-channel` v3 now returns the registered `chat_id` with its invite metadata. Latest CI run 431: Supabase Edge Function type-check passed; debug and signed release APK builds are in progress. No new artifact is available yet.
-- Signed prerelease published: detective-conan-build-406, app-universal-release.apk (308,675,199 bytes).
+- CI run 431 succeeded for commit `ab1fdae1bcdc7a534ab9d9fe175baba0eaa29407` (run URL: https://github.com/abdullahkhairy63-netizen/-/actions/runs/51865241213). Both `debug-apk` and `release-apk` jobs passed, including Supabase Edge Function type-check, debug APK build/upload, signed universal release build, APK signature verification, artifact upload, and GitHub Release publishing.
+- Signed prerelease `detective-conan-build-431` published. Direct APK: https://github.com/abdullahkhairy63-netizen/-/releases/download/detective-conan-build-431/app-universal-release.apk (308,675,199 bytes; SHA-256 `59f21653636e5ad4eb9e5d88807d610ac5f10f1d5bd23abc1d864e673644a36b`). Workflow artifacts are also available until 2027-03-25.
+- Supabase confirms `storage-channel` is ACTIVE at v3 and its deployed source returns the registered `chat_id`, `channel_title`, and invite metadata. The Android preflight and backend response contract are therefore aligned.
 - Supabase confirms manga_pdf check/index/functions are installed and the two existing PDF requests remain approved. Catalog references for episode 2 and chapter 2 point to the registered storage channel and messages 26/28; records were not modified.
 - Duplicate permissive catalog policy warnings were resolved. One remaining Auth security warning: leaked-password protection is disabled; this is an Auth configuration setting, not an app compile/runtime failure.
-- Real-device playback and PDF acceptance still require testing on the user's phone. Do not claim these passed until confirmed.
+- The APK was built from commit `ab1fdae...`; branch HEAD is `87ed582d647939442e8cfd565cf2096368bc80f2`, which only adds project-state verification notes after the tested app-source commit. Real-device playback and PDF acceptance still require testing on the user's phone. Do not claim these passed until confirmed.
 
 ## Release boundaries
 - Do not modify main or signing keys.
