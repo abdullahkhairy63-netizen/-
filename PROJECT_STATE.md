@@ -58,3 +58,11 @@ Updated: 2026-12-26
 - Added news feed previews and in-app news detail rendering: photos download through the signed-in TDLib session; videos/animations open in the in-app player; per-message captions are displayed.
 - Added TDLib support for Telegram video notes.
 - Live Supabase schema and trigger were applied and verified. Android CI is running for commit `e74773b0cfebaf09bb45cffaeb6deb563db849ac`; APK delivery is pending CI completion.
+## 2026-12-26 — TeleDrive-style Telegram playback restoration
+
+- Restored direct in-app video streaming through a loopback-only HTTP byte-range server backed by TDLib `DownloadFile`/`ReadFilePart`; playback requests bounded byte windows instead of downloading the entire media file first.
+- LibVLC remains the primary in-app player. If LibVLC reports an error or playback has not started after 30 seconds, the UI offers an explicit opt-in to download the file and open it with an installed external player.
+- Video classification uses Telegram MIME metadata first and common video filename extensions as a fallback. Non-video attachments are rejected by the video player instead of being mislabeled as MP4.
+- External fallback shares only the TDLib-downloaded file through AndroidX FileProvider. Its configured path matches TDLib's `filesDirectory` under `files/telegram-user-tdlib/files/`.
+- The direct-streaming implementation has passed CI build run 450 (`f20d396...`). Follow-up commits add MIME/extension classification, startup timeout, duplicate message-lookup removal, and MIME preservation for external fallback; latest source commit is `5a48b9aef5cd427415e60f072b59c06bce5e22a4`.
+- Important acceptance boundary: CI compilation/signature checks are not proof of successful playback on a physical device. Real-device testing against an actual approved Telegram video and a non-video attachment is still required before calling this fixed or asking the user to install the update.
