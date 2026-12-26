@@ -48,6 +48,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.videolan.libvlc.util.VLCVideoLayout
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import com.dictatoreg.teleconnect.player.stream.Media3ByteSourceDataSource
+import com.dictatoreg.teleconnect.player.stream.MediaByteSource
 import androidx.lifecycle.lifecycleScope
 import com.dictatoreg.teleconnect.BuildConfig
 import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageChannel
@@ -61,7 +69,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
 
 class PlayerActivity : ComponentActivity() {
-    private var telegramMediaServer: TelegramLocalMediaServer? = null
+    private var telegramMediaSource: MediaByteSource? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,17 +112,32 @@ class PlayerActivity : ComponentActivity() {
                         val channel = fetchPlatformStorageChannel(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                         session.ensurePrivateStorageChannelAccess(channel.chatId, channel.inviteLink)
                         check(channel.chatId == chatId) { "المحتوى مرتبط بقناة تخزين مختلفة." }
-                        TelegramLocalMediaServer(session, chatId, messageId).also { it.prepare() }
+                        run {
+                            val media = session.resolveApprovedMessage(chatId, messageId)
+                            val source = session.openApprovedMediaByteSource(media)
+                            val size = source.size()
+                            check(size > 0L) { "تيليجرام لم يُرجع حجمًا صالحًا للفيديو." }
+                            val mime = media.mimeType?.lowercase().orEmpty()
+                            val ext = media.fileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+                            check(mime.startsWith("video/") || ext in setOf("mp4","m4v","mkv","webm","mov","avi","mpeg","mpg","ts","3gp")) {
+                                "الملف الموجود في رسالة تيليجرام ليس فيديو."
+                            }
+                            check(source.read(0L, minOf(64L * 1024L, size).toInt()).isNotEmpty()) {
+                                "تعذر قراءة بداية الفيديو من تيليجرام."
+                            }
+                            media to source
+                        }
                     }
                 }
-                result.onSuccess { server ->
-                    telegramMediaServer = server
+                result.onSuccess { prepared ->
+                    val (resolvedMedia, source) = prepared
+                    telegramMediaSource = source
                     com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this@PlayerActivity, catalogItemId)
                     setContent {
                         var askExternal by remember { mutableStateOf(false) }
                         MaterialTheme {
                             Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
-                                LibVlcPlayerScreen(Uri.parse(server.playbackUrl), catalogItemId, onPlaybackError = { askExternal = true })
+                                TeleDrivePlayerScreen(source, Uri.parse("teledrive://telegram/${chatId}/${messageId}"), catalogItemId, onPlaybackError = { askExternal = true })
                                 if (askExternal) AlertDialog(
                                     onDismissRequest = { askExternal = false },
                                     title = { Text("تعذر التشغيل المباشر") },
@@ -126,8 +149,7 @@ class PlayerActivity : ComponentActivity() {
                                                 Toast.makeText(this@PlayerActivity, "جارٍ تنزيل الملف…", Toast.LENGTH_LONG).show()
                                                 val resultFile = withContext(Dispatchers.IO) {
                                                     runCatching {
-                                                        val media = session.resolveApprovedMessage(chatId, messageId)
-                                                        media to session.downloadApprovedMedia(media)
+                                                        resolvedMedia to session.downloadApprovedMedia(resolvedMedia)
                                                     }
                                                 }
                                                 resultFile.onSuccess { pair ->
@@ -181,8 +203,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        telegramMediaServer?.close()
-        telegramMediaServer = null
+        telegramMediaSource?.close()
+        telegramMediaSource = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
@@ -197,250 +219,102 @@ class PlayerActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String, onPlaybackError: () -> Unit = {}) {
+private fun TeleDrivePlayerScreen(source: MediaByteSource, mediaUri: Uri, catalogItemId: String, onPlaybackError: () -> Unit = {}) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val controller = remember { LibVlcPlaybackController(context) }
+    val player = remember(source) {
+        val factory = androidx.media3.datasource.DataSource.Factory { Media3ByteSourceDataSource(source) }
+        val mediaSourceFactory = DefaultMediaSourceFactory(context).setDataSourceFactory(factory)
+        ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build()
+    }
     var isPlaying by remember { mutableStateOf(false) }
     var playerError by remember { mutableStateOf(false) }
-    val latestIsPlaying by rememberUpdatedState(isPlaying)
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var sliderPosition by remember { mutableFloatStateOf(0f) }
     var userSeeking by remember { mutableStateOf(false) }
-    var audioTracks by remember { mutableStateOf(emptyList<PlayerTrack>()) }
-    var subtitleTracks by remember { mutableStateOf(emptyList<PlayerTrack>()) }
-    var audioMenuOpen by remember { mutableStateOf(false) }
-    var subtitleMenuOpen by remember { mutableStateOf(false) }
-    var speedMenuOpen by remember { mutableStateOf(false) }
     var playbackRate by remember { mutableFloatStateOf(1f) }
-    var subtitleDelayMs by remember { mutableLongStateOf(0L) }
+    var speedMenuOpen by remember { mutableStateOf(false) }
     var lastProgressWriteMs by remember { mutableLongStateOf(0L) }
 
-    DisposableEffect(controller, onPlaybackError) {
-        controller.setOnPlaybackError {
-            playerError = true
-            onPlaybackError()
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onPlayerError(error: PlaybackException) { playerError = true; onPlaybackError() }
         }
-        onDispose { controller.setOnPlaybackError(null) }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener); player.release() }
     }
-
-    DisposableEffect(controller, lifecycleOwner) {
+    DisposableEffect(player, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> controller.pause()
-                Lifecycle.Event.ON_RESUME -> if (latestIsPlaying) controller.resume()
+                Lifecycle.Event.ON_PAUSE -> player.pause()
+                Lifecycle.Event.ON_RESUME -> if (isPlaying) player.play()
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            controller.setOnPlaybackError(null)
-            controller.release()
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-
-    LaunchedEffect(controller) {
+    LaunchedEffect(player, mediaUri) {
+        player.setMediaItem(MediaItem.fromUri(mediaUri))
+        player.prepare()
+        player.playWhenReady = true
+    }
+    LaunchedEffect(player) {
         while (true) {
-            isPlaying = controller.isPlaying()
-            positionMs = controller.positionMs()
-            durationMs = controller.durationMs()
-            if (!userSeeking && durationMs > 0L) {
-                sliderPosition = positionMs.toFloat() / durationMs.toFloat()
-            }
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            durationMs = player.duration.takeIf { it > 0L && it != androidx.media3.common.C.TIME_UNSET } ?: 0L
+            isPlaying = player.isPlaying
+            if (!userSeeking && durationMs > 0L) sliderPosition = positionMs.toFloat() / durationMs
             if (catalogItemId.isNotBlank() && durationMs > 0L &&
                 (kotlin.math.abs(positionMs - lastProgressWriteMs) >= 10_000L || positionMs >= durationMs * 0.9f)
             ) {
-                com.dictatoreg.teleconnect.catalog.ViewerLocalState.saveProgress(
-                    context, catalogItemId, positionMs, durationMs
-                )
+                com.dictatoreg.teleconnect.catalog.ViewerLocalState.saveProgress(context, catalogItemId, positionMs, durationMs)
                 lastProgressWriteMs = positionMs
             }
-            audioTracks = controller.audioTracks()
-            subtitleTracks = controller.subtitleTracks()
-            playbackRate = controller.playbackRate().takeIf { it > 0f } ?: 1f
-            subtitleDelayMs = controller.subtitleDelayMs()
-            delay(750)
+            playbackRate = player.playbackParameters.speed
+            delay(500L)
         }
     }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
+    LaunchedEffect(player) {
+        delay(30_000L)
+        if (player.playbackState == Player.STATE_IDLE || (player.playbackState == Player.STATE_BUFFERING && player.currentPosition == 0L)) {
+            playerError = true
+            onPlaybackError()
+        }
+    }
+    Column(Modifier.fillMaxSize().background(Color.Black).padding(12.dp), verticalArrangement = Arrangement.Center) {
         AndroidView(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f),
-            factory = { viewContext ->
-                VLCVideoLayout(viewContext).also { layout ->
-                    controller.attach(layout)
-                }
-            }
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            factory = { PlayerView(it).apply { useController = false; player = this@TeleDrivePlayerScreen.player } },
+            update = { it.player = player }
         )
-        LaunchedEffect(controller, mediaUri) {
-            delay(150L)
-            runCatching { controller.play(mediaUri) }.onFailure {
-                playerError = true
-                onPlaybackError()
-            }
-        }
-        LaunchedEffect(controller, mediaUri) {
-            // A codec mismatch or stalled stream may not emit a VLC error event.
-            // Offer external playback if the stream never starts.
-            delay(30_000L)
-            if (!controller.isPlaying() && controller.durationMs() <= 0L) {
-                playerError = true
-                onPlaybackError()
-            }
-        }
-        if (playerError) {
-            Text("تعذر تشغيل الحلقة. راجع اتصال تيليجرام وحاول مرة أخرى.", color = Color(0xFFFF8A8A))
-        } else if (!isPlaying && durationMs <= 0L) {
-            Text("جارٍ الاتصال بتيليجرام وتحميل بداية الحلقة…", color = Color(0xFFB8C7DC))
-        }
+        if (playerError) Text("تعذر تشغيل الفيديو من تيليجرام. يمكنك تنزيله وفتحه خارجيًا.", color = Color(0xFFFF8A8A))
+        else if (!isPlaying && durationMs <= 0L) Text("جارٍ جلب أجزاء الفيديو من تيليجرام…", color = Color(0xFFB8C7DC))
         Spacer(Modifier.height(16.dp))
-        Slider(
-            value = sliderPosition.coerceIn(0f, 1f),
-            onValueChange = {
-                userSeeking = true
-                sliderPosition = it
-            },
-            onValueChangeFinished = {
-                if (durationMs > 0L) {
-                    controller.seekTo((sliderPosition * durationMs).toLong())
-                }
-                userSeeking = false
-            },
-            enabled = durationMs > 0L
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(formatTime(positionMs))
-            Text(formatTime(durationMs))
+        Slider(value = sliderPosition.coerceIn(0f, 1f), onValueChange = { userSeeking = true; sliderPosition = it },
+            onValueChangeFinished = { if (durationMs > 0L) player.seekTo((sliderPosition * durationMs).toLong()); userSeeking = false },
+            enabled = durationMs > 0L)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatTime(positionMs), color = Color.White); Text(formatTime(durationMs), color = Color.White)
         }
         Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(onClick = { controller.seekTo(positionMs - 10_000L) }) {
-                Text("-10s")
-            }
-            Button(onClick = {
-                controller.togglePlayback()
-                isPlaying = controller.isPlaying()
-            }) {
-                Text(if (isPlaying) "Pause" else "Play")
-            }
-            Button(onClick = { controller.seekTo(positionMs + 10_000L) }) {
-                Text("+10s")
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+            Button(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Text("-10s") }
+            Button(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Text(if (isPlaying) "Pause" else "Play") }
+            Button(onClick = { player.seekTo(player.currentPosition + 10_000L) }) { Text("+10s") }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TextButton(onClick = { audioMenuOpen = true }, enabled = audioTracks.isNotEmpty()) {
-                    Text("Audio")
-                }
-                DropdownMenu(
-                    expanded = audioMenuOpen,
-                    onDismissRequest = { audioMenuOpen = false }
-                ) {
-                    audioTracks.forEach { track ->
-                        DropdownMenuItem(
-                            text = { Text(track.name) },
-                            onClick = {
-                                controller.selectAudioTrack(track.id)
-                                audioMenuOpen = false
-                            }
-                        )
-                    }
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TextButton(onClick = { subtitleMenuOpen = true }) {
-                    Text("Subtitles")
-                }
-                DropdownMenu(
-                    expanded = subtitleMenuOpen,
-                    onDismissRequest = { subtitleMenuOpen = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Off") },
-                        onClick = {
-                            controller.selectSubtitleTrack(-1)
-                            subtitleMenuOpen = false
-                        }
-                    )
-                    subtitleTracks.forEach { track ->
-                        DropdownMenuItem(
-                            text = { Text(track.name) },
-                            onClick = {
-                                controller.selectSubtitleTrack(track.id)
-                                subtitleMenuOpen = false
-                            }
-                        )
-                    }
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TextButton(onClick = { speedMenuOpen = true }) {
-                    Text("${"%.2f".format(playbackRate)}x")
-                }
-                DropdownMenu(
-                    expanded = speedMenuOpen,
-                    onDismissRequest = { speedMenuOpen = false }
-                ) {
-                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f, 4f).forEach { rate ->
-                        DropdownMenuItem(
-                            text = { Text("${"%.2f".format(rate)}x") },
-                            onClick = {
-                                controller.setPlaybackRate(rate)
-                                playbackRate = rate
-                                speedMenuOpen = false
-                            }
-                        )
-                    }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            TextButton(onClick = { speedMenuOpen = true }) { Text("${"%.2f".format(playbackRate)}x") }
+            DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                listOf(0.5f,0.75f,1f,1.25f,1.5f,1.75f,2f,2.5f,3f).forEach { rate ->
+                    DropdownMenuItem(text = { Text("${"%.2f".format(rate)}x") }, onClick = {
+                        player.setPlaybackSpeed(rate); playbackRate = rate; speedMenuOpen = false
+                    })
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = {
-                subtitleDelayMs -= 500L
-                controller.setSubtitleDelayMs(subtitleDelayMs)
-            }) {
-                Text("Sub −0.5s")
-            }
-            Text("Subtitle ${subtitleDelayMs / 1000.0}s", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = {
-                subtitleDelayMs += 500L
-                controller.setSubtitleDelayMs(subtitleDelayMs)
-            }) {
-                Text("Sub +0.5s")
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = mediaUri.lastPathSegment ?: mediaUri.toString(),
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 2
-        )
     }
 }
 
