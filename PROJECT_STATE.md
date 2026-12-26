@@ -73,3 +73,9 @@ Updated: 2026-12-26
 - Fixed the malformed boundary between the playback-start `LaunchedEffect` and the 30-second startup-timeout `LaunchedEffect` in `PlayerActivity.kt`; they are now separate Compose effects.
 - Root cause confirmed from Android CI run 453 logs: Kotlin reported a syntax error at line 291 and consequently treated the timeout effect's `delay` as outside a coroutine. The Compose `LaunchedEffect` import was already present.
 - Source fix committed as `cfe906192619d08ef94b6b3d3b13a92964582f2d`. New CI run must pass before producing or sharing an APK. Physical-device streaming acceptance remains outstanding.
+
+
+## 2026-12-26 — Direct TDLib / Media3 playback integration (in progress)
+- Replaced the local HTTP + LibVLC playback handoff in the Android episode player with a direct Media3 DataSource backed by the app's TDLib MediaByteSource, following TeleDrive's architecture: ExoPlayer requests byte ranges through Media3ByteSourceDataSource; no full-file download is required before playback.
+- The app now resolves the approved Telegram media once, keeps the bounded byte source alive for the playback session, probes the initial bytes, and uses the same resolved media for the explicit external-download fallback.
+- Source-level change only until CI passes. The catalog Telegram chat_id/message_id must still identify an existing post; a missing reference such as the one shown in the user's recording cannot be repaired by changing the player engine. Physical-device playback acceptance remains outstanding.
