@@ -116,6 +116,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.media3:media3-datasource:1.11.1")
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-ui:1.11.1")
     implementation("org.videolan.android:libvlc-all:3.7.8")
     implementation("com.github.tdlibx:td:1.8.56")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
