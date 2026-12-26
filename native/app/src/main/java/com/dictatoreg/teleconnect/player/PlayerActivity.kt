@@ -106,19 +106,18 @@ class PlayerActivity : ComponentActivity() {
                             "المحتوى مرتبط بقناة تخزين مختلفة عن القناة المسجلة حاليًا."
                         }
                         val media = session.resolveApprovedMessage(chatId, messageId)
-                        session.downloadApprovedMedia(media)
+                        session.downloadApprovedMedia(media) to (media.mimeType ?: "video/mp4")
                     }
                 }
-                result.onSuccess { file ->
+                result.onSuccess { (file, mimeType) ->
                     runCatching {
-                        val media = session.resolveApprovedMessage(chatId, messageId)
                         val contentUri = FileProvider.getUriForFile(
                             this@PlayerActivity,
                             "${BuildConfig.APPLICATION_ID}.fileprovider",
                             file
                         )
                         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(contentUri, media.mimeType?.takeIf { it.startsWith("video/") } ?: "video/mp4")
+                            setDataAndType(contentUri, mimeType.takeIf { it.startsWith("video/") } ?: "video/mp4")
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         startActivity(Intent.createChooser(viewIntent, "تشغيل باستخدام"))
