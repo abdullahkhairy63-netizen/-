@@ -29,17 +29,20 @@ function mediaFromMessage(message: Record<string, any>) {
   const animation = message.animation;
   const audio = message.audio;
   const voice = message.voice;
+  const videoNote = message.video_note;
   const document = message.document;
+  const sticker = message.sticker;
   const photos = Array.isArray(message.photo) ? message.photo : [];
   const photo = photos.length ? photos[photos.length - 1] : null;
-  const media = video ?? animation ?? audio ?? voice ?? document ?? photo;
+  const media = video ?? animation ?? audio ?? voice ?? videoNote ?? document ?? sticker ?? photo;
   let kind = "text";
-  if (video) kind = "video";
+  if (video || videoNote) kind = "video";
   else if (animation) kind = "animation";
   else if (audio) kind = "audio";
   else if (voice) kind = "voice";
   else if (photo) kind = "photo";
   else if (document) kind = String(document.mime_type ?? "").startsWith("video/") ? "video" : "document";
+  else if (sticker) kind = "other";
   const caption = String(message.caption ?? message.text ?? "").trim();
   const captionQuality = (caption + " " + String(media?.file_name ?? "")).match(/(?:^|\b)(360|480|720|1080|1440|2160)\s*p(?:\b|$)/i)?.[1];
   const knownHeights = [360, 480, 720, 1080, 1440, 2160];
@@ -58,6 +61,11 @@ function mediaFromMessage(message: Record<string, any>) {
       ...(media?.width != null ? { width: media.width } : {}),
       ...(media?.height != null ? { height: media.height } : {}),
       ...(media?.file_unique_id ? { file_unique_id: String(media.file_unique_id).slice(0, 160) } : {}),
+      ...(message.media_group_id ? { media_group_id: String(message.media_group_id).slice(0, 120) } : {}),
+      telegram_message_id: Number(message.message_id),
+      ...(message.media_group_id ? { media_group_order: Number(message.message_id) } : {}),
+      ...(videoNote ? { media_subtype: "video_note" } : {}),
+      ...(sticker?.emoji ? { sticker_emoji: String(sticker.emoji).slice(0, 16) } : {}),
     },
   };
 }
