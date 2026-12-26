@@ -18,10 +18,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import java.io.File
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +64,26 @@ fun ConanItemDetailDialog(
 ) {
     val context = LocalContext.current
     var chosenAnswer by remember(item.id) { mutableStateOf<Int?>(null) }
+    val telegramSession = remember { TelegramSessionProvider.get(context) }
+    val newsFiles = remember(item.id) { mutableStateMapOf<String, File>() }
+    val newsLoading = remember(item.id) { mutableStateMapOf<String, Boolean>() }
+    val newsErrors = remember(item.id) { mutableStateMapOf<String, String>() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(item.id, telegramSession.status.state) {
+        if (item.kind == "news" && telegramSession.status.state == TelegramUserSession.AuthState.READY) {
+            item.newsMedia.filter { it.mediaKind == "image" }.forEach { asset ->
+                if (newsFiles[asset.id] == null && newsLoading[asset.id] != true) {
+                    newsLoading[asset.id] = true
+                    runCatching {
+                        val remote = telegramSession.resolveApprovedMessage(asset.telegramChatId, asset.telegramMessageId)
+                        telegramSession.downloadApprovedMedia(remote)
+                    }.onSuccess { newsFiles[asset.id] = it }
+                     .onFailure { newsErrors[asset.id] = it.message ?: "تعذر تحميل الصورة من تيليجرام." }
+                    newsLoading[asset.id] = false
+                }
+            }
+        }
+    }
     val video = item.kind.lowercase() in setOf("episode", "movie", "special", "ova", "ona", "video")
     Dialog(
         onDismissRequest = onDismiss,
@@ -85,6 +110,80 @@ fun ConanItemDetailDialog(
                 Text(item.title, color = Color(0xFFF4F7FC), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                 if (item.subtitle.isNotBlank()) Text(item.subtitle, color = DetailBlue, fontWeight = FontWeight.SemiBold)
                 Text(item.description.ifBlank { "لا توجد تفاصيل إضافية لهذا العنصر حاليًا." }, color = DetailMuted, style = MaterialTheme.typography.bodyMedium, lineHeight = MaterialTheme.typography.bodyMedium.lineHeight)
+                if (item.kind == "news" && item.newsMedia.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("مرفقات الخبر", color = Color(0xFFF4F7FC), fontWeight = FontWeight.Bold)
+                        item.newsMedia.forEachIndexed { index, asset ->
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .background(DetailPanel, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                when (asset.mediaKind) {
+                                    "image" -> {
+                                        val file = newsFiles[asset.id]
+                                        if (file != null && file.isFile) {
+                                            AsyncImage(
+                                                model = file,
+                                                contentDescription = asset.caption ?: item.title,
+                                                modifier = Modifier.fillMaxWidth().height(230.dp),
+                                                contentScale = ContentScale.Fit
+                                            )
+                                        } else {
+                                            Button(
+                                                onClick = {
+                                                    if (telegramSession.status.state != TelegramUserSession.AuthState.READY) {
+                                                        context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java))
+                                                    } else {
+                                                        scope.launch {
+                                                            newsLoading[asset.id] = true
+                                                            runCatching {
+                                                                val remote = telegramSession.resolveApprovedMessage(asset.telegramChatId, asset.telegramMessageId)
+                                                                telegramSession.downloadApprovedMedia(remote)
+                                                            }.onSuccess { newsFiles[asset.id] = it }
+                                                             .onFailure { newsErrors[asset.id] = it.message ?: "تعذر تحميل الصورة من تيليجرام." }
+                                                            newsLoading[asset.id] = false
+                                                        }
+                                                    }
+                                                },
+                                                enabled = newsLoading[asset.id] != true,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(if (newsLoading[asset.id] == true) "جارٍ تحميل الصورة…" else "تحميل الصورة ${index + 1}")
+                                            }
+                                            newsErrors[asset.id]?.let { Text(it, color = Color(0xFFFF9B9B)) }
+                                        }
+                                    }
+                                    "video", "animation" -> Button(
+                                        onClick = {
+                                            if (telegramSession.status.state != TelegramUserSession.AuthState.READY) {
+                                                context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java))
+                                            } else {
+                                                context.startActivity(
+                                                    Intent(context, PlayerActivity::class.java)
+                                                        .putExtra(PlayerActivity.EXTRA_TELEGRAM_CHAT_ID, asset.telegramChatId)
+                                                        .putExtra(PlayerActivity.EXTRA_TELEGRAM_MESSAGE_ID, asset.telegramMessageId)
+                                                        .putExtra(PlayerActivity.EXTRA_MEDIA_TITLE, item.title)
+                                                        .putExtra(PlayerActivity.EXTRA_CATALOG_ITEM_ID, item.id)
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(if (asset.mediaKind == "animation") "تشغيل الحركة" else "تشغيل الفيديو") }
+                                    else -> Text(
+                                        "مرفق: " + (asset.fileName ?: asset.mimeType ?: asset.mediaKind),
+                                        color = DetailMuted,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                asset.caption?.takeIf { it.isNotBlank() }?.let {
+                                    Text(it, color = DetailMuted, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    }
+                }
                 if (item.kind == "trivia" && item.quizOptions.size == 4 && item.correctOption != null && item.correctOption in 0..3) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("اختر الإجابة الصحيحة", color = Color(0xFFF4F7FC), fontWeight = FontWeight.Bold)
