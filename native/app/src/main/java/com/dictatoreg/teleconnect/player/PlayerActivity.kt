@@ -104,8 +104,6 @@ class PlayerActivity : ComponentActivity() {
                         val channel = fetchPlatformStorageChannel(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                         session.ensurePrivateStorageChannelAccess(channel.chatId, channel.inviteLink)
                         check(channel.chatId == chatId) { "المحتوى مرتبط بقناة تخزين مختلفة." }
-                        val media = session.resolveApprovedMessage(chatId, messageId)
-                        check(media.mimeType?.startsWith("video/") == true) { "المرفق ليس فيديو: ${media.mimeType ?: "نوع غير معروف"}" }
                         TelegramLocalMediaServer(session, chatId, messageId).also { it.prepare() }
                     }
                 }
@@ -277,6 +275,14 @@ private fun LibVlcPlayerScreen(mediaUri: Uri, catalogItemId: String, onPlaybackE
         LaunchedEffect(controller, mediaUri) {
             delay(150L)
             runCatching { controller.play(mediaUri) }.onFailure {
+                playerError = true
+                onPlaybackError()
+            }
+        }        LaunchedEffect(controller, mediaUri) {
+            // A codec mismatch or stalled stream may not emit a VLC error event.
+            // Offer external playback if the stream never starts.
+            delay(30_000L)
+            if (!controller.isPlaying() && controller.durationMs() <= 0L) {
                 playerError = true
                 onPlaybackError()
             }
