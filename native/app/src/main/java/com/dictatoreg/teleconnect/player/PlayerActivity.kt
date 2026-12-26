@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,6 +51,7 @@ import org.videolan.libvlc.util.VLCVideoLayout
 import androidx.lifecycle.lifecycleScope
 import com.dictatoreg.teleconnect.BuildConfig
 import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageChannel
+import com.dictatoreg.teleconnect.player.stream.TelegramLocalMediaServer
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
 
 class PlayerActivity : ComponentActivity() {
+    private var telegramMediaServer: TelegramLocalMediaServer? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -97,38 +101,55 @@ class PlayerActivity : ComponentActivity() {
                 }
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val channel = fetchPlatformStorageChannel(
-                            BuildConfig.SUPABASE_URL,
-                            BuildConfig.SUPABASE_PUBLISHABLE_KEY
-                        )
+                        val channel = fetchPlatformStorageChannel(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                         session.ensurePrivateStorageChannelAccess(channel.chatId, channel.inviteLink)
-                        check(channel.chatId == chatId) {
-                            "المحتوى مرتبط بقناة تخزين مختلفة عن القناة المسجلة حاليًا."
-                        }
+                        check(channel.chatId == chatId) { "المحتوى مرتبط بقناة تخزين مختلفة." }
                         val media = session.resolveApprovedMessage(chatId, messageId)
-                        session.downloadApprovedMedia(media) to (media.mimeType ?: "video/mp4")
+                        check(media.mimeType?.startsWith("video/") == true) { "المرفق ليس فيديو: ${media.mimeType ?: "نوع غير معروف"}" }
+                        TelegramLocalMediaServer(session, chatId, messageId).also { it.prepare() }
                     }
                 }
-                result.onSuccess { (file, mimeType) ->
-                    runCatching {
-                        val contentUri = FileProvider.getUriForFile(
-                            this@PlayerActivity,
-                            "${BuildConfig.APPLICATION_ID}.fileprovider",
-                            file
-                        )
-                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(contentUri, mimeType.takeIf { it.startsWith("video/") } ?: "video/mp4")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                result.onSuccess { server ->
+                    telegramMediaServer = server
+                    com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this@PlayerActivity, catalogItemId)
+                    setContent {
+                        var askExternal by remember { mutableStateOf(false) }
+                        MaterialTheme {
+                            Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
+                                LibVlcPlayerScreen(Uri.parse(server.playbackUrl), catalogItemId, onPlaybackError = { askExternal = true })
+                                if (askExternal) AlertDialog(
+                                    onDismissRequest = { askExternal = false },
+                                    title = { Text("تعذر التشغيل المباشر") },
+                                    text = { Text("جرّب تنزيل الملف وفتحه بمشغّل خارجي؟") },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            askExternal = false
+                                            lifecycleScope.launch {
+                                                Toast.makeText(this@PlayerActivity, "جارٍ تنزيل الملف…", Toast.LENGTH_LONG).show()
+                                                val resultFile = withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        val media = session.resolveApprovedMessage(chatId, messageId)
+                                                        media to session.downloadApprovedMedia(media)
+                                                    }
+                                                }
+                                                resultFile.onSuccess { pair ->
+                                                    runCatching {
+                                                        val uri = FileProvider.getUriForFile(this@PlayerActivity, "${BuildConfig.APPLICATION_ID}.fileprovider", pair.second)
+                                                        val mime = pair.first.mimeType?.takeIf { it.contains("/") } ?: "*/*"
+                                                        val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                                        startActivity(Intent.createChooser(intent, "فتح باستخدام"))
+                                                    }.onFailure { Toast.makeText(this@PlayerActivity, "تعذر فتح الملف: ${it.message}", Toast.LENGTH_LONG).show() }
+                                                }.onFailure { Toast.makeText(this@PlayerActivity, "فشل التنزيل: ${it.message}", Toast.LENGTH_LONG).show() }
+                                            }
+                                        }) { Text("تنزيل وفتح خارجيًا") }
+                                    },
+                                    dismissButton = { TextButton(onClick = { askExternal = false }) { Text("إلغاء") } }
+                                )
+                            }
                         }
-                        startActivity(Intent.createChooser(viewIntent, "تشغيل باستخدام"))
-                        com.dictatoreg.teleconnect.catalog.ViewerLocalState.markWatched(this@PlayerActivity, catalogItemId)
-                        finish()
-                    }.onFailure { error ->
-                        Toast.makeText(this@PlayerActivity, "تم تنزيل الحلقة، لكن تعذر فتح المشغل الخارجي: ${error.message ?: "خطأ"}", Toast.LENGTH_LONG).show()
-                        finish()
                     }
                 }.onFailure { error ->
-                    Toast.makeText(this@PlayerActivity, "تعذر تجهيز الحلقة من تيليجرام: ${error.message ?: "خطأ"}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@PlayerActivity, error.message ?: "تعذر تجهيز الفيديو من تيليجرام", Toast.LENGTH_LONG).show()
                     finish()
                 }
             }
@@ -152,6 +173,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        telegramMediaServer?.close()
+        telegramMediaServer = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
