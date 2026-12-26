@@ -8,7 +8,7 @@ ALTER TABLE public.catalog_media
   DROP CONSTRAINT IF EXISTS catalog_media_media_kind_check;
 ALTER TABLE public.catalog_media
   ADD CONSTRAINT catalog_media_media_kind_check
-  CHECK (media_kind IN ('video','manga_page','image','animation','audio','voice','document','other'));
+  CHECK (media_kind IN ('video','manga_page','manga_pdf','image','animation','audio','voice','document','other'));
 
 CREATE INDEX IF NOT EXISTS idx_catalog_media_news_post_order
   ON public.catalog_media(catalog_item_id, status, media_order)
