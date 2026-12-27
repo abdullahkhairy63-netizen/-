@@ -75,6 +75,9 @@ class PlayerActivity : ComponentActivity() {
         val messageId = intent.getLongExtra(EXTRA_TELEGRAM_MESSAGE_ID, 0L)
         val rawUri = intent.getStringExtra(EXTRA_MEDIA_URI)
         val catalogItemId = intent.getStringExtra(EXTRA_CATALOG_ITEM_ID).orEmpty()
+        val fallbackChatIds = intent.getLongArrayExtra(EXTRA_FALLBACK_TELEGRAM_CHAT_IDS) ?: longArrayOf()
+        val fallbackMessageIds = intent.getLongArrayExtra(EXTRA_FALLBACK_TELEGRAM_MESSAGE_IDS) ?: longArrayOf()
+        val fallbackLabels = intent.getStringArrayExtra(EXTRA_FALLBACK_TELEGRAM_LABELS) ?: emptyArray()
         if (chatId != 0L && messageId > 0L) {
             val session = TelegramSessionProvider.get(this)
             lifecycleScope.launch {
@@ -110,19 +113,52 @@ class PlayerActivity : ComponentActivity() {
                         session.ensurePrivateStorageChannelAccess(channel.chatId, channel.inviteLink)
                         check(channel.chatId == chatId) { "المحتوى مرتبط بقناة تخزين مختلفة." }
                         run {
-                            val media = session.resolveApprovedMessage(chatId, messageId)
-                            val source = session.openApprovedMediaByteSource(media)
-                            val size = source.size()
-                            check(size > 0L) { "تيليجرام لم يُرجع حجمًا صالحًا للفيديو." }
-                            val mime = media.mimeType?.lowercase().orEmpty()
-                            val ext = media.fileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
-                            check(mime.startsWith("video/") || ext in setOf("mp4","m4v","mkv","webm","mov","avi","mpeg","mpg","ts","3gp")) {
-                                "الملف الموجود في رسالة تيليجرام ليس فيديو."
+                            val candidates = buildList {
+                                add(Triple(chatId, messageId, ""))
+                                for (index in fallbackMessageIds.indices) {
+                                    val candidateChat = fallbackChatIds.getOrNull(index) ?: chatId
+                                    val candidateMessage = fallbackMessageIds[index]
+                                    if (candidateChat != 0L && candidateMessage > 0L &&
+                                        (candidateChat != chatId || candidateMessage != messageId)) {
+                                        add(Triple(candidateChat, candidateMessage, fallbackLabels.getOrNull(index).orEmpty()))
+                                    }
+                                }
                             }
-                            check(source.read(0L, minOf(64L * 1024L, size).toInt()).isNotEmpty()) {
-                                "تعذر قراءة بداية الفيديو من تيليجرام."
+                            var resolved: TelegramUserSession.RemoteMedia? = null
+                            var firstFailure: Exception? = null
+                            var usedFallbackLabel: String? = null
+                            for ((candidateChat, candidateMessage, label) in candidates) {
+                                try {
+                                    check(candidateChat == channel.chatId) { "المحتوى مرتبط بقناة تخزين مختلفة." }
+                                    val media = session.resolveApprovedMessage(candidateChat, candidateMessage)
+                                    val source = session.openApprovedMediaByteSource(media)
+                                    try {
+                                        val size = source.size()
+                                        check(size > 0L) { "تيليجرام لم يُرجع حجمًا صالحًا للفيديو." }
+                                        val mime = media.mimeType?.lowercase().orEmpty()
+                                        val ext = media.fileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+                                        check(mime.startsWith("video/") || ext in setOf("mp4","m4v","mkv","webm","mov","avi","mpeg","mpg","ts","3gp")) {
+                                            "الملف الموجود في رسالة تيليجرام ليس فيديو."
+                                        }
+                                        check(source.read(0L, minOf(64L * 1024L, size).toInt()).isNotEmpty()) {
+                                            "تعذر قراءة بداية الفيديو من تيليجرام."
+                                        }
+                                    } finally {
+                                        source.close()
+                                    }
+                                    resolved = media
+                                    usedFallbackLabel = label.takeIf { label.isNotBlank() }
+                                    break
+                                } catch (error: Exception) {
+                                    if (firstFailure == null) firstFailure = error
+                                }
                             }
-                            source.close()
+                            val media = resolved ?: throw (firstFailure ?: IllegalStateException("تعذر العثور على ملف فيديو صالح."))
+                            if (usedFallbackLabel != null) {
+                                runOnUiThread {
+                                    Toast.makeText(this@PlayerActivity, "الجودة المطلوبة غير متاحة؛ تم اختيار ${usedFallbackLabel}", Toast.LENGTH_LONG).show()
+                                }
+                            }
                             media
                         }
                     }
@@ -210,6 +246,9 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_TELEGRAM_MESSAGE_ID = "com.dictatoreg.teleconnect.player.TELEGRAM_MESSAGE_ID"
         const val EXTRA_MEDIA_TITLE = "com.dictatoreg.teleconnect.player.MEDIA_TITLE"
         const val EXTRA_CATALOG_ITEM_ID = "com.dictatoreg.teleconnect.player.CATALOG_ITEM_ID"
+        const val EXTRA_FALLBACK_TELEGRAM_CHAT_IDS = "com.dictatoreg.teleconnect.player.FALLBACK_TELEGRAM_CHAT_IDS"
+        const val EXTRA_FALLBACK_TELEGRAM_MESSAGE_IDS = "com.dictatoreg.teleconnect.player.FALLBACK_TELEGRAM_MESSAGE_IDS"
+        const val EXTRA_FALLBACK_TELEGRAM_LABELS = "com.dictatoreg.teleconnect.player.FALLBACK_TELEGRAM_LABELS"
     }
 }
 
@@ -252,7 +291,8 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(player, mediaUri) {
-        player.setMediaItem(MediaItem.fromUri(mediaUri))
+        val mimeType = media.mimeType?.takeIf { it.startsWith("video/") } ?: "video/mp4"
+        player.setMediaItem(MediaItem.Builder().setUri(mediaUri).setMimeType(mimeType).build())
         player.prepare()
         player.playWhenReady = true
     }
