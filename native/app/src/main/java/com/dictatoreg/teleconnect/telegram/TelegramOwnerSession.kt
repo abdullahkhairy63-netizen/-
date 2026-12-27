@@ -249,29 +249,56 @@ class TelegramUserSession(context: Context) {
                 if (position >= length) return ByteArray(0)
                 val wanted = minOf(count.toLong(), length - position)
 
-                // Ask TDLib for this exact byte range. The dedicated prefix query is
-                // position-aware, unlike local.downloadedPrefixSize which describes
-                // only the range beginning at local.downloadOffset.
-                sendAwait<TdApi.File>(
-                    TdApi.DownloadFile(media.fileId, 32, position, wanted, false)
-                )
-                withTimeout(90_000L) {
-                    while (true) {
-                        check(!closed) { "Telegram media source was closed during read" }
-                        val available = sendAwait<TdApi.FileDownloadedPrefixSize>(
-                            TdApi.GetFileDownloadedPrefixSize(media.fileId, position)
+                // Match TeleDrive's proven TDLib flow: first try the local file cache,
+                // then request the file from this offset and wait until TDLib reports
+                // that the requested range is present in its local download prefix.
+                suspend fun readLocalPart(): ByteArray? = runCatching {
+                    sendAwait<TdApi.Data>(TdApi.ReadFilePart(media.fileId, position, wanted))
+                        .data.takeIf { it.size.toLong() == wanted }
+                }.getOrNull()
+
+                readLocalPart()?.let { return@withLock it }
+
+                var state = sendAwait<TdApi.File>(TdApi.GetFile(media.fileId))
+                fun covers(file: TdApi.File): Boolean {
+                    val local = file.local
+                    if (local?.isDownloadingCompleted == true) return true
+                    val start = local?.downloadOffset ?: 0L
+                    val end = start + (local?.downloadedPrefixSize ?: 0L)
+                    return position >= start && position + wanted <= end
+                }
+
+                if (!covers(state)) {
+                    val local = state.local
+                    val start = local?.downloadOffset ?: 0L
+                    val end = start + (local?.downloadedPrefixSize ?: 0L)
+                    if (local?.isDownloadingActive != true ||
+                        position < start || position > end
+                    ) {
+                        // TeleDrive requests from the desired offset with limit=0;
+                        // TDLib then streams forward and updates the downloaded prefix.
+                        sendAwait<TdApi.File>(
+                            TdApi.DownloadFile(media.fileId, 32, position, 0L, false)
                         )
-                        if (available.size >= wanted) break
-                        delay(200L)
+                    }
+                }
+
+                withTimeout(30_000L) {
+                    while (!covers(state)) {
+                        check(!closed) { "Telegram media source was closed during read" }
+                        delay(250L)
+                        state = sendAwait<TdApi.File>(TdApi.GetFile(media.fileId))
                     }
                 }
 
                 check(!closed) { "Telegram media source was closed during read" }
-                val part = sendAwait<TdApi.Data>(TdApi.ReadFilePart(media.fileId, position, wanted))
-                check(part.data.size.toLong() == wanted) {
-                    "TDLib returned an incomplete media range: ${part.data.size}/$wanted bytes"
+                val bytes = sendAwait<TdApi.Data>(
+                    TdApi.ReadFilePart(media.fileId, position, wanted)
+                ).data
+                check(bytes.size.toLong() == wanted) {
+                    "TDLib returned an incomplete media range: ${bytes.size}/$wanted bytes"
                 }
-                part.data
+                bytes
             }
 
             override fun close() {
