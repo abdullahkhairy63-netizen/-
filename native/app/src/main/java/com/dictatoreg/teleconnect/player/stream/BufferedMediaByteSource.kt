@@ -40,5 +40,5 @@ class BufferedMediaByteSource(
         source.close()
     }
 
-    private companion object { const val DEFAULT_CHUNK_SIZE = 512 * 1024 }
+    private companion object { const val DEFAULT_CHUNK_SIZE = 256 * 1024 }
 }
