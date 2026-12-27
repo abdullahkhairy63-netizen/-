@@ -70,7 +70,6 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
                 val page = (start..minOf(start + 19, total)).map { n -> byNumber[n] ?: NumberSlot(n, null) }
                 page to if (start + 20 <= total) start + 20 else null
             }
-            val refreshedNumbers = result.first.map { it.number }.toSet()
             slots = result.first
             next = result.second
         } catch (e: Exception) {
@@ -100,7 +99,7 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
             Button(
-                enabled = jumpText.toIntOrNull()?.let { it in 1..if (type == "episodes") 1225 else 1000 } == true && !loading,
+                enabled = jumpText.toIntOrNull()?.let { it in 1..(if (type == "episodes") 1225 else 1000) } == true && !loading,
                 onClick = {
                     val number = jumpText.toIntOrNull() ?: return@Button
                     val maximum = if (type == "episodes") 1225 else 1000
