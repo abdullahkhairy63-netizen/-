@@ -154,6 +154,9 @@ class TelegramUserSession(context: Context) {
             // A fresh install may not have this post cached, so page from the newest
             // history entry instead of passing the uncached target ID to GetChatHistory.
             val chat = sendAwait<TdApi.Chat>(TdApi.GetChat(chatId))
+            // SearchChatMessages is the same server-backed lookup used by TeleDrive.
+            // GetChatHistory with from_message_id=0 and offset=-1 can be rejected by TDLib
+            // on a fresh session, even though the channel itself is accessible.
             var cursor = 0L
             var found: TdApi.Message? = null
             var previousOldest = -1L
@@ -162,21 +165,21 @@ class TelegramUserSession(context: Context) {
             var newestSeen = 0L
             var oldestSeen = 0L
             while (found == null && pages < 100) {
-                val history = sendAwait<TdApi.Messages>(
-                    TdApi.GetChatHistory(chatId, cursor, -1, 100, false)
+                val page = sendAwait<TdApi.FoundChatMessages>(
+                    TdApi.SearchChatMessages(chatId, null, "", null, cursor, 0, 100, null)
                 )
-                scannedMessages += history.messages.size
-                if (history.messages.isNotEmpty()) {
-                    newestSeen = maxOf(newestSeen, history.messages.maxOf { it.id })
-                    val oldest = history.messages.minOf { it.id }
+                val messages = page.messages
+                scannedMessages += messages.size
+                if (messages.isNotEmpty()) {
+                    newestSeen = maxOf(newestSeen, messages.maxOf { it.id })
+                    val oldest = messages.minOf { it.id }
                     oldestSeen = if (oldestSeen == 0L) oldest else minOf(oldestSeen, oldest)
-                    found = history.messages.firstOrNull { it.id == messageId }
+                    found = messages.firstOrNull { it.id == messageId }
                     if (found != null) break
-                    if (oldest == previousOldest || oldest <= 0L) break
+                    if (oldest == previousOldest || oldest <= 0L || oldest < messageId) break
                     previousOldest = oldest
                     cursor = oldest
                     pages++
-                    if (oldest < messageId) break
                 } else break
             }
             found ?: throw IllegalStateException(
