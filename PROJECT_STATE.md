@@ -79,3 +79,10 @@ Updated: 2026-12-26
 - Replaced the local HTTP + LibVLC playback handoff in the Android episode player with a direct Media3 DataSource backed by the app's TDLib MediaByteSource, following TeleDrive's architecture: ExoPlayer requests byte ranges through Media3ByteSourceDataSource; no full-file download is required before playback.
 - The app now resolves the approved Telegram media once, keeps the bounded byte source alive for the playback session, probes the initial bytes, and uses the same resolved media for the explicit external-download fallback.
 - Source-level change only until CI passes. The catalog Telegram chat_id/message_id must still identify an existing post; a missing reference such as the one shown in the user's recording cannot be repaired by changing the player engine. Physical-device playback acceptance remains outstanding.
+
+## Playback repair — 2026-12-27
+- Replaced the previous VLC/local-HTTP playback route with Media3 ExoPlayer backed by TDLib random-access byte reads; the change is in commit e7e1e12242ecac9f0bdf8ea9195be37f445e6cab and its CI run 457 passed both debug and signed-release APK jobs.
+- Follow-up repair passes alternate approved quality message references to PlayerActivity. If the selected Telegram message is unavailable, the player tries sibling qualities for the same catalog item, preferring a lower resolution before a higher one, and tells the viewer when it had to switch.
+- MediaItem now carries an explicit video MIME type so Media3 can choose the progressive extractor for the app's custom teledrive:// URI.
+- These changes are compile/build validated only. Actual playback, seeking, and download still require a real-device test against the configured private Telegram channel.
+- Live catalog inspection found episode 1 approved media rows pointing to Telegram message IDs 44 (360p) and 45 (1080p), both in storage chat -1005871162289. The reported missing message 44 is therefore a stale/unavailable Telegram reference, not a missing catalog row; the 1080p sibling is available in the catalog as a fallback candidate, but Telegram availability must be confirmed by the signed-in viewer session.
