@@ -130,7 +130,9 @@ class TelegramUserSession(context: Context) {
                 }
             )
             check(chat.id == expectedChatId) { "تعذر مطابقة قناة التخزين مع سجل المحتوى." }
-            sendAwait<TdApi.Messages>(TdApi.GetChatHistory(expectedChatId, 0, 0, 1, false))
+            // Do not request history with from_message_id=0 here. TDLib may reject
+            // this parameter before the actual media lookup; message access is
+            // verified by resolveApprovedMessage using the requested message ID.
             chat
         }
 
