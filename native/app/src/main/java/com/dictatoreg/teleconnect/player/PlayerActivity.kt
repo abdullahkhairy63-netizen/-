@@ -308,6 +308,7 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
     }
     var isPlaying by remember { mutableStateOf(false) }
     var playerError by remember { mutableStateOf(false) }
+    var playerErrorMessage by remember { mutableStateOf<String?>(null) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var sliderPosition by remember { mutableFloatStateOf(0f) }
@@ -333,6 +334,10 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
                     player.prepare()
                     player.play()
                 } else {
+                    val detail = generateSequence<Throwable>(error) { it.cause }
+                        .mapNotNull { it.message?.takeIf(String::isNotBlank) }
+                        .firstOrNull()
+                    playerErrorMessage = "${error.errorCodeName}: ${detail ?: error.message ?: "خطأ غير معروف"}"
                     playerError = true
                     onPlaybackError()
                 }
@@ -377,6 +382,7 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
     LaunchedEffect(player) {
         delay(30_000L)
         if (player.playbackState == Player.STATE_IDLE || (player.playbackState == Player.STATE_BUFFERING && player.currentPosition == 0L)) {
+            playerErrorMessage = "انتهت مهلة انتظار بيانات الفيديو من تيليجرام (30 ثانية)."
             playerError = true
             onPlaybackError()
         }
@@ -387,7 +393,10 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
             factory = { viewContext -> PlayerView(viewContext).also { view -> view.useController = false; view.player = player } },
             update = { it.player = player }
         )
-        if (playerError) Text("تعذر تشغيل الفيديو من تيليجرام. يمكنك تنزيله وفتحه خارجيًا.", color = Color(0xFFFF8A8A))
+        if (playerError) Text(
+            playerErrorMessage ?: "تعذر تشغيل الفيديو من تيليجرام. يمكنك تنزيله وفتحه خارجيًا.",
+            color = Color(0xFFFF8A8A)
+        )
         else if (!isPlaying && durationMs <= 0L) Text("جارٍ جلب أجزاء الفيديو من تيليجرام…", color = Color(0xFFB8C7DC))
         Spacer(Modifier.height(16.dp))
         Slider(value = sliderPosition.coerceIn(0f, 1f), onValueChange = { userSeeking = true; sliderPosition = it },
