@@ -1,6 +1,5 @@
 pluginManagement {
     repositories {
-        mavenLocal { content { includeModule("androidx.media3", "media3-decoder-ffmpeg") } }
         google()
         mavenCentral()
         gradlePluginPortal()
