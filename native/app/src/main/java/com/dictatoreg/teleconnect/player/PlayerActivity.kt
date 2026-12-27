@@ -50,6 +50,11 @@ import kotlinx.coroutines.delay
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -252,14 +257,26 @@ class PlayerActivity : ComponentActivity() {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramUserSession.RemoteMedia, mediaUri: Uri, catalogItemId: String, onPlaybackError: () -> Unit = {}) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val failedDecoders = remember(session, media) { mutableSetOf<String>() }
     val player = remember(session, media) {
-        val factory = androidx.media3.datasource.DataSource.Factory { Media3ByteSourceDataSource(session.openApprovedMediaByteSource(media)) }
+        val renderers = DefaultRenderersFactory(context)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                MediaCodecSelector.DEFAULT
+                    .getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+                    .filterNot { it.name in failedDecoders }
+            }
+        val factory = androidx.media3.datasource.DataSource.Factory {
+            Media3ByteSourceDataSource(session.openApprovedMediaByteSource(media))
+        }
         val mediaSourceFactory = DefaultMediaSourceFactory(context).setDataSourceFactory(factory)
-        ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build()
+        ExoPlayer.Builder(context, renderers).setMediaSourceFactory(mediaSourceFactory).build()
     }
     var isPlaying by remember { mutableStateOf(false) }
     var playerError by remember { mutableStateOf(false) }
@@ -274,7 +291,24 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
-            override fun onPlayerError(error: PlaybackException) { playerError = true; onPlaybackError() }
+            override fun onPlayerError(error: PlaybackException) {
+                android.util.Log.e("ConanPlayer", "Playback failed: ${error.errorCodeName}", error)
+                val decoder = error.failedDecoderName()
+                val decoderFailure = error.errorCode in setOf(
+                    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED
+                )
+                if (decoderFailure && decoder != null && failedDecoders.add(decoder)) {
+                    android.util.Log.w("ConanPlayer", "Retrying without failed decoder $decoder")
+                    player.prepare()
+                    player.play()
+                } else {
+                    playerError = true
+                    onPlaybackError()
+                }
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener); player.release() }
@@ -352,6 +386,16 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
         }
     }
 }
+
+private fun PlaybackException.failedDecoderName(): String? =
+    generateSequence<Throwable>(this) { it.cause }
+        .firstNotNullOfOrNull { cause ->
+            when (cause) {
+                is MediaCodecRenderer.DecoderInitializationException -> cause.codecInfo?.name
+                is MediaCodecDecoderException -> cause.codecInfo?.name
+                else -> null
+            }
+        }
 
 private fun formatTime(valueMs: Long): String {
     val totalSeconds = (valueMs / 1000L).coerceAtLeast(0L)
