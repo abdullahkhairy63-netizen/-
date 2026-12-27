@@ -52,10 +52,6 @@ jobs:
         uses: ./.github/actions/build-ffmpeg-decoder
         with:
           media3-version: "1.11.1"
-      - name: Build TeleDrive-compatible FFmpeg decoder
-        uses: ./.github/actions/build-ffmpeg-decoder
-        with:
-          media3-version: "1.11.1"
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
