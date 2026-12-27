@@ -163,7 +163,7 @@ class TelegramUserSession(context: Context) {
             var oldestSeen = 0L
             while (found == null && pages < 100) {
                 val history = sendAwait<TdApi.Messages>(
-                    TdApi.GetChatHistory(chatId, cursor, 0, 100, false)
+                    TdApi.GetChatHistory(chatId, cursor, -1, 100, false)
                 )
                 scannedMessages += history.messages.size
                 if (history.messages.isNotEmpty()) {
