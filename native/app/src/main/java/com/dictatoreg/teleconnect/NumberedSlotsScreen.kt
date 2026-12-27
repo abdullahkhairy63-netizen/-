@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import android.content.Context
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import com.dictatoreg.teleconnect.catalog.ConanCatalogItem
 import com.dictatoreg.teleconnect.catalog.PublicCatalogClient
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,7 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
     var emptyNumber by remember(type) { mutableStateOf<Int?>(null) }
     var requested by remember(type) { mutableIntStateOf(1) }
     var retry by remember(type) { mutableIntStateOf(0) }
+    var jumpText by remember(type) { mutableStateOf("") }
     LaunchedEffect(type, requested, retry) {
         val start = requested
         loading = true
@@ -68,7 +71,7 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
                 page to if (start + 20 <= total) start + 20 else null
             }
             val refreshedNumbers = result.first.map { it.number }.toSet()
-            slots = slots.filterNot { it.number in refreshedNumbers } + result.first
+            slots = result.first
             next = result.second
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -86,6 +89,26 @@ internal fun NumberedSlotsScreen(type: String, onBack: () -> Unit, onOpen: (Cona
                 requested = 1
                 retry++
             }) { Text("تحديث") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = jumpText,
+                onValueChange = { value -> jumpText = value.filter(Char::isDigit).take(4) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text(if (type == "episodes") "رقم الحلقة" else "رقم الفصل") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            Button(
+                enabled = jumpText.toIntOrNull()?.let { it in 1..if (type == "episodes") 1225 else 1000 } == true && !loading,
+                onClick = {
+                    val number = jumpText.toIntOrNull() ?: return@Button
+                    val maximum = if (type == "episodes") 1225 else 1000
+                    val target = number.coerceIn(1, maximum)
+                    slots = emptyList()
+                    requested = ((target - 1) / 20) * 20 + 1
+                }
+            ) { Text("اذهب") }
         }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(slots, key = { it.number }) { slot ->
