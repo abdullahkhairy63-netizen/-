@@ -9,14 +9,17 @@ import kotlinx.coroutines.runBlocking
 import java.io.IOException
 
 /**
- * Media3 random-access bridge for TeleDrive-compatible byte sources.
- * The source is read on Media3's IO thread; no Telegram credentials or TDLib types
- * cross into the player layer.
+ * Media3 random-access bridge for Telegram byte sources.
+ *
+ * Media3 may close and reopen one DataSource instance while probing the container,
+ * seeking, or reading metadata at the end of a file. Each open therefore receives
+ * a fresh MediaByteSource; close only disposes the source for that one open cycle.
  */
 @UnstableApi
 class Media3ByteSourceDataSource(
-    private val source: MediaByteSource
+    private val newSource: () -> MediaByteSource
 ) : BaseDataSource(true) {
+    private var source: MediaByteSource? = null
     private var uri: Uri? = null
     private var position = 0L
     private var remaining = C.LENGTH_UNSET.toLong()
@@ -26,23 +29,35 @@ class Media3ByteSourceDataSource(
         transferInitializing(dataSpec)
         uri = dataSpec.uri
         position = dataSpec.position
-        val total = runSource("size") { source.size() }
-        if (position > total) throw IOException("Requested position is beyond end of media")
-        remaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
-            total - position
-        } else {
-            minOf(dataSpec.length, total - position)
+
+        // A new Telegram byte source is required for every Media3 open/reopen.
+        val activeSource = newSource()
+        source = activeSource
+        try {
+            val total = runSource("size") { activeSource.size() }
+            if (position > total) throw IOException("Requested position is beyond end of media")
+            remaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
+                total - position
+            } else {
+                minOf(dataSpec.length, total - position)
+            }
+            opened = true
+            transferStarted(dataSpec)
+            return remaining
+        } catch (error: Exception) {
+            runCatching { activeSource.close() }
+            source = null
+            uri = null
+            throw error
         }
-        opened = true
-        transferStarted(dataSpec)
-        return remaining
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
         if (remaining == 0L) return C.RESULT_END_OF_INPUT
+        val activeSource = source ?: throw IOException("Media byte source is not open")
         val requested = minOf(length.toLong(), remaining).toInt()
-        val bytes = runSource("read") { source.read(position, requested) }
+        val bytes = runSource("read") { activeSource.read(position, requested) }
         if (bytes.isEmpty()) return C.RESULT_END_OF_INPUT
         if (bytes.size > requested) throw IOException("Byte source returned more data than requested")
         bytes.copyInto(buffer, offset)
@@ -55,10 +70,14 @@ class Media3ByteSourceDataSource(
     override fun getUri(): Uri? = uri
 
     override fun close() {
+        val activeSource = source
+        source = null
         if (opened) {
             opened = false
-            runCatching { source.close() }
+            runCatching { activeSource?.close() }
             transferEnded()
+        } else {
+            runCatching { activeSource?.close() }
         }
         uri = null
     }
