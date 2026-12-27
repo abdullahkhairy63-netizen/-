@@ -273,7 +273,9 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
                     .filterNot { it.name in failedDecoders }
             }
         val factory = androidx.media3.datasource.DataSource.Factory {
-            Media3ByteSourceDataSource(session.openApprovedMediaByteSource(media))
+            Media3ByteSourceDataSource {
+                session.openApprovedMediaByteSource(media)
+            }
         }
         val mediaSourceFactory = DefaultMediaSourceFactory(context).setDataSourceFactory(factory)
         ExoPlayer.Builder(context, renderers).setMediaSourceFactory(mediaSourceFactory).build()
@@ -292,7 +294,7 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onPlayerError(error: PlaybackException) {
-                android.util.Log.e("ConanPlayer", "Playback failed: ${error.errorCodeName}", error)
+                android.util.Log.e("Player", error.errorCodeName, error)
                 val decoder = error.failedDecoderName()
                 val decoderFailure = error.errorCode in setOf(
                     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
