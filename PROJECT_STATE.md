@@ -86,3 +86,10 @@ Updated: 2026-12-26
 - MediaItem now carries an explicit video MIME type so Media3 can choose the progressive extractor for the app's custom teledrive:// URI.
 - These changes are compile/build validated only. Actual playback, seeking, and download still require a real-device test against the configured private Telegram channel.
 - Live catalog inspection found episode 1 approved media rows pointing to Telegram message IDs 44 (360p) and 45 (1080p), both in storage chat -1005871162289. The reported missing message 44 is therefore a stale/unavailable Telegram reference, not a missing catalog row; the 1080p sibling is available in the catalog as a fallback candidate, but Telegram availability must be confirmed by the signed-in viewer session.
+
+
+## Playback repair verification — 2026-12-27 (CI run 460)
+- Fixed the TDLib history-page cursor offset in commit `c05fb7bba83e04d253f38b6249dbfcf514e81432`: after the newest page, the next request uses offset `-1` from the last page's oldest message ID to move strictly toward older messages.
+- CI run 460 completed successfully for this exact commit. Both `debug-apk` and `release-apk` jobs passed; the signed release APK signature was verified and both APK artifacts were uploaded.
+- This confirms build and signing only. It does not prove that Telegram message 44/45 is accessible to the user's account or that playback/seek works on the physical phone.
+- Downloading a video remains a separate explicit action outside the player; no download control was added to the player UI. The exact download destination/placement is still to be finalized before implementing its UI.
