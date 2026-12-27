@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -84,12 +85,39 @@ class PlayerActivity : ComponentActivity() {
         val fallbackMessageIds = intent.getLongArrayExtra(EXTRA_FALLBACK_TELEGRAM_MESSAGE_IDS) ?: longArrayOf()
         val fallbackLabels = intent.getStringArrayExtra(EXTRA_FALLBACK_TELEGRAM_LABELS) ?: emptyArray()
         if (chatId != 0L && messageId > 0L) {
+            // Render immediately instead of leaving the Activity's blank theme window visible
+            // while Telegram authorization and remote media validation are running.
+            var preparationMessage by mutableStateOf("جارٍ تجهيز الفيديو…")
+            var preparationError by mutableStateOf<String?>(null)
+            setContent {
+                MaterialTheme {
+                    Surface(Modifier.fillMaxSize(), color = Color(0xFF080D19), contentColor = Color.White) {
+                        Column(
+                            Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (preparationError == null) {
+                                CircularProgressIndicator(color = Color(0xFF3984FF))
+                                Spacer(Modifier.height(20.dp))
+                                Text(preparationMessage)
+                            } else {
+                                Text("تعذر تجهيز الفيديو", color = Color(0xFFFF8A8A))
+                                Spacer(Modifier.height(12.dp))
+                                Text(preparationError.orEmpty())
+                                Spacer(Modifier.height(20.dp))
+                                Button(onClick = { finish() }) { Text("رجوع") }
+                            }
+                        }
+                    }
+                }
+            }
             val session = TelegramSessionProvider.get(this)
             lifecycleScope.launch {
+                preparationMessage = "جارٍ الاتصال بحساب تيليجرام…"
                 // Restore a saved viewer session after process death, then wait for TDLib authorization.
                 if (session.status.state == TelegramUserSession.AuthState.STOPPED && !session.startSavedSession()) {
-                    Toast.makeText(this@PlayerActivity, "سجّل الدخول بحساب تيليجرام أولًا", Toast.LENGTH_LONG).show()
-                    finish()
+                    preparationError = "سجّل الدخول بحساب تيليجرام أولًا"
                     return@launch
                 }
                 try {
@@ -107,11 +135,10 @@ class PlayerActivity : ComponentActivity() {
                         }
                     }
                 } catch (error: Exception) {
-                    val message = if (error is TimeoutCancellationException) "انتهت مهلة الاتصال بتيليجرام، حاول مرة أخرى" else (error.message ?: "تعذر الاتصال بتيليجرام")
-                    Toast.makeText(this@PlayerActivity, message, Toast.LENGTH_LONG).show()
-                    finish()
+                    preparationError = if (error is TimeoutCancellationException) "انتهت مهلة الاتصال بتيليجرام، حاول مرة أخرى" else (error.message ?: "تعذر الاتصال بتيليجرام")
                     return@launch
                 }
+                preparationMessage = "جارٍ التحقق من قناة التخزين ورسالة الفيديو…"
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         val channel = fetchPlatformStorageChannel(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
@@ -216,8 +243,7 @@ class PlayerActivity : ComponentActivity() {
                         }
                     }
                 }.onFailure { error ->
-                    Toast.makeText(this@PlayerActivity, error.message ?: "تعذر تجهيز الفيديو من تيليجرام", Toast.LENGTH_LONG).show()
-                    finish()
+                    preparationError = error.message ?: "تعذر تجهيز الفيديو من تيليجرام"
                 }
             }
         } else if (!rawUri.isNullOrBlank()) {
