@@ -216,12 +216,21 @@ fun ConanItemDetailDialog(
                                             context.startActivity(Intent(context, TelegramAccountLoginActivity::class.java))
                                             return@EpisodeQualitySelector
                                         }
+                                        val fallbacks = qualities
+                                            .filter { it.isPlayable && it.telegramChatId != null && it.telegramMessageId != null && it.id != quality.id }
+                                            .sortedWith(
+                                                compareBy<EpisodeQuality> { if (it.height < quality.height) 0 else 1 }
+                                                    .thenBy { if (it.height < quality.height) -it.height else it.height }
+                                            )
                                         context.startActivity(
                                             Intent(context, PlayerActivity::class.java)
                                                 .putExtra(PlayerActivity.EXTRA_TELEGRAM_CHAT_ID, chatId)
                                                 .putExtra(PlayerActivity.EXTRA_TELEGRAM_MESSAGE_ID, messageId)
                                                 .putExtra(PlayerActivity.EXTRA_MEDIA_TITLE, item.title + " — " + quality.label)
                                                 .putExtra(PlayerActivity.EXTRA_CATALOG_ITEM_ID, item.id)
+                                                .putExtra(PlayerActivity.EXTRA_FALLBACK_TELEGRAM_CHAT_IDS, fallbacks.mapNotNull { it.telegramChatId }.toLongArray())
+                                                .putExtra(PlayerActivity.EXTRA_FALLBACK_TELEGRAM_MESSAGE_IDS, fallbacks.mapNotNull { it.telegramMessageId }.toLongArray())
+                                                .putExtra(PlayerActivity.EXTRA_FALLBACK_TELEGRAM_LABELS, fallbacks.map { it.label }.toTypedArray())
                                         )
                                     } else {
                                         val uri = quality.playbackUri ?: return@EpisodeQualitySelector
