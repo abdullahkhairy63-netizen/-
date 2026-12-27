@@ -95,10 +95,12 @@ Updated: 2026-12-26
 - Downloading a video remains a separate explicit action outside the player; no download control was added to the player UI. The exact download destination/placement is still to be finalized before implementing its UI.
 
 
-## TDLib range-read hardening — 2026-12-27
-- Updated `TelegramUserSession.openApprovedMediaByteSource` to wait for the exact requested byte range using TDLib's `GetFileDownloadedPrefixSize(fileId, offset)`, instead of inferring availability only from the current `local.downloadOffset/downloadedPrefixSize` pair. This is position-aware and matches TDLib's documented API for checking downloaded bytes at an arbitrary offset.
-- The reader now rejects an incomplete `ReadFilePart` result rather than passing a short range to Media3 as if it were valid.
-- Reduced the bounded read-ahead window from 512 KiB to 256 KiB to reduce the initial amount of data required before the player receives its first bytes.
-- Source commits: `4304321a631798b5868824b6cae80d48f3a952ec` and `f670ba9ba3b24deffaa0d5e74a60ff81bb979da4`. CI run 462 was queued after the final source commit at the time of this update.
-- TDLib documentation: `DownloadFile` supports offset/limit range downloads; `GetFileDownloadedPrefixSize` reports available bytes from a requested offset; `ReadFilePart` reads bytes from the TDLib cache and errors if the requested count is unavailable.
-- Acceptance boundary remains unchanged: successful CI validates compilation/signing, not real-device playback or seeking. Physical-device testing with the signed-in Telegram account and an approved video is still required.
+## Telegram streaming and message lookup — 2026-12-27
+
+- Upstream source review corrected an earlier assumption: TeleDrive's Android playback uses a Media3 DataSource backed by a buffered Telegram byte source; the desktop LocalStreamServer is not the Android playback path. Our Media3 adapter is structurally similar, so it was not accurate to identify the adapter itself as the root cause.
+- Updated `TelegramUserSession.openApprovedMediaByteSource` to follow TeleDrive's Android TDLib range-read sequence more closely: try `ReadFilePart` from the local cache first; when unavailable, request `DownloadFile(fileId, priority, offset, 0, false)`; poll `GetFile` until the local downloaded prefix covers the requested range; then read and validate the exact byte count. The old `GetFileDownloadedPrefixSize` polling path was removed.
+- Updated uncached Telegram message resolution to use `SearchChatMessages` with an empty query and a zero initial cursor, following TeleDrive's server-backed message search pattern. This removes the initial `GetChatHistory(from_message_id=0, offset=-1)` request that could be rejected by TDLib on a fresh session.
+- Updated numbered episodes/chapters navigation: the list now displays one 20-entry page at a time and includes a numeric jump field, so the user can open the page containing episode 1225 or a chosen manga chapter without manually loading every preceding page.
+- Source commits: `9de38f52aa77f4a26d4f61898ff294a5c36dc0bf` (stream read), `9b2c882b473581e53fd25f11dc2ea9a14099e369` (message lookup), `cba001d832b29a34da5dde343a6c98aa6f6b2449` and `348980f2b365b9674cb696e87151d9e7902356ca` (number navigation).
+- Current CI run 466 is building the combined branch head `348980f2b365b9674cb696e87151d9e7902356ca`; debug/release result pending at time of this note.
+- CI validates compilation and signing only. No claim of successful physical-device playback, seeking, or downloading is made until the user tests the built APK against the actual storage channel and account.
