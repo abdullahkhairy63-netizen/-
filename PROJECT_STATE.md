@@ -93,3 +93,12 @@ Updated: 2026-12-26
 - CI run 460 completed successfully for this exact commit. Both `debug-apk` and `release-apk` jobs passed; the signed release APK signature was verified and both APK artifacts were uploaded.
 - This confirms build and signing only. It does not prove that Telegram message 44/45 is accessible to the user's account or that playback/seek works on the physical phone.
 - Downloading a video remains a separate explicit action outside the player; no download control was added to the player UI. The exact download destination/placement is still to be finalized before implementing its UI.
+
+
+## TDLib range-read hardening — 2026-12-27
+- Updated `TelegramUserSession.openApprovedMediaByteSource` to wait for the exact requested byte range using TDLib's `GetFileDownloadedPrefixSize(fileId, offset)`, instead of inferring availability only from the current `local.downloadOffset/downloadedPrefixSize` pair. This is position-aware and matches TDLib's documented API for checking downloaded bytes at an arbitrary offset.
+- The reader now rejects an incomplete `ReadFilePart` result rather than passing a short range to Media3 as if it were valid.
+- Reduced the bounded read-ahead window from 512 KiB to 256 KiB to reduce the initial amount of data required before the player receives its first bytes.
+- Source commits: `4304321a631798b5868824b6cae80d48f3a952ec` and `f670ba9ba3b24deffaa0d5e74a60ff81bb979da4`. CI run 462 was queued after the final source commit at the time of this update.
+- TDLib documentation: `DownloadFile` supports offset/limit range downloads; `GetFileDownloadedPrefixSize` reports available bytes from a requested offset; `ReadFilePart` reads bytes from the TDLib cache and errors if the requested count is unavailable.
+- Acceptance boundary remains unchanged: successful CI validates compilation/signing, not real-device playback or seeking. Physical-device testing with the signed-in Telegram account and an approved video is still required.
