@@ -118,6 +118,9 @@ dependencies {
     implementation("androidx.media3:media3-datasource:1.11.1")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
+    if (providers.gradleProperty("withFfmpegDecoder").isPresent) {
+        implementation("androidx.media3:media3-decoder-ffmpeg:1.11.1")
+    }
     implementation("org.videolan.android:libvlc-all:3.7.8")
     implementation("com.github.tdlibx:td:1.8.56")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
