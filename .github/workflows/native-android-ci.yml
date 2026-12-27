@@ -8,12 +8,14 @@ on:
       - "supabase/**"
       - ".github/workflows/native-android-ci.yml"
       - ".github/actions/**"
+      - ".github/actions/**"
   pull_request:
     branches: [main]
     paths:
       - "native/**"
       - "supabase/**"
       - ".github/workflows/native-android-ci.yml"
+      - ".github/actions/**"
   workflow_dispatch:
 
 concurrency:
@@ -46,6 +48,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.7.0"
+      - name: Build TeleDrive-compatible FFmpeg decoder
+        uses: ./.github/actions/build-ffmpeg-decoder
+        with:
+          media3-version: "1.11.1"
       - name: Build TeleDrive-compatible FFmpeg decoder
         uses: ./.github/actions/build-ffmpeg-decoder
         with:
@@ -94,6 +100,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.7.0"
+      - name: Build TeleDrive-compatible FFmpeg decoder
+        uses: ./.github/actions/build-ffmpeg-decoder
+        with:
+          media3-version: "1.11.1"
       - name: Check release signing secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
