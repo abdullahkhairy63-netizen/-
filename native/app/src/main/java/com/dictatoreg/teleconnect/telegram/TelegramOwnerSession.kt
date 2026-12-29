@@ -139,13 +139,14 @@ class TelegramUserSession(context: Context) {
     /** Resolve a Telegram message using this device's own signed-in account. The account must have access to the private storage channel. */
     suspend fun resolveApprovedMessage(chatId: Long, messageId: Long): RemoteMedia = withContext(Dispatchers.IO) {
         check(status.state == AuthState.READY) { "Telegram account is not authorized" }
+        val tdlibMessageId = toTdlibMessageId(messageId)
         val message = runCatching {
-            sendAwait<TdApi.Message>(TdApi.GetMessage(chatId, messageId))
+            sendAwait<TdApi.Message>(TdApi.GetMessage(chatId, tdlibMessageId))
         }.getOrElse { cachedLookupError ->
             // A fresh viewer session may not have this channel post in its local TDLib cache.
             // Fetch the history window around the exact message ID before resolving media.
-            val history = sendAwait(TdApi.GetChatHistory(chatId, messageId, 0, 2, false))
-            history.messages.firstOrNull { it.id == messageId } ?: throw cachedLookupError
+            val history = sendAwait(TdApi.GetChatHistory(chatId, tdlibMessageId, 0, 2, false))
+            history.messages.firstOrNull { it.id == tdlibMessageId } ?: throw cachedLookupError
         }
         val file = when (val content = message.content) {
             is TdApi.MessageVideo -> content.video.video
@@ -177,6 +178,9 @@ class TelegramUserSession(context: Context) {
             file.size
         )
     }
+
+    private fun toTdlibMessageId(id: Long): Long =
+        if (id % (1L shl 20) == 0L) id else id shl 20
 
     /**
      * Opens a Telegram media file as a bounded, random-access source for direct playback on this device.
