@@ -50,6 +50,30 @@ Deno.serve(async (req: Request) => {
     if (storageError || !storage?.chat_id || !storage.bot_verified_at) return json({ error: "storage_channel_not_ready" }, 409);
     const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
     if (!botToken) return json({ error: "telegram_bot_not_configured" }, 503);
+
+    // Keep the upload webhook healthy even if Telegram configuration was changed
+    // after the owner originally verified the storage channel.
+    const webhookSecret = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
+    if (!webhookSecret || !/^[A-Za-z0-9_-]{1,256}$/.test(webhookSecret)) {
+      return json({ error: "telegram_webhook_secret_not_configured" }, 503);
+    }
+    const webhookBaseUrl = url.endsWith("/") ? url.slice(0, -1) : url;
+    const webhookUrl = webhookBaseUrl + "/functions/v1/telegram-webhook";
+    try {
+      const webhookInfo = await telegram(botToken, "getWebhookInfo", {}) as Record<string, any>;
+      const allowed = Array.isArray(webhookInfo.allowed_updates) ? webhookInfo.allowed_updates : [];
+      if (webhookInfo.url !== webhookUrl || webhookInfo.last_error_message ||
+          !allowed.includes("channel_post") || !allowed.includes("callback_query")) {
+        await telegram(botToken, "setWebhook", {
+          url: webhookUrl,
+          secret_token: webhookSecret,
+          allowed_updates: ["channel_post", "callback_query"],
+          drop_pending_updates: false,
+        });
+      }
+    } catch {
+      return json({ error: "telegram_webhook_not_ready" }, 502);
+    }
     let number: number | null = body.entry_number == null ? null : Number(body.entry_number);
     if (kind === "episode" && number == null) {
       const { data: nextNumber, error: nextError } = await db.rpc("next_conan_episode_number");
