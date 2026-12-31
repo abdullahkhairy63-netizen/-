@@ -104,3 +104,13 @@ Updated: 2026-12-26
 - Source commits: `9de38f52aa77f4a26d4f61898ff294a5c36dc0bf` (stream read), `9b2c882b473581e53fd25f11dc2ea9a14099e369` (message lookup), `cba001d832b29a34da5dde343a6c98aa6f6b2449` and `348980f2b365b9674cb696e87151d9e7902356ca` (number navigation).
 - Current CI run 466 is building the combined branch head `348980f2b365b9674cb696e87151d9e7902356ca`; debug/release result pending at time of this note.
 - CI validates compilation and signing only. No claim of successful physical-device playback, seeking, or downloading is made until the user tests the built APK against the actual storage channel and account.
+
+## 2027-01-01 — TeleDrive-style playback and clean catalog reset
+
+- Active source of truth remains `feature/detective-conan-mega-rebuild`; latest implementation commit: `3162b4bb09c33f90caf0f9b4f58e591e83568553`.
+- Added a loopback HTTP byte-range server adapted from Mahmud0808/TeleDrive under Apache-2.0. The external-player fallback now streams ranges from the viewer's TDLib session to VLC/AST Player instead of downloading the entire video first. Upstream license is preserved in `third_party/TELEDRIVE-LICENSE-APACHE-2.0.txt`.
+- Fixed a Telegram TDLib range-coverage bug: reads now request more bytes when the requested range extends beyond the current downloaded prefix; the read wait window is 90 seconds. Search pagination excludes the previous cursor to avoid repeating the same message page.
+- Telegram webhook quality metadata now prefers actual video height over captions/filenames.
+- `content-workflow` checks Telegram `getWebhookInfo` and repairs the webhook before creating a new upload request, preserving pending updates. Live Supabase Edge Function versions: `telegram-webhook` v9 and `content-workflow` v4.
+- Fresh catalog reset: all previously published numbered entries were archived, standalone published news items were archived, and approved media references were retired. The structural roots `conan-episodes` and `conan-manga` remain published. Telegram channel files and historical request/submission records were not deleted.
+- GitHub Actions run #487 for commit `3162b4bb09c33f90caf0f9b4f58e591e83568553` is the validation/release gate. Do not claim physical-device playback until VLC/AST and in-app playback are tested on a real Android device.
