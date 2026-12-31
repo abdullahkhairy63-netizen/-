@@ -168,7 +168,7 @@ class TelegramUserSession(context: Context) {
             var oldestSeen = 0L
             while (found == null && pages < 100) {
                 val page = sendAwait<TdApi.FoundChatMessages>(
-                    TdApi.SearchChatMessages(chatId, null, "", null, cursor, 0, 100, null)
+                    TdApi.SearchChatMessages(chatId, null, "", null, cursor, if (cursor == 0L) 0 else -1, 100, null)
                 )
                 val messages = page.messages
                 scannedMessages += messages.size
@@ -277,18 +277,20 @@ class TelegramUserSession(context: Context) {
                     val local = state.local
                     val start = local?.downloadOffset ?: 0L
                     val end = start + (local?.downloadedPrefixSize ?: 0L)
+                    // A range is covered only when its *entire end* is inside TDLib's
+                    // downloaded prefix. Checking only the start caused reads that
+                    // crossed the current prefix to wait until timeout without asking
+                    // TDLib for the missing tail of the range.
                     if (local?.isDownloadingActive != true ||
-                        position < start || position > end
+                        position < start || position + wanted > end
                     ) {
-                        // TeleDrive requests from the desired offset with limit=0;
-                        // TDLib then streams forward and updates the downloaded prefix.
                         sendAwait<TdApi.File>(
                             TdApi.DownloadFile(media.fileId, 32, position, 0L, false)
                         )
                     }
                 }
 
-                withTimeout(30_000L) {
+                withTimeout(90_000L) {
                     while (!covers(state)) {
                         check(!closed) { "Telegram media source was closed during read" }
                         delay(250L)

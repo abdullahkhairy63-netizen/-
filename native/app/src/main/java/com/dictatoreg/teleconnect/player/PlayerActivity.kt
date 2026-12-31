@@ -3,7 +3,6 @@ package com.dictatoreg.teleconnect.player
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.core.content.FileProvider
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -60,6 +59,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.dictatoreg.teleconnect.player.stream.Media3ByteSourceDataSource
+import com.dictatoreg.teleconnect.player.stream.LocalStreamServer
 import androidx.lifecycle.lifecycleScope
 import com.dictatoreg.teleconnect.BuildConfig
 import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageChannel
@@ -72,7 +72,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
 
 class PlayerActivity : ComponentActivity() {
-    
+    private val localStreamServer by lazy { LocalStreamServer() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -204,38 +204,41 @@ class PlayerActivity : ComponentActivity() {
                                 TeleDrivePlayerScreen(session, resolvedMedia, Uri.parse("teledrive://telegram/${chatId}/${messageId}"), catalogItemId, onPlaybackError = { askExternal = true })
                                 if (askExternal) AlertDialog(
                                     onDismissRequest = { askExternal = false },
-                                    title = { Text("تعذر التشغيل المباشر") },
-                                    text = { Text("جرّب تنزيل الملف وفتحه بمشغّل خارجي؟") },
+                                    title = { Text("تشغيل الفيديو بمشغّل خارجي") },
+                                    text = { Text("سأفتح بثًا محليًا مباشرًا من تيليجرام. اختر VLC أو AST Player؛ لن ننتظر تنزيل الفيديو كاملًا.") },
                                     confirmButton = {
                                         TextButton(onClick = {
                                             askExternal = false
                                             lifecycleScope.launch {
-                                                Toast.makeText(this@PlayerActivity, "جارٍ تنزيل الملف…", Toast.LENGTH_LONG).show()
-                                                val resultFile = withContext(Dispatchers.IO) {
-                                                    runCatching {
-                                                        resolvedMedia to session.downloadApprovedMedia(resolvedMedia)
+                                                Toast.makeText(this@PlayerActivity, "جارٍ تجهيز بث تيليجرام…", Toast.LENGTH_LONG).show()
+                                                runCatching {
+                                                    val mime = resolvedMedia.mimeType?.takeIf { it.startsWith("video/") } ?: when (resolvedMedia.fileName?.substringAfterLast('.', "")?.lowercase()) {
+                                                        "mp4", "m4v" -> "video/mp4"
+                                                        "mkv" -> "video/x-matroska"
+                                                        "webm" -> "video/webm"
+                                                        "mov" -> "video/quicktime"
+                                                        "avi" -> "video/x-msvideo"
+                                                        "mpeg", "mpg" -> "video/mpeg"
+                                                        "ts" -> "video/mp2t"
+                                                        "3gp" -> "video/3gpp"
+                                                        else -> "video/mp4"
                                                     }
+                                                    val streamUrl = withContext(Dispatchers.IO) {
+                                                        localStreamServer.serve(
+                                                            resolvedMedia.fileName ?: "conan-video.mp4",
+                                                            mime,
+                                                            session.openApprovedMediaByteSource(resolvedMedia)
+                                                        )
+                                                    }
+                                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(Uri.parse(streamUrl), mime)
+                                                    }
+                                                    startActivity(Intent.createChooser(viewIntent, "اختر مشغّل الفيديو"))
+                                                }.onFailure {
+                                                    Toast.makeText(this@PlayerActivity, "تعذر فتح البث الخارجي: ${it.message}", Toast.LENGTH_LONG).show()
                                                 }
-                                                resultFile.onSuccess { pair ->
-                                                    runCatching {
-                                                        val uri = FileProvider.getUriForFile(this@PlayerActivity, "${BuildConfig.APPLICATION_ID}.fileprovider", pair.second)
-                                                        val mime = pair.first.mimeType?.takeIf { it.startsWith("video/") } ?: when (pair.first.fileName?.substringAfterLast('.', "")?.lowercase()) {
-                                                            "mp4", "m4v" -> "video/mp4"
-                                                            "mkv" -> "video/x-matroska"
-                                                            "webm" -> "video/webm"
-                                                            "mov" -> "video/quicktime"
-                                                            "avi" -> "video/x-msvideo"
-                                                            "mpeg", "mpg" -> "video/mpeg"
-                                                            "ts" -> "video/mp2t"
-                                                            "3gp" -> "video/3gpp"
-                                                            else -> "*/*"
-                                                        }
-                                                        val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                                                        startActivity(Intent.createChooser(intent, "فتح باستخدام"))
-                                                    }.onFailure { Toast.makeText(this@PlayerActivity, "تعذر فتح الملف: ${it.message}", Toast.LENGTH_LONG).show() }
-                                                }.onFailure { Toast.makeText(this@PlayerActivity, "فشل التنزيل: ${it.message}", Toast.LENGTH_LONG).show() }
                                             }
-                                        }) { Text("تنزيل وفتح خارجيًا") }
+                                        }) { Text("فتح في VLC أو مشغّل آخر") }
                                     },
                                     dismissButton = { TextButton(onClick = { askExternal = false }) { Text("إلغاء") } }
                                 )
@@ -268,6 +271,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
 
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        runCatching { localStreamServer.close() }
         super.onDestroy()
     }
 
@@ -380,9 +384,9 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
         }
     }
     LaunchedEffect(player) {
-        delay(30_000L)
+        delay(60_000L)
         if (player.playbackState == Player.STATE_IDLE || (player.playbackState == Player.STATE_BUFFERING && player.currentPosition == 0L)) {
-            playerErrorMessage = "انتهت مهلة انتظار بيانات الفيديو من تيليجرام (30 ثانية)."
+            playerErrorMessage = "لم تصل بيانات الفيديو من تيليجرام خلال 60 ثانية."
             playerError = true
             onPlaybackError()
         }
