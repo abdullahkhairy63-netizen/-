@@ -1,3 +1,4 @@
+// Adapted from Mahmud0808/TeleDrive's LocalStreamServer.kt (Apache-2.0); modified for this app's TDLib byte source.
 package com.dictatoreg.teleconnect.player.stream
 
 import java.io.BufferedInputStream
