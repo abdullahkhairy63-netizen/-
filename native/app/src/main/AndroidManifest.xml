@@ -22,6 +22,7 @@
                 android:resource="@xml/telegram_file_paths" />
         </provider>
         <activity android:name=".manga.MangaPdfReaderActivity" android:exported="false" />
+        <activity android:name=".manga.MangaImageReaderActivity" android:exported="false" />
         <activity android:name=".telegram.TelegramAccountLoginActivity" android:exported="false" />
         <activity android:name=".StaffManagementActivity" android:exported="false" />
         <activity android:name=".OwnerSetupActivity" android:exported="false" />

@@ -99,7 +99,7 @@ class MangaPdfReaderActivity : ComponentActivity() {
                 }
                 check(remote.mimeType.equals("application/pdf", ignoreCase = true) ||
                     remote.fileName.orEmpty().endsWith(".pdf", ignoreCase = true)) { "الملف المرتبط بالفصل ليس PDF صالحًا." }
-                val file = withTimeout(5 * 60_000L) {
+                val file = withTimeout(30 * 60_000L) {
                     withContext(Dispatchers.IO) { session.downloadApprovedMedia(remote) }
                 }
                 check(file.isFile && file.length() > 0L) { "تعذر تنزيل ملف الفصل من تيليجرام." }
