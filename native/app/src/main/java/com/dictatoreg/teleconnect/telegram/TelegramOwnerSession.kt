@@ -281,7 +281,7 @@ class TelegramUserSession(context: Context) {
                         position < start || position + wanted > end
                     ) {
                         sendAwait<TdApi.File>(
-                            TdApi.DownloadFile(media.fileId, 32, position, 0L, false)
+                            TdApi.DownloadFile(media.fileId, 32, position, TelegramDownloadWindow.limit(position, length), false)
                         )
                     }
                 }

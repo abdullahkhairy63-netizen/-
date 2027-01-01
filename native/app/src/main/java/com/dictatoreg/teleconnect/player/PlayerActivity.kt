@@ -351,10 +351,17 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
         onDispose { player.removeListener(listener); player.release() }
     }
     DisposableEffect(player, lifecycleOwner) {
+        var resumeAfterForeground = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> player.pause()
-                Lifecycle.Event.ON_RESUME -> if (isPlaying) player.play()
+                Lifecycle.Event.ON_PAUSE -> {
+                    resumeAfterForeground = player.isPlaying
+                    player.pause()
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (resumeAfterForeground) player.play()
+                    resumeAfterForeground = false
+                }
                 else -> Unit
             }
         }

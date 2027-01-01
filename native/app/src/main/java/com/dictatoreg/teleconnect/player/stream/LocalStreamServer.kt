@@ -106,7 +106,8 @@ class LocalStreamServer : AutoCloseable {
                     val bytes = runBlocking {
                         entry.lock.withLock { entry.source.read(position, count) }
                     }
-                    if (bytes.isEmpty()) break
+                    if (bytes.isEmpty()) throw java.io.IOException("Media byte source ended before the requested HTTP range")
+                    check(bytes.size <= count) { "Media byte source returned more bytes than requested" }
                     output.write(bytes)
                     position += bytes.size
                 }

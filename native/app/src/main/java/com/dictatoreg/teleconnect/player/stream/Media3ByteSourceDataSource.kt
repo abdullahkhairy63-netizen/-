@@ -58,7 +58,7 @@ class Media3ByteSourceDataSource(
         val activeSource = source ?: throw IOException("Media byte source is not open")
         val requested = minOf(length.toLong(), remaining).toInt()
         val bytes = runSource("read") { activeSource.read(position, requested) }
-        if (bytes.isEmpty()) return C.RESULT_END_OF_INPUT
+        if (bytes.isEmpty()) throw IOException("Telegram byte source ended before the declared media length")
         if (bytes.size > requested) throw IOException("Byte source returned more data than requested")
         bytes.copyInto(buffer, offset)
         position += bytes.size
