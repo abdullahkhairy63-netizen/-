@@ -79,7 +79,7 @@ class LocalStreamServer : AutoCloseable {
                     return
                 }
                 val size = runBlocking { entry.lock.withLock { entry.source.size() } }
-                val range = request.range?.let { parseRange(it, size) }
+                val range = request.range?.let { HttpByteRangeParser.parse(it, size) }
                 if (request.range != null && range == null) {
                     writeHead(output, "416 Range Not Satisfiable", listOf(
                         "Content-Range" to "bytes */$size",
@@ -142,23 +142,6 @@ class LocalStreamServer : AutoCloseable {
             if (bytes.size() > MAX_LINE) return null
             bytes.write(next)
         }
-    }
-
-    private fun parseRange(header: String, size: Long): LongRange? {
-        val spec = header.trim().takeIf { it.startsWith("bytes=") }
-            ?.removePrefix("bytes=")?.substringBefore(',')?.trim() ?: return null
-        if (size <= 0L) return null
-        val dash = spec.indexOf('-')
-        if (dash < 0) return null
-        val first = spec.substring(0, dash)
-        val last = spec.substring(dash + 1)
-        if (first.isEmpty()) {
-            val suffix = last.toLongOrNull()?.takeIf { it > 0L } ?: return null
-            return (size - suffix).coerceAtLeast(0L)..(size - 1L)
-        }
-        val start = first.toLongOrNull()?.takeIf { it >= 0L && it < size } ?: return null
-        val end = last.toLongOrNull()?.coerceAtMost(size - 1L) ?: (size - 1L)
-        return if (end < start) null else start..end
     }
 
     private fun writeHead(output: BufferedOutputStream, status: String, headers: List<Pair<String, String>>) {

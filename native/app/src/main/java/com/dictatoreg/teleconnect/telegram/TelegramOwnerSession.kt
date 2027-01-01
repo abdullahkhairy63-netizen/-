@@ -149,46 +149,45 @@ class TelegramUserSession(context: Context) {
     /** Resolve a Telegram message using this device's own signed-in account. The account must have access to the private storage channel. */
     suspend fun resolveApprovedMessage(chatId: Long, messageId: Long): RemoteMedia = withContext(Dispatchers.IO) {
         check(status.state == AuthState.READY) { "Telegram account is not authorized" }
+        // catalog_media.telegram_message_id is written by the Telegram Bot API webhook.
+        // TDLib uses its own channel message identifier: Bot API message_id * 2^20.
+        val tdlibMessageId = TelegramMessageIds.botApiToTdlib(messageId)
         val message = runCatching {
-            sendAwait<TdApi.Message>(TdApi.GetMessage(chatId, messageId))
+            sendAwait<TdApi.Message>(TdApi.GetMessage(chatId, tdlibMessageId))
         }.getOrElse { cachedLookupError ->
-            // from_message_id must identify a message already known to TDLib.
-            // A fresh install may not have this post cached, so page from the newest
-            // history entry instead of passing the uncached target ID to GetChatHistory.
+            // GetMessage is a cache lookup. On a fresh TDLib database, search server-side
+            // and follow TDLib's next_from_message_id cursor exactly as returned.
             val chat = sendAwait<TdApi.Chat>(TdApi.GetChat(chatId))
-            // SearchChatMessages is the same server-backed lookup used by TeleDrive.
-            // GetChatHistory with from_message_id=0 and offset=-1 can be rejected by TDLib
-            // on a fresh session, even though the channel itself is accessible.
             var cursor = 0L
+            val visitedCursors = mutableSetOf<Long>()
             var found: TdApi.Message? = null
-            var previousOldest = -1L
             var pages = 0
             var scannedMessages = 0
             var newestSeen = 0L
             var oldestSeen = 0L
             while (found == null && pages < 100) {
                 val page = sendAwait<TdApi.FoundChatMessages>(
-                    TdApi.SearchChatMessages(chatId, null, "", null, cursor, if (cursor == 0L) 0 else -1, 100, null)
+                    TdApi.SearchChatMessages(chatId, null, "", null, cursor, 0, 100, null)
                 )
                 val messages = page.messages
                 scannedMessages += messages.size
-                if (messages.isNotEmpty()) {
-                    newestSeen = maxOf(newestSeen, messages.maxOf { it.id })
-                    val oldest = messages.minOf { it.id }
-                    oldestSeen = if (oldestSeen == 0L) oldest else minOf(oldestSeen, oldest)
-                    found = messages.firstOrNull { it.id == messageId }
-                    if (found != null) break
-                    if (oldest == previousOldest || oldest <= 0L || oldest < messageId) break
-                    previousOldest = oldest
-                    cursor = oldest
-                    pages++
-                } else break
+                if (messages.isEmpty()) break
+                newestSeen = maxOf(newestSeen, messages.maxOf { it.id })
+                val oldest = messages.minOf { it.id }
+                oldestSeen = if (oldestSeen == 0L) oldest else minOf(oldestSeen, oldest)
+                found = messages.firstOrNull { it.id == tdlibMessageId }
+                if (found != null) break
+
+                val nextCursor = page.nextFromMessageId
+                if (nextCursor == 0L || nextCursor == cursor || !visitedCursors.add(nextCursor)) break
+                cursor = nextCursor
+                pages++
             }
             found ?: throw IllegalStateException(
                 if (scannedMessages == 0) {
                     "تيليجرام اتصل بقناة «${chat.title}» لكنه لم يُرجع أي رسائل. تأكد أن حسابك عضو في قناة التخزين وأن القناة لم تُنقل أو تُستبدل."
                 } else {
-                    "لم يعثر تيليجرام على الرسالة $messageId داخل «${chat.title}». تمت مراجعة $scannedMessages رسالة (من $oldestSeen إلى $newestSeen). قد تكون الرسالة حُذفت أو أن رقمها المسجل قديم."
+                    "لم يعثر تيليجرام على الرسالة $messageId (TDLib: $tdlibMessageId) داخل «${chat.title}». تمت مراجعة $scannedMessages رسالة (من $oldestSeen إلى $newestSeen). قد تكون الرسالة حُذفت أو أن رقمها المسجل قديم."
                 },
                 cachedLookupError
             )

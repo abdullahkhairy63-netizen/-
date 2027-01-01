@@ -2,7 +2,7 @@ name: Detective Conan Native Android CI
 
 on:
   push:
-    branches: [main, "feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild"]
+    branches: [main, "feature/teleconnect-rebuild", "feature/detective-conan-mega-rebuild", "fix/detective-conan-media-pipeline"]
     paths:
       - "native/**"
       - "supabase/**"
@@ -58,7 +58,7 @@ jobs:
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-        run: gradle -p native :app:assembleDebug --stacktrace
+        run: gradle -p native :app:testDebugUnitTest :app:assembleDebug --stacktrace
       - name: Upload universal debug APK
         uses: actions/upload-artifact@v4
         with:
