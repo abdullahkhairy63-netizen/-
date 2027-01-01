@@ -265,10 +265,10 @@ class TelegramUserSession(context: Context) {
                     val local = file.local
                     if (local?.isDownloadingCompleted == true) {
                         // TDLib can retain a stale "completed" flag after its cache file
-                        // has been removed. Treat completion as readable only while the
-                        // actual local file still exists; otherwise request this range again.
+                        // has been removed. Do not fall through to downloadedPrefixSize:
+                        // it may still report the old full size for a missing local file.
                         val path = local.path
-                        if (!path.isNullOrBlank() && File(path).isFile) return true
+                        return !path.isNullOrBlank() && File(path).isFile
                     }
                     val start = local?.downloadOffset ?: 0L
                     val end = start + (local?.downloadedPrefixSize ?: 0L)
