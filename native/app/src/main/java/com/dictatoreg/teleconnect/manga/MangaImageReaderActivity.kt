@@ -135,6 +135,7 @@ private fun MangaImageReaderScreen(
     var pageFile by remember(pages) { mutableStateOf<File?>(null) }
     var loading by remember(pages) { mutableStateOf(false) }
     var error by remember(pages) { mutableStateOf<String?>(null) }
+    var retryToken by remember(pages) { mutableIntStateOf(0) }
     var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
     var translateX by remember(pageIndex) { mutableFloatStateOf(0f) }
     var translateY by remember(pageIndex) { mutableFloatStateOf(0f) }
@@ -144,7 +145,7 @@ private fun MangaImageReaderScreen(
         translateY += panChange.y
     }
 
-    LaunchedEffect(pageIndex, pages) {
+    LaunchedEffect(pageIndex, pages, retryToken) {
         loading = true
         error = null
         pageFile = null
@@ -183,7 +184,7 @@ private fun MangaImageReaderScreen(
                 loading -> Text("جارٍ تحميل الصفحة ${pages[pageIndex].pageNumber}…", color = Color(0xFFB8C7DC))
                 error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(error.orEmpty(), color = Color(0xFFFF8A8A))
-                    Button(onClick = { pageIndex = pageIndex }) { Text("إعادة المحاولة") }
+                    Button(onClick = { retryToken++ }) { Text("إعادة المحاولة") }
                 }
                 pageFile != null -> AsyncImage(
                     model = pageFile,

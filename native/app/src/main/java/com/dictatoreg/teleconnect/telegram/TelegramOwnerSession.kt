@@ -158,8 +158,7 @@ class TelegramUserSession(context: Context) {
             // GetMessage is a cache lookup. On a fresh TDLib database, search server-side
             // and follow TDLib's next_from_message_id cursor exactly as returned.
             val chat = sendAwait<TdApi.Chat>(TdApi.GetChat(chatId))
-            var cursor = 0L
-            val visitedCursors = mutableSetOf<Long>()
+            val pagination = TelegramMessagePagination()
             var found: TdApi.Message? = null
             var pages = 0
             var scannedMessages = 0
@@ -167,7 +166,7 @@ class TelegramUserSession(context: Context) {
             var oldestSeen = 0L
             while (found == null && pages < 100) {
                 val page = sendAwait<TdApi.FoundChatMessages>(
-                    TdApi.SearchChatMessages(chatId, null, "", null, cursor, 0, 100, null)
+                    TdApi.SearchChatMessages(chatId, null, "", null, pagination.fromMessageId, 0, 100, null)
                 )
                 val messages = page.messages
                 scannedMessages += messages.size
@@ -178,9 +177,7 @@ class TelegramUserSession(context: Context) {
                 found = messages.firstOrNull { it.id == tdlibMessageId }
                 if (found != null) break
 
-                val nextCursor = page.nextFromMessageId
-                if (nextCursor == 0L || nextCursor == cursor || !visitedCursors.add(nextCursor)) break
-                cursor = nextCursor
+                if (!pagination.advance(page.nextFromMessageId)) break
                 pages++
             }
             found ?: throw IllegalStateException(
