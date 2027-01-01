@@ -263,7 +263,13 @@ class TelegramUserSession(context: Context) {
                 var state = sendAwait<TdApi.File>(TdApi.GetFile(media.fileId))
                 fun covers(file: TdApi.File): Boolean {
                     val local = file.local
-                    if (local?.isDownloadingCompleted == true) return true
+                    if (local?.isDownloadingCompleted == true) {
+                        // TDLib can retain a stale "completed" flag after its cache file
+                        // has been removed. Treat completion as readable only while the
+                        // actual local file still exists; otherwise request this range again.
+                        val path = local.path
+                        if (!path.isNullOrBlank() && File(path).isFile) return true
+                    }
                     val start = local?.downloadOffset ?: 0L
                     val end = start + (local?.downloadedPrefixSize ?: 0L)
                     return position >= start && position + wanted <= end
