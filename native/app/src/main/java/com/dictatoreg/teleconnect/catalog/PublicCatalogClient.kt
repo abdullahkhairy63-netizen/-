@@ -232,8 +232,9 @@ class PublicCatalogClient(
             ?: return EpisodeMedia(emptyList(), "هذا المحتوى غير منشور في المكتبة المركزية.")
 
         val mediaFilters = mutableListOf(
-            "select" to "id,quality_label,telegram_chat_id,telegram_message_id,status",
+            "select" to "id,media_kind,quality_label,telegram_chat_id,telegram_message_id,status",
             "status" to "eq.approved",
+            "media_kind" to "eq.video",
             "order" to "quality_label.asc"
         )
         if (standalone) {
@@ -258,7 +259,7 @@ class PublicCatalogClient(
         val qualities = buildList {
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: continue
-                if (row.optString("status") != "approved") continue
+                if (row.optString("status") != "approved" || row.optString("media_kind") != "video") continue
                 val chatId = row.optString("telegram_chat_id").toLongOrNull()
                 val messageId = row.optString("telegram_message_id").toLongOrNull()
                 if (chatId == null || chatId == 0L || messageId == null || messageId <= 0L) continue
