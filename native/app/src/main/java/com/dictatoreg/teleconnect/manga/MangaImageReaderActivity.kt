@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import coil.compose.AsyncImage
@@ -44,6 +43,7 @@ import com.dictatoreg.teleconnect.BuildConfig
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import com.dictatoreg.teleconnect.telegram.fetchPlatformStorageChannel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -151,7 +151,7 @@ private fun MangaImageReaderScreen(
         pageFile = null
         val page = pages[pageIndex]
         val result = withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val remote = session.resolveApprovedMessage(page.chatId, page.messageId)
                 val mime = remote.mimeType.orEmpty().lowercase()
                 val extension = remote.fileName.orEmpty().substringAfterLast('.', "").lowercase()
@@ -163,7 +163,11 @@ private fun MangaImageReaderScreen(
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.absolutePath, bounds)
                 check(bounds.outWidth > 0 && bounds.outHeight > 0) { "تعذر قراءة بيانات صورة الصفحة." }
-                file
+                Result.success(file)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
             }
         }
         result.onSuccess { pageFile = it }

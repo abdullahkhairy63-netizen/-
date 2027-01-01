@@ -114,3 +114,18 @@ Updated: 2026-12-26
 - `content-workflow` checks Telegram `getWebhookInfo` and repairs the webhook before creating a new upload request, preserving pending updates. Live Supabase Edge Function versions: `telegram-webhook` v9 and `content-workflow` v4.
 - Fresh catalog reset: all previously published numbered entries were archived, standalone published news items were archived, and approved media references were retired. The structural roots `conan-episodes` and `conan-manga` remain published. Telegram channel files and historical request/submission records were not deleted.
 - GitHub Actions run #487 for commit `3162b4bb09c33f90caf0f9b4f58e591e83568553` is the validation/release gate. Do not claim physical-device playback until VLC/AST and in-app playback are tested on a real Android device.
+
+
+## 2027-01-01 — media pipeline diagnosis and repair branch
+
+- Created isolated branch `fix/detective-conan-media-pipeline` from `feature/detective-conan-mega-rebuild`; no changes were made to the development branch or main.
+- Read-only production snapshot: the Conan series item is published; episode 1 is the only published episode entry and has two approved video references in storage channel `-1005871162289` (Bot API message IDs 62 and 63). Episode 2 and episode 1225 are archived. The manga item is published, but both chapter entries are archived and all five PDF media references are retired; there are zero approved PDFs and zero published manga chapters. No production rows were modified.
+- Confirmed the live Telegram webhook stores Bot API `message_id` values directly in `catalog_media.telegram_message_id`. The Android resolver previously passed these values unchanged to TDLib. TDLib channel message identifiers use the Bot API message number multiplied by 1,048,576; for the two active episode references, the TDLib identifiers are 65,011,712 and 66,060,288.
+- Replaced the resolver's message-ID handling and changed history search to use TDLib's returned `next_from_message_id` cursor with offset 0. Added regression tests for conversion and cursor progression.
+- Confirmed the former streaming path requested `DownloadFile(..., limit=0)`, which means an unlimited download from the requested offset. The resolver now requests bounded 1 MiB windows; the byte cache is aligned to that window. Added tests for the bounded window and HTTP 206/416 behavior.
+- Hardened Media3 and local HTTP streaming against premature empty reads; fixed player foreground-resume state handling.
+- Added an image-page manga reader with Telegram download, image validation, stable Telegram-message ordering, previous/next navigation, pinch zoom and pan. The existing PDF reader remains, with a 30-minute download timeout.
+- The catalog client now only exposes approved `video` media as playback qualities. Manga image pages remain separate from PDF assets.
+- GitHub Actions run 492 for commit `507a3d3d8ddccf6a39736b0f3de4893d6e8f1e98` passed: Supabase Edge Function type-check, `:app:testDebugUnitTest`, and `:app:assembleDebug`; debug artifact uploaded. This is build/unit-test evidence only, not physical-device playback verification.
+- No production database migration or update was executed. No Telegram channel/message, owner/staff record, signing key, release credential, or unrelated branch was modified.
+- Remaining acceptance tests: actual TDLib retrieval with the signed-in owner/viewer account, Media3 video/audio synchronization and seek on device, VLC/AST playback, a real PDF, and a real manga image chapter. Do not claim these passed until tested on a physical device.

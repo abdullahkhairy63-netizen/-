@@ -8,7 +8,7 @@ class BufferedMediaByteSource(
     private val source: MediaByteSource,
     private val chunkSize: Int = DEFAULT_CHUNK_SIZE
 ) : MediaByteSource {
-    init { require(chunkSize in 16 * 1024..2 * 1024 * 1024) }
+    init { require(chunkSize in 16 * 1024..MAX_READ_AHEAD_BYTES) }
 
     private var buffer = ByteArray(0)
     private var bufferStart = -1L
@@ -19,7 +19,9 @@ class BufferedMediaByteSource(
         require(position >= 0L && count >= 0)
         if (count == 0) return ByteArray(0)
         if (!holds(position)) {
-            val requested = maxOf(count, chunkSize)
+            // Keep the cache window aligned with the bounded TDLib download window.
+            // Returning a partial read is valid; the caller will request the next window.
+            val requested = minOf(maxOf(count, chunkSize), MAX_READ_AHEAD_BYTES)
             val chunk = source.read(position, requested)
             if (chunk.isEmpty()) return chunk
             buffer = chunk
@@ -40,5 +42,8 @@ class BufferedMediaByteSource(
         source.close()
     }
 
-    private companion object { const val DEFAULT_CHUNK_SIZE = 256 * 1024 }
+    private companion object {
+        const val DEFAULT_CHUNK_SIZE = 1024 * 1024
+        const val MAX_READ_AHEAD_BYTES = 1024 * 1024
+    }
 }

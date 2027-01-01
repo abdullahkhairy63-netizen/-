@@ -321,9 +321,12 @@ class PublicCatalogClient(
                 if (chatId == 0L || messageId <= 0L) continue
                 add(MangaMediaAsset(id, kind, chatId, messageId, row.optInt("page_number", 0).takeIf { it > 0 }))
             }
-        }.sortedWith(compareBy<MangaMediaAsset> { if (it.mediaKind == "manga_pdf") 0 else 1 }
-            .thenBy { it.pageNumber ?: Int.MAX_VALUE }
-            .thenBy { it.telegramMessageId })
+        }.let { media ->
+            media.filter { it.mediaKind == "manga_pdf" } +
+                MangaPageOrdering.sortByTelegramMessageId(media.filter { it.mediaKind == "manga_page" }) {
+                    it.telegramMessageId
+                }
+        }
         val hasPdf = media.any { it.mediaKind == "manga_pdf" }
         return MangaMediaResult(media, when {
             hasPdf -> null

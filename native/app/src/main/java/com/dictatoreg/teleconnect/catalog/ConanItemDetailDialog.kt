@@ -250,9 +250,9 @@ fun ConanItemDetailDialog(
 
                 if (item.kind.lowercase() == "chapter") {
                     val pdf = mangaMedia.firstOrNull { it.mediaKind == "manga_pdf" }
-                    val imagePages = mangaMedia.filter { it.mediaKind == "manga_page" }
-                        .sortedWith(compareBy<PublicCatalogClient.MangaMediaAsset> { it.pageNumber ?: Int.MAX_VALUE }
-                            .thenBy { it.telegramMessageId })
+                    val imagePages = MangaPageOrdering.sortByTelegramMessageId(
+                        mangaMedia.filter { it.mediaKind == "manga_page" }
+                    ) { it.telegramMessageId }
                     Surface(Modifier.fillMaxWidth(), color = DetailPanel, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("قراءة الفصل", color = Color(0xFFF4F7FC), fontWeight = FontWeight.Bold)
@@ -271,7 +271,7 @@ fun ConanItemDetailDialog(
                                                         .putExtra(com.dictatoreg.teleconnect.manga.MangaImageReaderActivity.EXTRA_TITLE, item.title)
                                                         .putExtra(com.dictatoreg.teleconnect.manga.MangaImageReaderActivity.EXTRA_PAGE_CHAT_IDS, imagePages.map { it.telegramChatId }.toLongArray())
                                                         .putExtra(com.dictatoreg.teleconnect.manga.MangaImageReaderActivity.EXTRA_PAGE_MESSAGE_IDS, imagePages.map { it.telegramMessageId }.toLongArray())
-                                                        .putExtra(com.dictatoreg.teleconnect.manga.MangaImageReaderActivity.EXTRA_PAGE_NUMBERS, imagePages.map { it.pageNumber ?: 0 }.toIntArray())
+                                                        .putExtra(com.dictatoreg.teleconnect.manga.MangaImageReaderActivity.EXTRA_PAGE_NUMBERS, IntArray(imagePages.size) { it + 1 })
                                                 )
                                             }
                                         },
