@@ -11,7 +11,7 @@ This document supersedes earlier Cloudflare, separate-news-channel and reply-thr
 
 The product is **المتحري الصغير | Detective Conan**, focused on Detective Conan. It is not a generic anime library or a TeleDrive file browser.
 
-Viewer sections include episodes, manga, movies, specials/OVA, news, events and characters. The app keeps the approved Conan visual identity and built-in player.
+Viewer sections include episodes, manga, movies, specials/OVA, news and characters. Events, posts and quizzes are excluded from top-level navigation. The app keeps the approved Conan visual identity and built-in player.
 
 ## 2. Backend and storage
 
