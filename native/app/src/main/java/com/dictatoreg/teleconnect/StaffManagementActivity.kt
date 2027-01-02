@@ -232,6 +232,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
     var characterName by remember { mutableStateOf("") }
     var characterBiography by remember { mutableStateOf("") }
     var characterImageUrl by remember { mutableStateOf("") }
+    var showCharacterForm by remember { mutableStateOf(false) }
 
 
     suspend fun refresh(current: StaffSession) {
@@ -353,6 +354,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
             characterName = ""
             characterBiography = ""
             characterImageUrl = ""
+            showCharacterForm = false
             refresh(current)
             message = "تمت إضافة الشخصية ونشرها في دليل الشخصيات."
         }
@@ -457,16 +459,22 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
             ) {
                 if (adminPanel == "upload" && current.role in listOf("owner", "administrator")) {
                     item {
+                        OutlinedButton(onClick = { showCharacterForm = !showCharacterForm },
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text(if (showCharacterForm) "إغلاق إضافة شخصية" else "إضافة شخصية جديدة")
+                        }
+                    }
+                    if (showCharacterForm) item {
                         Card(Modifier.fillMaxWidth().animateContentSize()) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Text("إضافة شخصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("بيانات الشخصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 OutlinedTextField(characterName, { characterName = it }, Modifier.fillMaxWidth(),
                                     label = { Text("اسم الشخصية") }, singleLine = true)
                                 OutlinedTextField(characterBiography, { characterBiography = it }, Modifier.fillMaxWidth(),
                                     label = { Text("نبذة الشخصية") }, minLines = 3)
                                 OutlinedTextField(characterImageUrl, { characterImageUrl = it }, Modifier.fillMaxWidth(),
                                     label = { Text("رابط صورة الشخصية (اختياري)") }, singleLine = true)
-                                Button(onClick = { createCharacter() }, enabled = !busy && current.role in listOf("owner", "administrator"),
+                                Button(onClick = { createCharacter() }, enabled = !busy,
                                     modifier = Modifier.fillMaxWidth()) { Text("إضافة ونشر الشخصية") }
                             }
                         }
