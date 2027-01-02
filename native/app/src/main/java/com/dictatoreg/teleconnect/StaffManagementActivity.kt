@@ -13,6 +13,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.activity.compose.setContent
 import android.os.Bundle
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
