@@ -62,10 +62,7 @@ private val sections = listOf(
     ConanSection("OVA و ONA", "الأعمال الأصلية والقصيرة", "ova", "◇"),
     ConanSection("المانجا", "المجلدات والفصول", "manga", "▤"),
     ConanSection("الشخصيات", "دليل شخصيات كونان", "characters", "♙"),
-    ConanSection("المسابقات", "اختبر معلوماتك", "trivia", "؟"),
-    ConanSection("الأخبار", "آخر مستجدات كونان", "news", "◉"),
-    ConanSection("المنشورات", "إعلانات ومشاركات المنصة", "posts", "▤"),
-    ConanSection("الأحداث", "فعاليات ومناسبات كونان", "events", "◈")
+    ConanSection("الأخبار", "آخر مستجدات كونان", "news", "◉")
 )
 
 class MainActivity : ComponentActivity() {
@@ -638,7 +635,6 @@ private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (
                 Text("داخل المكتبة", color = InkText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricTile("الشخصيات", catalog?.characters?.size, Modifier.weight(1f))
-                    MetricTile("المسابقات", catalog?.trivia?.size, Modifier.weight(1f))
                     MetricTile("المانجا", catalog?.manga?.size, Modifier.weight(1f))
                 }
                 when {
@@ -995,7 +991,7 @@ private fun EmptyMessage(message: String) {
 private fun BottomNavigation(current: String, onSelect: (String) -> Unit) {
     Surface(color = Panel, shadowElevation = 14.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Hairline)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-            listOf(Triple("home", "⌂", "الرئيسية"), Triple("history", "◷", "المشاهدة"), Triple("favorites", "♡", "المفضلة"), Triple("search", "⌕", "بحث"), Triple("settings", "⚙", "حسابي")).forEach { item ->
+            listOf(Triple("home", "⌂", "الرئيسية"), Triple("history", "◷", "المشاهدة"), Triple("favorites", "♡", "المفضلة"), Triple("settings", "⚙", "حسابي")).forEach { item ->
                 val key = item.first
                 val glyph = item.second
                 val label = item.third
