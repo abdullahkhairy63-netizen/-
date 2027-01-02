@@ -12,6 +12,21 @@ async function telegram(token: string, method: string, payload: Record<string, u
   return result.result;
 }
 
+async function deleteRequestPrompt(db: ReturnType<typeof createClient>, requestId: string): Promise<boolean> {
+  const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
+  if (!botToken) return false;
+  const { data, error } = await db.schema("content_workflow").from("requests")
+    .select("telegram_chat_id,telegram_request_message_id").eq("id", requestId).maybeSingle();
+  if (error || !data?.telegram_chat_id || !data?.telegram_request_message_id) return false;
+  try {
+    await telegram(botToken, "deleteMessage", {
+      chat_id: data.telegram_chat_id,
+      message_id: data.telegram_request_message_id,
+    });
+    return true;
+  } catch { return false; }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const url = Deno.env.get("SUPABASE_URL") ?? "";
@@ -38,6 +53,24 @@ Deno.serve(async (req: Request) => {
   const canSubmit = ["owner", "administrator", "editor"].includes(actor.role);
   const canReview = ["owner", "administrator", "editor"].includes(actor.role);
   const canPublish = ["owner", "administrator"].includes(actor.role);
+
+  if (action === "create_character") {
+    if (!canPublish) return json({ error: "forbidden" }, 403);
+    const name = String(body.name ?? "").trim();
+    const biography = String(body.biography ?? "").trim();
+    const imageUrl = String(body.image_url ?? "").trim();
+    if (name.length < 2 || name.length > 80 || biography.length > 4000 ||
+        (imageUrl && (!imageUrl.startsWith("https://") || imageUrl.length > 2048))) {
+      return json({ error: "invalid_character_data" }, 400);
+    }
+    const slug = "conan-character-" + crypto.randomUUID().replaceAll("-", "");
+    const { data, error } = await db.from("character_profiles").insert({
+      id: crypto.randomUUID(), slug, name, biography: biography || null,
+      image_url: imageUrl || null, status: "published", published_at: new Date().toISOString(),
+    }).select("id,name").single();
+    if (error || !data) return json({ error: "character_create_failed" }, 500);
+    return json({ ok: true, character: data });
+  }
 
   if (action === "create_request") {
     if (!canSubmit) return json({ error: "forbidden" }, 403);
@@ -156,15 +189,30 @@ Deno.serve(async (req: Request) => {
       id: "item:" + String(item.id), target_type: "item", target_id: String(item.id),
       title: String(item.title ?? "محتوى"), subtitle: String(item.content_type ?? "content"),
     }));
-    return json({ items: [...entryItems, ...standaloneItems] });
+    const { data: characters, error: charactersError } = await db.from("character_profiles")
+      .select("id,name").eq("status", "published").order("name", { ascending: true }).limit(200);
+    if (charactersError) return json({ error: "catalog_read_failed" }, 500);
+    const characterItems = (characters ?? []).map((character: Record<string, any>) => ({
+      id: "character:" + String(character.id), target_type: "character", target_id: String(character.id),
+      title: String(character.name ?? "شخصية"), subtitle: "شخصية",
+    }));
+    return json({ items: [...entryItems, ...standaloneItems, ...characterItems] });
   }
 
   if (action === "archive_catalog") {
     if (!canPublish) return json({ error: "forbidden" }, 403);
     const targetType = String(body.target_type ?? "");
     const targetId = String(body.target_id ?? "");
-    if (!targetId || !["entry", "item"].includes(targetType)) return json({ error: "invalid_catalog_target" }, 400);
-    if (targetType === "entry") {
+    if (!targetId || !["entry", "item", "character"].includes(targetType)) return json({ error: "invalid_catalog_target" }, 400);
+    if (targetType === "character") {
+      const { data: character, error: characterError } = await db.from("character_profiles")
+        .select("id,status").eq("id", targetId).maybeSingle();
+      if (characterError || !character) return json({ error: "catalog_item_not_found" }, 404);
+      if (character.status !== "published") return json({ error: "catalog_item_not_published" }, 409);
+      const { error: archiveError } = await db.from("character_profiles")
+        .update({ status: "archived", updated_at: new Date().toISOString() }).eq("id", targetId);
+      if (archiveError) return json({ error: "catalog_archive_failed" }, 500);
+    } else if (targetType === "entry") {
       const { data: entry, error: entryError } = await db.from("catalog_entries")
         .select("id,status").eq("id", targetId).maybeSingle();
       if (entryError || !entry) return json({ error: "catalog_item_not_found" }, 404);
@@ -221,7 +269,8 @@ Deno.serve(async (req: Request) => {
       if ((error.message ?? "").includes("invalid_request_state")) return json({ error: "invalid_request_state" }, 409);
       return json({ error: "request_cancel_failed" }, 500);
     }
-    return json(data ?? { ok: true });
+    const deleted = await deleteRequestPrompt(db, requestId);
+    return json({ ...(data ?? { ok: true }), request_message_deleted: deleted });
   }
   if (action === "verify_request") {
     if (!canPublish) return json({ error: "forbidden" }, 403);
@@ -244,7 +293,8 @@ Deno.serve(async (req: Request) => {
       if (code.includes("invalid_request_state")) return json({ error: "invalid_request_state" }, 409);
       return json({ error: "content_publish_failed" }, 500);
     }
-    return json(data ?? { ok: true });
+    const deleted = await deleteRequestPrompt(db, requestId);
+    return json({ ...(data ?? { ok: true }), request_message_deleted: deleted });
   }
   return json({ error: "unknown_action" }, 400);
 });
