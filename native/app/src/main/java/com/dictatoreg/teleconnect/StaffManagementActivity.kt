@@ -421,8 +421,8 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 if (isManager) {
                     add("published" to "المحتوى المنشور")
                     add("team" to "إدارة الفريق")
-                    add("settings" to "إعدادات القناة")
                 }
+                if (current.role == "owner") add("settings" to "إعدادات القناة")
                 add("design" to "استوديو التصميم")
             }
             Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -449,7 +449,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 modifier = Modifier.weight(1f).fillMaxWidth().animateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (adminPanel == "upload" && current.role in listOf("owner", "administrator", "editor")) {
+                if (adminPanel == "upload" && current.role in listOf("owner", "administrator")) {
                     item {
                         Card(Modifier.fillMaxWidth().animateContentSize()) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -462,7 +462,6 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                                     label = { Text("رابط صورة الشخصية (اختياري)") }, singleLine = true)
                                 Button(onClick = { createCharacter() }, enabled = !busy && current.role in listOf("owner", "administrator"),
                                     modifier = Modifier.fillMaxWidth()) { Text("إضافة ونشر الشخصية") }
-                                if (current.role == "editor") Text("إضافة الشخصيات متاحة للمالك والمدير فقط.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -592,6 +591,8 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                             }
                         }
                     }
+                }
+                if (current.role in listOf("owner", "administrator") && adminPanel == "team") {
                     item { Text("طلبات انضمام الفريق", style = MaterialTheme.typography.titleMedium) }
                     if (requests.isEmpty()) item { Text("لا توجد طلبات معلّقة.") }
                     items(requests, key = { it.id }) { row ->
