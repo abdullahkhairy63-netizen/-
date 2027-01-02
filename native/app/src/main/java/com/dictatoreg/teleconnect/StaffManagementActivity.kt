@@ -420,14 +420,16 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
             }
             val isManager = current.role in listOf("owner", "administrator")
             val panels = buildList {
-                add("upload" to "رفع المحتوى")
-                add("requests" to "طلبات المراجعة")
+                if (current.role in listOf("owner", "administrator", "editor")) {
+                    add("upload" to "رفع المحتوى")
+                    add("requests" to "طلبات المراجعة")
+                }
                 if (isManager) {
-                    add("published" to "المحتوى المنشور")
+                    add("published" to "حذف المحتوى المنشور")
                     add("team" to "إدارة الفريق")
                 }
                 if (current.role == "owner") add("settings" to "إعدادات القناة")
-                add("design" to "استوديو التصميم")
+                if (current.role in listOf("owner", "administrator", "editor")) add("design" to "استوديو التصميم")
             }
             Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 panels.chunked(3).forEach { group ->
@@ -574,7 +576,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 if (current.role in listOf("owner", "administrator") && adminPanel == "published") {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("المحتوى المنشور", style = MaterialTheme.typography.titleMedium)
+                            Text("اختر محتوى منشورًا لحذفه", style = MaterialTheme.typography.titleMedium)
                             Text("اختر عنصرًا لإخفائه من التطبيق. ملف تيليجرام الأصلي يظل محفوظًا.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
