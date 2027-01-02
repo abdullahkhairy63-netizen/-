@@ -12,10 +12,10 @@ async function telegram(token: string, method: string, payload: Record<string, u
   return result.result;
 }
 
-async function deleteRequestPrompt(db: ReturnType<typeof createClient>, requestId: string): Promise<boolean> {
+async function deleteRequestPrompt(db: any, requestId: string): Promise<boolean> {
   const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
   if (!botToken) return false;
-  const { data, error } = await db.rpc("get_content_request_prompt", { p_request_id: requestId });
+  const { data, error } = await db.rpc("get_content_request_prompt", { p_request_id: requestId }) as { data: any; error: unknown };
   const prompt = Array.isArray(data) ? data[0] : data;
   if (error || !prompt?.telegram_chat_id || !prompt?.telegram_request_message_id) return false;
   try {
