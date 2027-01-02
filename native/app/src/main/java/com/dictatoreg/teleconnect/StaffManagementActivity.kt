@@ -361,20 +361,24 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
     fun contentAction(action: String, row: ContentRequestRow) {
         val current = session ?: return
         runAction {
-            when (action) {
+            val result = when (action) {
                 "approve" -> api.content("decide_request", current.token, JSONObject().put("request_id", row.id).put("approve", true))
                 "reject" -> api.content("decide_request", current.token, JSONObject().put("request_id", row.id).put("approve", false))
                 "cancel" -> api.content("cancel_request", current.token, JSONObject().put("request_id", row.id))
                 "verify" -> api.content("verify_request", current.token, JSONObject().put("request_id", row.id))
                 "publish" -> api.content("publish_request", current.token, JSONObject().put("request_id", row.id))
+                else -> JSONObject()
             }
             refresh(current)
-            message = when (action) {
-                "approve" -> "تم اعتماد الطلب."
-                "reject" -> "تم رفض الطلب."
-                "verify" -> "تم التحقق من الملفات."
-                "cancel" -> "تم إلغاء طلب الرفع."
-                else -> "تم نشر المحتوى في الكتالوج."
+            val promptDeleted = result.optBoolean("request_message_deleted", true)
+            message = when {
+                action in listOf("cancel", "publish") && !promptDeleted ->
+                    "تمت العملية، لكن تعذر حذف رسالة الطلب تلقائيًا. راجع رسالة الطلب في قناة التخزين."
+                action == "approve" -> "تم اعتماد الطلب."
+                action == "reject" -> "تم رفض الطلب."
+                action == "verify" -> "تم التحقق من الملفات."
+                action == "cancel" -> "تم إلغاء طلب الرفع وحذف رسالته من قناة التخزين."
+                else -> "تم نشر المحتوى وحذف رسالة الطلب من قناة التخزين."
             }
         }
     }
