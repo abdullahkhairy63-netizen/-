@@ -5,6 +5,11 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.activity.ComponentActivity
+import coil.compose.AsyncImage
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.animateContentSize
 import androidx.activity.compose.setContent
 import android.os.Bundle
 import androidx.compose.foundation.layout.*
@@ -223,6 +228,10 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
     var storageTitle by remember { mutableStateOf("المتحري الصغير — التخزين") }
     var storageInvite by remember { mutableStateOf("https://t.me/+XlIG8mVriAszYTE0") }
     var storageRegistered by remember { mutableStateOf(false) }
+    var adminPanel by remember { mutableStateOf("upload") }
+    var characterName by remember { mutableStateOf("") }
+    var characterBiography by remember { mutableStateOf("") }
+    var characterImageUrl by remember { mutableStateOf("") }
 
 
     suspend fun refresh(current: StaffSession) {
@@ -243,6 +252,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                 val rows = api.content("list_requests", current.token).optJSONArray("items") ?: JSONArray()
                 (0 until rows.length()).mapNotNull { i ->
                     val row = rows.optJSONObject(i) ?: return@mapNotNull null
+                    if (row.optString("status") !in setOf("pending", "collecting", "ready_for_review", "approved", "verified")) return@mapNotNull null
                     val entry = row.optJSONObject("entry")
                     val subs = row.optJSONArray("submissions") ?: JSONArray()
                     val summaries = (0 until subs.length()).mapNotNull { index ->
@@ -330,6 +340,24 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
         }
     }
 
+    fun createCharacter() {
+        val current = session ?: return
+        runAction {
+            require(characterName.trim().length in 2..80) { "اكتب اسم الشخصية (من حرفين إلى 80 حرفًا)." }
+            require(characterBiography.length <= 4000) { "النبذة طويلة جدًا." }
+            require(characterImageUrl.isBlank() || characterImageUrl.trim().startsWith("https://")) { "رابط الصورة يجب أن يبدأ بـ https://" }
+            api.content("create_character", current.token, JSONObject()
+                .put("name", characterName.trim())
+                .put("biography", characterBiography.trim())
+                .put("image_url", characterImageUrl.trim()))
+            characterName = ""
+            characterBiography = ""
+            characterImageUrl = ""
+            refresh(current)
+            message = "تمت إضافة الشخصية ونشرها في دليل الشخصيات."
+        }
+    }
+
     fun contentAction(action: String, row: ContentRequestRow) {
         val current = session ?: return
         runAction {
@@ -386,27 +414,79 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                     Text("تسجيل الخروج")
                 }
             }
+            val isManager = current.role in listOf("owner", "administrator")
+            val panels = buildList {
+                add("upload" to "رفع المحتوى")
+                add("requests" to "طلبات المراجعة")
+                if (isManager) {
+                    add("published" to "المحتوى المنشور")
+                    add("team" to "إدارة الفريق")
+                    add("settings" to "إعدادات القناة")
+                }
+                add("design" to "استوديو التصميم")
+            }
+            Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                panels.chunked(3).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        group.forEach { (key, label) ->
+                            val selected = adminPanel == key
+                            if (selected) Button(
+                                onClick = { adminPanel = key },
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp)
+                            ) { Text(label, maxLines = 2, style = MaterialTheme.typography.labelMedium) }
+                            else OutlinedButton(
+                                onClick = { adminPanel = key },
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp)
+                            ) { Text(label, maxLines = 2, style = MaterialTheme.typography.labelMedium) }
+                        }
+                        repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().animateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (current.role in listOf("owner", "administrator", "editor")) {
+                if (adminPanel == "upload" && current.role in listOf("owner", "administrator", "editor")) {
+                    item {
+                        Card(Modifier.fillMaxWidth().animateContentSize()) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Text("إضافة شخصية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                OutlinedTextField(characterName, { characterName = it }, Modifier.fillMaxWidth(),
+                                    label = { Text("اسم الشخصية") }, singleLine = true)
+                                OutlinedTextField(characterBiography, { characterBiography = it }, Modifier.fillMaxWidth(),
+                                    label = { Text("نبذة الشخصية") }, minLines = 3)
+                                OutlinedTextField(characterImageUrl, { characterImageUrl = it }, Modifier.fillMaxWidth(),
+                                    label = { Text("رابط صورة الشخصية (اختياري)") }, singleLine = true)
+                                Button(onClick = { createCharacter() }, enabled = !busy && current.role in listOf("owner", "administrator"),
+                                    modifier = Modifier.fillMaxWidth()) { Text("إضافة ونشر الشخصية") }
+                                if (current.role == "editor") Text("إضافة الشخصيات متاحة للمالك والمدير فقط.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                if (adminPanel == "design") {
+                    item { PosterDesignPanel() }
+                }
+                if (current.role in listOf("owner", "administrator", "editor") && adminPanel == "upload") {
                     item {
                         StaffNumberedSlots(
                             busy = busy,
                             onCreateRequest = { kind, number -> createContentRequest(kind, number) },
                             onCreateStandalone = { kind ->
                                 val title = when (kind) {
-                                    "news" -> "خبر جديد"; "movie" -> "فيلم جديد"; "special" -> "حلقة خاصة جديدة"; else -> "حدث جديد"
+                                    "news" -> "خبر جديد"; "movie" -> "فيلم جديد"; "special" -> "حلقة خاصة جديدة"; "ova" -> "OVA جديدة"; else -> "محتوى جديد"
                                 }
                                 createContentRequest(kind, title = title)
                             }
                         )
                     }
                 }
-                if (current.role == "owner") {
+                if (current.role == "owner" && adminPanel == "settings") {
                     item {
-                        Card(Modifier.fillMaxWidth()) {
+                        Card(Modifier.fillMaxWidth().animateContentSize()) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("ربط قناة التخزين", style = MaterialTheme.typography.titleMedium)
                                 Text("أدخل بيانات القناة الخاصة، ثم سجّلها في Supabase وتحقق من صلاحيات البوت.")
@@ -457,7 +537,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                         }
                     }
                 }
-                if (current.role in listOf("owner", "administrator", "editor")) {
+                if (current.role in listOf("owner", "administrator", "editor") && adminPanel == "requests") {
                     item { Text("طلبات المحتوى ومراجعتها", style = MaterialTheme.typography.titleMedium) }
                     if (contentRequests.isEmpty()) item { Text("لا توجد طلبات محتوى حتى الآن.") }
                     items(contentRequests, key = { it.id }) { row ->
@@ -488,10 +568,10 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                         }
                     }
                 }
-                if (current.role in listOf("owner", "administrator")) {
+                if (current.role in listOf("owner", "administrator") && adminPanel == "published") {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("حذف المحتوى المنشور", style = MaterialTheme.typography.titleMedium)
+                            Text("المحتوى المنشور", style = MaterialTheme.typography.titleMedium)
                             Text("اختر عنصرًا لإخفائه من التطبيق. ملف تيليجرام الأصلي يظل محفوظًا.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -578,6 +658,40 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
     }
 }
 
+
+@Composable
+private fun PosterDesignPanel() {
+    val clipboard = LocalClipboardManager.current
+    var title by remember { mutableStateOf("المتحري الصغير") }
+    var subtitle by remember { mutableStateOf("كل لغز له حكاية") }
+    var imageUrl by remember { mutableStateOf("") }
+    Card(Modifier.fillMaxWidth().animateContentSize()) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("استوديو التصميم", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("جهّز معاينة نصية لغلاف الحلقة أو الفيلم قبل تجهيز الصورة النهائية.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("العنوان") }, singleLine = true)
+            OutlinedTextField(subtitle, { subtitle = it }, Modifier.fillMaxWidth(), label = { Text("العنوان الفرعي") }, singleLine = true)
+            OutlinedTextField(imageUrl, { imageUrl = it }, Modifier.fillMaxWidth(), label = { Text("رابط صورة الغلاف") }, singleLine = true)
+            Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.BottomStart) {
+                if (imageUrl.startsWith("https://")) {
+                    AsyncImage(model = imageUrl, contentDescription = "معاينة الغلاف",
+                        modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                } else {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
+                }
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.scrim.copy(alpha = .72f)).padding(14.dp)) {
+                    Text(title.ifBlank { "عنوان الغلاف" }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimary)
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
+                }
+            }
+            OutlinedButton(onClick = {
+                clipboard.setText(AnnotatedString("العنوان: $title\nالعنوان الفرعي: $subtitle\nصورة الغلاف: $imageUrl"))
+            }, modifier = Modifier.fillMaxWidth()) { Text("نسخ مواصفات التصميم") }
+            Text("هذه معاينة لتنسيق الغلاف؛ تصدير صورة نهائية سيضاف كميزة مستقلة.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
 @Composable
 private fun StaffNumberedSlots(
     busy: Boolean,
@@ -653,7 +767,7 @@ private fun StaffNumberedSlots(
             Divider(color = MaterialTheme.colorScheme.outlineVariant)
             Text("محتوى آخر", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("news" to "خبر", "movie" to "فيلم", "special" to "خاص", "event" to "حدث").forEach { (kind, label) ->
+                listOf("news" to "خبر", "movie" to "فيلم", "special" to "خاص", "ova" to "OVA").forEach { (kind, label) ->
                     OutlinedButton(
                         onClick = { onCreateStandalone(kind) },
                         enabled = !busy,
