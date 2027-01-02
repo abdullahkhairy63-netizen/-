@@ -83,9 +83,11 @@ Deno.serve(async (req: Request) => {
     }
     const id = crypto.randomUUID();
     const slug = "conan-design-" + crypto.randomUUID().replaceAll("-", "");
+    const now = new Date().toISOString();
     const { data, error } = await db.from("catalog_items").insert({
       id, content_type: "design", slug, title, synopsis: description || null,
-      poster_url: imageUrl, status: "published", published_at: new Date().toISOString(),
+      poster_url: imageUrl, status: "published", published_at: now,
+      created_by: actor.id, created_at: now, updated_at: now,
     }).select("id,title").single();
     if (error || !data) return json({ error: "design_create_failed" }, 500);
     return json({ ok: true, design: data });
