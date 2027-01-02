@@ -165,15 +165,26 @@ Deno.serve(async (req: Request) => {
 
   if (action === "list_catalog") {
     if (!canPublish) return json({ error: "forbidden" }, 403);
-    const { data: entries, error: entriesError } = await db.from("catalog_entries")
-      .select("id,entry_type,entry_number,title,catalog_items!inner(content_type,title)")
-      .eq("status", "published").order("entry_number", { ascending: true }).limit(500);
-    if (entriesError) return json({ error: "catalog_read_failed" }, 500);
-    const { data: standalone, error: standaloneError } = await db.from("catalog_items")
-      .select("id,content_type,title").eq("status", "published")
-      .in("content_type", ["movie", "special", "ova", "ona", "news", "post", "event"])
-      .order("created_at", { ascending: false }).limit(200);
-    if (standaloneError) return json({ error: "catalog_read_failed" }, 500);
+    const entries: Record<string, any>[] = [];
+    for (let offset = 0; offset < 5000; offset += 1000) {
+      const { data: page, error } = await db.from("catalog_entries")
+        .select("id,entry_type,entry_number,title,catalog_items!inner(content_type,title)")
+        .eq("status", "published").order("entry_number", { ascending: true })
+        .range(offset, offset + 999);
+      if (error) return json({ error: "catalog_read_failed" }, 500);
+      entries.push(...(page ?? []));
+      if (!page || page.length < 1000) break;
+    }
+    const standalone: Record<string, any>[] = [];
+    for (let offset = 0; offset < 3000; offset += 1000) {
+      const { data: page, error } = await db.from("catalog_items")
+        .select("id,content_type,title").eq("status", "published")
+        .in("content_type", ["movie", "special", "ova", "ona", "news", "post", "event"])
+        .order("created_at", { ascending: false }).range(offset, offset + 999);
+      if (error) return json({ error: "catalog_read_failed" }, 500);
+      standalone.push(...(page ?? []));
+      if (!page || page.length < 1000) break;
+    }
     const entryItems = (entries ?? []).map((entry: Record<string, any>) => {
       const parent = Array.isArray(entry.catalog_items) ? entry.catalog_items[0] : entry.catalog_items;
       const parentTitle = String(parent?.title ?? "المحقق كونان");
@@ -190,7 +201,7 @@ Deno.serve(async (req: Request) => {
       title: String(item.title ?? "محتوى"), subtitle: String(item.content_type ?? "content"),
     }));
     const { data: characters, error: charactersError } = await db.from("character_profiles")
-      .select("id,name").eq("status", "published").order("name", { ascending: true }).limit(200);
+      .select("id,name").eq("status", "published").order("name", { ascending: true }).limit(1000);
     if (charactersError) return json({ error: "catalog_read_failed" }, 500);
     const characterItems = (characters ?? []).map((character: Record<string, any>) => ({
       id: "character:" + String(character.id), target_type: "character", target_id: String(character.id),
