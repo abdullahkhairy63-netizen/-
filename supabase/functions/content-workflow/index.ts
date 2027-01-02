@@ -15,13 +15,13 @@ async function telegram(token: string, method: string, payload: Record<string, u
 async function deleteRequestPrompt(db: ReturnType<typeof createClient>, requestId: string): Promise<boolean> {
   const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
   if (!botToken) return false;
-  const { data, error } = await db.schema("content_workflow").from("requests")
-    .select("telegram_chat_id,telegram_request_message_id").eq("id", requestId).maybeSingle();
-  if (error || !data?.telegram_chat_id || !data?.telegram_request_message_id) return false;
+  const { data, error } = await db.rpc("get_content_request_prompt", { p_request_id: requestId });
+  const prompt = Array.isArray(data) ? data[0] : data;
+  if (error || !prompt?.telegram_chat_id || !prompt?.telegram_request_message_id) return false;
   try {
     await telegram(botToken, "deleteMessage", {
-      chat_id: data.telegram_chat_id,
-      message_id: data.telegram_request_message_id,
+      chat_id: prompt.telegram_chat_id,
+      message_id: prompt.telegram_request_message_id,
     });
     return true;
   } catch { return false; }
