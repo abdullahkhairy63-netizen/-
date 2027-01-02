@@ -72,6 +72,25 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, character: data });
   }
 
+  if (action === "create_design") {
+    if (!canPublish) return json({ error: "forbidden" }, 403);
+    const title = String(body.title ?? "").trim();
+    const description = String(body.description ?? "").trim();
+    const imageUrl = String(body.image_url ?? "").trim();
+    if (title.length < 2 || title.length > 120 || description.length > 4000 ||
+        !imageUrl.startsWith("https://") || imageUrl.length > 2048) {
+      return json({ error: "invalid_design_data" }, 400);
+    }
+    const id = crypto.randomUUID();
+    const slug = "conan-design-" + crypto.randomUUID().replaceAll("-", "");
+    const { data, error } = await db.from("catalog_items").insert({
+      id, content_type: "design", slug, title, synopsis: description || null,
+      poster_url: imageUrl, status: "published", published_at: new Date().toISOString(),
+    }).select("id,title").single();
+    if (error || !data) return json({ error: "design_create_failed" }, 500);
+    return json({ ok: true, design: data });
+  }
+
   if (action === "create_request") {
     if (!canSubmit) return json({ error: "forbidden" }, 403);
     const kind = String(body.kind ?? "");
@@ -179,7 +198,7 @@ Deno.serve(async (req: Request) => {
     for (let offset = 0; offset < 3000; offset += 1000) {
       const { data: page, error } = await db.from("catalog_items")
         .select("id,content_type,title").eq("status", "published")
-        .in("content_type", ["movie", "special", "ova", "ona", "news", "post", "event"])
+        .in("content_type", ["movie", "special", "ova", "ona", "news", "post", "event", "design"])
         .order("created_at", { ascending: false }).range(offset, offset + 999);
       if (error) return json({ error: "catalog_read_failed" }, 500);
       standalone.push(...(page ?? []));

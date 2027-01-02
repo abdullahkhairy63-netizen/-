@@ -7,6 +7,7 @@ import com.dictatoreg.teleconnect.telegram.TelegramUserSession
 import com.dictatoreg.teleconnect.telegram.TelegramSessionProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,7 +63,8 @@ private val sections = listOf(
     ConanSection("OVA و ONA", "الأعمال الأصلية والقصيرة", "ova", "◇"),
     ConanSection("المانجا", "المجلدات والفصول", "manga", "▤"),
     ConanSection("الشخصيات", "دليل شخصيات كونان", "characters", "♙"),
-    ConanSection("الأخبار", "آخر مستجدات كونان", "news", "◉")
+    ConanSection("الأخبار", "آخر مستجدات كونان", "news", "◉"),
+    ConanSection("التصاميم", "تصاميم كونان وخلفياته", "designs", "▧")
 )
 
 class MainActivity : ComponentActivity() {
@@ -248,6 +250,8 @@ private fun ConanApp(resumeCounter: Int) {
             mangaPage.nextCursor?.let { cursors["manga"] = it }
             val newsPage = if (baseUrl.startsWith("https://")) fetchType("news") else PublicCatalogClient.CatalogPage(emptyList(), null)
             newsPage.nextCursor?.let { cursors["news"] = it }
+            val designPage = if (baseUrl.startsWith("https://")) fetchType("design") else PublicCatalogClient.CatalogPage(emptyList(), null)
+            designPage.nextCursor?.let { cursors["designs"] = it }
             val postPage = if (baseUrl.startsWith("https://")) fetchType("post") else PublicCatalogClient.CatalogPage(emptyList(), null)
             postPage.nextCursor?.let { cursors["posts"] = it }
             val eventPage = if (baseUrl.startsWith("https://")) fetchType("event") else PublicCatalogClient.CatalogPage(emptyList(), null)
@@ -274,6 +278,7 @@ private fun ConanApp(resumeCounter: Int) {
                 characters = characterPage.items,
                 trivia = triviaPage.items,
                 news = newsPage.items,
+                designs = designPage.items,
                 posts = postPage.items,
                 events = eventPage.items
             )
@@ -305,6 +310,7 @@ private fun ConanApp(resumeCounter: Int) {
                             "ova" -> cursorKey
                             "manga" -> "manga"
                             "news" -> "news"
+                            "designs" -> "design"
                             "posts" -> "post"
                             "events" -> "event"
                             else -> error("Unsupported catalog section")
@@ -323,6 +329,7 @@ private fun ConanApp(resumeCounter: Int) {
                     "characters" -> currentCatalog.copy(characters = currentCatalog.characters + page.items)
                     "trivia" -> currentCatalog.copy(trivia = currentCatalog.trivia + page.items)
                     "news" -> currentCatalog.copy(news = currentCatalog.news + page.items)
+                    "designs" -> currentCatalog.copy(designs = currentCatalog.designs + page.items)
                     "posts" -> currentCatalog.copy(posts = currentCatalog.posts + page.items)
                     "events" -> currentCatalog.copy(events = currentCatalog.events + page.items)
                     else -> currentCatalog
@@ -622,6 +629,7 @@ private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (
                         "ova" -> catalog?.ova?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
                         "posts" -> catalog?.posts?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
                         "characters" -> catalog?.characters?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
+                        "designs" -> catalog?.designs?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
                         "manga" -> catalog?.manga?.firstOrNull { it.imageUrl.isNotBlank() }?.imageUrl
                         else -> null
                     }.orEmpty()
@@ -649,7 +657,7 @@ private fun HomeScreen(catalog: ConanCatalogData?, loadError: Boolean, onOpen: (
 
 @Composable
 private fun SectionTile(section: ConanSection, imageUrl: String, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(17.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(17.dp)).clickable(onClick = onClick)) {
+    Column(modifier.animateContentSize().clip(RoundedCornerShape(17.dp)).background(Panel).border(1.dp, Hairline, RoundedCornerShape(17.dp)).clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().height(112.dp).background(Raised)) {
             if (imageUrl.isNotBlank()) {
                 AsyncImage(model = imageUrl, contentDescription = section.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -700,6 +708,7 @@ private fun SectionScreen(
         "ova" -> catalog?.ova.orEmpty()
         "posts" -> catalog?.posts.orEmpty()
         "characters" -> catalog?.characters.orEmpty()
+        "designs" -> catalog?.designs.orEmpty()
         "manga" -> catalog?.manga.orEmpty()
         "trivia" -> catalog?.trivia.orEmpty()
         "posts" -> catalog?.posts.orEmpty()
@@ -848,7 +857,7 @@ private fun SearchScreen(catalog: ConanCatalogData?, query: String, onQuery: (St
         Text("حلقات، أفلام، شخصيات ومانجا", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(vertical = 14.dp), label = { Text("اكتب اسم الحلقة أو الشخصية") }, singleLine = true, shape = RoundedCornerShape(15.dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Blue, unfocusedBorderColor = Hairline, focusedTextColor = InkText, unfocusedTextColor = InkText, focusedLabelColor = Blue, unfocusedLabelColor = Muted, cursorColor = Blue))
-        val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.manga + it.trivia + it.news + it.posts }.orEmpty()
+        val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.designs + it.manga + it.trivia + it.news + it.posts }.orEmpty()
         val results = if (query.isBlank()) emptyList() else all.filter {
             it.title.contains(query, true) || it.description.contains(query, true)
         }.take(40)
@@ -868,7 +877,7 @@ private fun HistoryScreen(
     onClear: () -> Unit,
     onOpen: (ConanCatalogItem) -> Unit
 ) {
-    val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.manga + it.trivia + it.news + it.posts }.orEmpty()
+    val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.designs + it.manga + it.trivia + it.news + it.posts }.orEmpty()
     val byId = all.associateBy { it.id }
     val watched = ids.mapNotNull { byId[it] }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -893,7 +902,7 @@ private fun HistoryScreen(
 
 @Composable
 private fun FavoritesScreen(catalog: ConanCatalogData?, ids: Set<String>, onToggleFavorite: (String) -> Unit, onOpen: (ConanCatalogItem) -> Unit) {
-    val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.manga + it.trivia + it.news + it.posts }.orEmpty()
+    val all = catalog?.let { it.episodes + it.movies + it.specials + it.ova + it.characters + it.designs + it.manga + it.trivia + it.news + it.posts }.orEmpty()
     val saved = all.filter { it.id in ids }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Text("قائمتك المفضلة", color = InkText, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp))

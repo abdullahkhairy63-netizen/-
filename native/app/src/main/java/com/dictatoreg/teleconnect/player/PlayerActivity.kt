@@ -1,6 +1,9 @@
 package com.dictatoreg.teleconnect.player
 
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
@@ -41,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -76,6 +80,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val chatId = intent.getLongExtra(EXTRA_TELEGRAM_CHAT_ID, 0L)
         val messageId = intent.getLongExtra(EXTRA_TELEGRAM_MESSAGE_ID, 0L)
@@ -291,7 +296,10 @@ class PlayerActivity : ComponentActivity() {
 @Composable
 private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramUserSession.RemoteMedia, mediaUri: Uri, catalogItemId: String, onPlaybackError: () -> Unit = {}) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val lifecycleOwner = LocalLifecycleOwner.current
+    var forcedLandscape by remember { mutableStateOf(false) }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val failedDecoders = remember(session, media) { mutableSetOf<String>() }
     val player = remember(session, media) {
         val renderers = DefaultRenderersFactory(context)
@@ -398,37 +406,82 @@ private fun TeleDrivePlayerScreen(session: TelegramUserSession, media: TelegramU
             onPlaybackError()
         }
     }
-    Column(Modifier.fillMaxSize().background(Color.Black).padding(12.dp), verticalArrangement = Arrangement.Center) {
-        AndroidView(
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-            factory = { viewContext -> PlayerView(viewContext).also { view -> view.useController = false; view.player = player } },
-            update = { it.player = player }
-        )
-        if (playerError) Text(
-            playerErrorMessage ?: "تعذر تشغيل الفيديو من تيليجرام. يمكنك تنزيله وفتحه خارجيًا.",
-            color = Color(0xFFFF8A8A)
-        )
-        else if (!isPlaying && durationMs <= 0L) Text("جارٍ جلب أجزاء الفيديو من تيليجرام…", color = Color(0xFFB8C7DC))
-        Spacer(Modifier.height(16.dp))
-        Slider(value = sliderPosition.coerceIn(0f, 1f), onValueChange = { userSeeking = true; sliderPosition = it },
-            onValueChangeFinished = { if (durationMs > 0L) player.seekTo((sliderPosition * durationMs).toLong()); userSeeking = false },
-            enabled = durationMs > 0L)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(positionMs), color = Color.White); Text(formatTime(durationMs), color = Color.White)
+    if (isLandscape) {
+        Row(Modifier.fillMaxSize().background(Color.Black).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AndroidView(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                factory = { viewContext -> PlayerView(viewContext).also { view -> view.useController = false; view.player = player } },
+                update = { it.player = player }
+            )
+            Column(Modifier.width(224.dp).fillMaxHeight().padding(start = 10.dp), verticalArrangement = Arrangement.Center) {
+                if (playerError) Text(playerErrorMessage ?: "تعذر تشغيل الفيديو.", color = Color(0xFFFF8A8A))
+                else if (!isPlaying && durationMs <= 0L) Text("جارٍ جلب الفيديو…", color = Color(0xFFB8C7DC))
+                Slider(value = sliderPosition.coerceIn(0f, 1f), onValueChange = { userSeeking = true; sliderPosition = it },
+                    onValueChangeFinished = { if (durationMs > 0L) player.seekTo((sliderPosition * durationMs).toLong()); userSeeking = false },
+                    enabled = durationMs > 0L)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatTime(positionMs), color = Color.White); Text(formatTime(durationMs), color = Color.White)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+                    Button(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Text("-10") }
+                    Button(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Text(if (isPlaying) "Ⅱ" else "▶") }
+                    Button(onClick = { player.seekTo(player.currentPosition + 10_000L) }) { Text("+10") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { speedMenuOpen = true }) { Text("${"%.2f".format(playbackRate)}x") }
+                    TextButton(onClick = {
+                        forcedLandscape = !forcedLandscape
+                        activity?.requestedOrientation = if (forcedLandscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                    }) { Text(if (forcedLandscape) "تلقائي" else "ملء الشاشة") }
+                    DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                        listOf(0.5f,0.75f,1f,1.25f,1.5f,1.75f,2f,2.5f,3f).forEach { rate ->
+                            DropdownMenuItem(text = { Text("${"%.2f".format(rate)}x") }, onClick = {
+                                player.setPlaybackSpeed(rate); playbackRate = rate; speedMenuOpen = false
+                            })
+                        }
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
-            Button(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Text("-10s") }
-            Button(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Text(if (isPlaying) "Pause" else "Play") }
-            Button(onClick = { player.seekTo(player.currentPosition + 10_000L) }) { Text("+10s") }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            TextButton(onClick = { speedMenuOpen = true }) { Text("${"%.2f".format(playbackRate)}x") }
-            DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
-                listOf(0.5f,0.75f,1f,1.25f,1.5f,1.75f,2f,2.5f,3f).forEach { rate ->
-                    DropdownMenuItem(text = { Text("${"%.2f".format(rate)}x") }, onClick = {
-                        player.setPlaybackSpeed(rate); playbackRate = rate; speedMenuOpen = false
-                    })
+    } else {
+        Column(Modifier.fillMaxSize().background(Color.Black).padding(12.dp), verticalArrangement = Arrangement.Center) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                factory = { viewContext -> PlayerView(viewContext).also { view -> view.useController = false; view.player = player } },
+                update = { it.player = player }
+            )
+            if (playerError) Text(
+                playerErrorMessage ?: "تعذر تشغيل الفيديو من تيليجرام. يمكنك تنزيله وفتحه خارجيًا.",
+                color = Color(0xFFFF8A8A)
+            )
+            else if (!isPlaying && durationMs <= 0L) Text("جارٍ جلب أجزاء الفيديو من تيليجرام…", color = Color(0xFFB8C7DC))
+            Spacer(Modifier.height(16.dp))
+            Slider(value = sliderPosition.coerceIn(0f, 1f), onValueChange = { userSeeking = true; sliderPosition = it },
+                onValueChangeFinished = { if (durationMs > 0L) player.seekTo((sliderPosition * durationMs).toLong()); userSeeking = false },
+                enabled = durationMs > 0L)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatTime(positionMs), color = Color.White); Text(formatTime(durationMs), color = Color.White)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                Button(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Text("-10s") }
+                Button(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Text(if (isPlaying) "Pause" else "Play") }
+                Button(onClick = { player.seekTo(player.currentPosition + 10_000L) }) { Text("+10s") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                TextButton(onClick = { speedMenuOpen = true }) { Text("${"%.2f".format(playbackRate)}x") }
+                TextButton(onClick = {
+                    forcedLandscape = !forcedLandscape
+                    activity?.requestedOrientation = if (forcedLandscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                }) { Text(if (forcedLandscape) "تلقائي" else "ملء الشاشة") }
+                DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                    listOf(0.5f,0.75f,1f,1.25f,1.5f,1.75f,2f,2.5f,3f).forEach { rate ->
+                        DropdownMenuItem(text = { Text("${"%.2f".format(rate)}x") }, onClick = {
+                            player.setPlaybackSpeed(rate); playbackRate = rate; speedMenuOpen = false
+                        })
+                    }
                 }
             }
         }

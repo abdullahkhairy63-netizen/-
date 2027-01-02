@@ -235,6 +235,9 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
     var characterBiography by remember { mutableStateOf("") }
     var characterImageUrl by remember { mutableStateOf("") }
     var showCharacterForm by remember { mutableStateOf(false) }
+    var designTitle by remember { mutableStateOf("") }
+    var designDescription by remember { mutableStateOf("") }
+    var designImageUrl by remember { mutableStateOf("") }
 
 
     suspend fun refresh(current: StaffSession) {
@@ -343,6 +346,26 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
         }
     }
 
+    fun createDesign() {
+        val current = session ?: return
+        runAction {
+            require(designTitle.trim().length in 2..120) { "اكتب عنوان التصميم (من حرفين إلى 120 حرفًا)." }
+            require(designDescription.length <= 4000) { "وصف التصميم طويل جدًا." }
+            require(designImageUrl.trim().startsWith("https://") && designImageUrl.trim().length <= 2048) {
+                "أدخل رابط صورة مباشرًا وآمنًا يبدأ بـ https://"
+            }
+            api.content("create_design", current.token, JSONObject()
+                .put("title", designTitle.trim())
+                .put("description", designDescription.trim())
+                .put("image_url", designImageUrl.trim()))
+            designTitle = ""
+            designDescription = ""
+            designImageUrl = ""
+            refresh(current)
+            message = "تم نشر التصميم في قسم التصاميم."
+        }
+    }
+
     fun createCharacter() {
         val current = session ?: return
         runAction {
@@ -433,7 +456,7 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                     add("team" to "إدارة الفريق")
                 }
                 if (current.role == "owner") add("settings" to "إعدادات القناة")
-                if (current.role in listOf("owner", "administrator", "editor")) add("design" to "استوديو التصميم")
+                if (current.role in listOf("owner", "administrator")) add("designs" to "التصاميم")
             }
             Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 panels.chunked(3).forEach { group ->
@@ -482,8 +505,30 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
                         }
                     }
                 }
-                if (adminPanel == "design") {
-                    item { PosterDesignPanel() }
+                if (adminPanel == "designs" && current.role in listOf("owner", "administrator")) {
+                    item {
+                        Card(Modifier.fillMaxWidth().animateContentSize()) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Text("إضافة تصميم", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("أضف صورة التصميم بعنوان ووصف، وستظهر مباشرة في قسم التصاميم.", style = MaterialTheme.typography.bodySmall)
+                                OutlinedTextField(designTitle, { designTitle = it }, Modifier.fillMaxWidth(),
+                                    label = { Text("عنوان التصميم") }, singleLine = true)
+                                OutlinedTextField(designDescription, { designDescription = it }, Modifier.fillMaxWidth(),
+                                    label = { Text("وصف التصميم (اختياري)") }, minLines = 2)
+                                OutlinedTextField(designImageUrl, { designImageUrl = it }, Modifier.fillMaxWidth(),
+                                    label = { Text("رابط صورة التصميم HTTPS") }, singleLine = true)
+                                if (designImageUrl.startsWith("https://")) {
+                                    AsyncImage(model = designImageUrl, contentDescription = "معاينة التصميم",
+                                        modifier = Modifier.fillMaxWidth().height(190.dp),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                }
+                                Button(onClick = { createDesign() }, enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (busy) "جارٍ النشر…" else "نشر التصميم")
+                                }
+                            }
+                        }
+                    }
                 }
                 if (current.role in listOf("owner", "administrator", "editor") && adminPanel == "upload") {
                     item {
@@ -675,39 +720,6 @@ private fun StaffManagementScreen(context: Context, onClose: () -> Unit) {
     }
 }
 
-
-@Composable
-private fun PosterDesignPanel() {
-    val clipboard = LocalClipboardManager.current
-    var title by remember { mutableStateOf("المتحري الصغير") }
-    var subtitle by remember { mutableStateOf("كل لغز له حكاية") }
-    var imageUrl by remember { mutableStateOf("") }
-    Card(Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("استوديو التصميم", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("جهّز معاينة نصية لغلاف الحلقة أو الفيلم قبل تجهيز الصورة النهائية.", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("العنوان") }, singleLine = true)
-            OutlinedTextField(subtitle, { subtitle = it }, Modifier.fillMaxWidth(), label = { Text("العنوان الفرعي") }, singleLine = true)
-            OutlinedTextField(imageUrl, { imageUrl = it }, Modifier.fillMaxWidth(), label = { Text("رابط صورة الغلاف") }, singleLine = true)
-            Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.BottomStart) {
-                if (imageUrl.startsWith("https://")) {
-                    AsyncImage(model = imageUrl, contentDescription = "معاينة الغلاف",
-                        modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                } else {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
-                }
-                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.scrim.copy(alpha = .72f)).padding(14.dp)) {
-                    Text(title.ifBlank { "عنوان الغلاف" }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimary)
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
-                }
-            }
-            OutlinedButton(onClick = {
-                clipboard.setText(AnnotatedString("العنوان: $title\nالعنوان الفرعي: $subtitle\nصورة الغلاف: $imageUrl"))
-            }, modifier = Modifier.fillMaxWidth()) { Text("نسخ مواصفات التصميم") }
-            Text("هذه معاينة لتنسيق الغلاف؛ تصدير صورة نهائية سيضاف كميزة مستقلة.", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
 
 @Composable
 private fun StaffNumberedSlots(

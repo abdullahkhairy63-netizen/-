@@ -39,7 +39,8 @@ data class ConanCatalogData(
     val news: List<ConanCatalogItem>,
     val posts: List<ConanCatalogItem> = emptyList(),
     val ova: List<ConanCatalogItem> = emptyList(),
-    val events: List<ConanCatalogItem> = emptyList()
+    val events: List<ConanCatalogItem> = emptyList(),
+    val designs: List<ConanCatalogItem> = emptyList()
 )
 
 /**

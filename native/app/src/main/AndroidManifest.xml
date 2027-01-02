@@ -28,6 +28,7 @@
         <activity android:name=".OwnerSetupActivity" android:exported="false" />
         <activity
             android:name=".player.PlayerActivity"
+            android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false" />
         <activity
