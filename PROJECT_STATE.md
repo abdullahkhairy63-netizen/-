@@ -1,4 +1,16 @@
 # Project State — المتحري الصغير | Detective Conan
+
+## 2027-01-02 — Admin UX simplification
+- Reorganized the native Staff Management screen into focused text-labelled panels: upload content, review requests, published catalog, team, owner storage settings, and design preview. Removed icon-only admin navigation and added restrained content-size transitions.
+- Upload panel now offers numbered episode/chapter requests, standalone news/movie/special/OVA requests, and an owner/administrator character form backed by the existing `character_profiles` table.
+- Published-content panel now includes published characters and pages through all published episode/chapter/catalog rows in bounded 1,000-row batches; archive still preserves Telegram originals and retires approved media references.
+- Content review list filters to active states so published/cancelled/rejected requests do not accumulate in the admin queue. Successful publish/cancel now asks the trusted Edge Function to delete the corresponding Telegram request prompt; the UI reports if Telegram deletion could not be confirmed.
+- Viewer home navigation no longer surfaces Events, Posts or Trivia/Competitions as top-level tiles. Search remains accessible from the top bar and was removed from bottom navigation.
+- Added a cover-design preview panel (title, subtitle and artwork URL preview; copyable design brief). Exporting a final image file is not implemented yet and is intentionally not presented as complete.
+- Added migration `202701020001_request_prompt_cleanup.sql` for a service-role-only RPC that returns the Telegram request prompt identifiers to the Edge Function. This migration and Edge Function source are staged on the isolated fix branch only; production Supabase has not been changed or deployed.
+- No release APK has been published for this UX pass. CI/build and Edge Function type-check are pending.
+- Dictator Tools guidance used: dictator-tools, dictator-project-workflow, DUCS Design Director, DUCS Mobile Engineer, DUCS Motion Animation Engineer, and Dictator Accessibility/RTL. The Dictator Tools reference repository remains read-only.
+
 Updated: 2026-12-26
 
 ## Active project
