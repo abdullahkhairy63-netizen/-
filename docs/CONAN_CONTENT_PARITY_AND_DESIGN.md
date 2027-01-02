@@ -5,7 +5,7 @@ Product: **المتحري الصغير**. Engineering codename: TeleConnect.
 
 ## 1. Rule: restore existing product scope; do not invent sections
 
-The native app must preserve the established sections and capabilities found in the previous Android/Flutter app and the Conan website reference. Do not add user-created/dynamic top-level sections or arbitrary categories.
+The native app must preserve the core Conan library while keeping the viewer navigation focused. The owner has removed Events, Posts and Trivia/Competitions from top-level viewer navigation; these must not reappear as prominent home tiles or bottom-navigation destinations. Do not add user-created/dynamic top-level sections or arbitrary categories.
 
 ### Main viewer sections recovered from the previous app
 - Home.
@@ -14,8 +14,7 @@ The native app must preserve the established sections and capabilities found in 
 - OVA and Specials.
 - Manga.
 - Characters.
-- Detective quizzes / competitions.
-- News and posts.
+- News.
 - Search.
 - Favorites.
 - Watch history and resume progress.
